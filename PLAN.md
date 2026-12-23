@@ -2,10 +2,10 @@
 
 ## Этап 1. Инфраструктура
 
-- [x] Конфигурации Node.js, TypeScript strict, Docker Compose, PostgreSQL, Prisma и Playwright.
-- [ ] Сборка контейнера и проверка TypeScript.
-- [ ] Проверка подключения к PostgreSQL через Prisma.
-- [ ] Запуск Chromium на локальной тестовой странице.
+- [x] Конфигурации Node.js, TypeScript strict, Docker Compose, PostgreSQL (pg) и Playwright.
+- [x] Сборка контейнера и проверка TypeScript.
+- [x] Проверка подключения к PostgreSQL через pg.
+- [x] Запуск Chromium на локальной тестовой странице.
 
 ## Следующие этапы
 

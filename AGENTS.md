@@ -10,7 +10,7 @@
 - TypeScript strict
 - Docker и Docker Compose
 - PostgreSQL
-- Prisma ORM и миграции
+- PostgreSQL-драйвер pg и SQL-миграции
 - Fastify
 - React + Vite
 - Playwright

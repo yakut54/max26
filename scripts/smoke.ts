@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "../src/generated/prisma/client.ts";
+import pg from "pg";
 import { chromium } from "playwright";
 
 const connectionString = process.env.DATABASE_URL;
 assert.ok(connectionString, "DATABASE_URL is required");
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+const client = new pg.Client({ connectionString });
 try {
-  const rows = await prisma.$queryRaw<{ value: number }[]>`SELECT 1::int AS value`;
+  await client.connect();
+  const { rows } = await client.query<{ value: number }>("SELECT 1::int AS value");
   assert.equal(rows[0]?.value, 1);
-  console.log("PostgreSQL / Prisma: OK");
+  console.log("PostgreSQL: OK");
 } finally {
-  await prisma.$disconnect();
+  await client.end();
 }
 
 const server = createServer((_request, response) => {
