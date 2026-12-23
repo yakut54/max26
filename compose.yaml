@@ -14,7 +14,9 @@ services:
       timeout: 5s
       retries: 20
   app:
-    build: .
+    build:
+      context: .
+      target: app
     init: true
     shm_size: 1gb
     environment:
@@ -22,5 +24,22 @@ services:
     depends_on:
       db:
         condition: service_healthy
+  browser:
+    profiles: ["browser"]
+    build:
+      context: .
+      target: browser
+    init: true
+    shm_size: 1gb
+    stop_grace_period: 30s
+    ports:
+      - "127.0.0.1:6080:6080"
+    networks:
+      - browser_net
+    volumes:
+      - browser_profile:/profile
 volumes:
   postgres_data:
+  browser_profile:
+networks:
+  browser_net:

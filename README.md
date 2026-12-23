@@ -17,6 +17,16 @@
 
 Подключение выполняется через драйвер pg. SQL-миграции будут добавляться вместе с моделями данных.
 
+## Визуальная проверка MAX
+
+1. Запустите `docker compose --profile browser up -d --build browser`.
+2. Откройте http://127.0.0.1:6080/vnc.html?autoconnect=true в браузере Windows.
+3. Выполните ручную авторизацию выделенным аккаунтом с необходимыми разрешениями. Экран доступен локальным пользователям Windows, пока сервис запущен.
+4. Перезапуск Chromium с сохранением профиля — `docker compose exec -T browser bash -c 'kill -HUP "$(cat /tmp/max26-browser.pid)"'`.
+5. Перезапуск контейнера — `docker compose restart browser`. Повторно откройте экран noVNC.
+
+Остановка браузерного сервиса — `docker compose stop browser`. Профиль сохраняется в томе max26_browser_profile. Не передавайте содержимое тома и не публикуйте экран во внешней сети.
+
 ## Версии
 
 Node.js 24.13.0, PostgreSQL 17.7, pg 8.16.3, TypeScript 5.9.3, Playwright 1.57.0. Chromium устанавливается CLI закреплённой версии Playwright непосредственно в образ Node.js. Зависимости фиксируются в package-lock.json.

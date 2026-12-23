@@ -1,4 +1,4 @@
-FROM node:24.13.0-bookworm
+FROM node:24.13.0-bookworm AS app
 WORKDIR /app
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 COPY package.json package-lock.json ./
@@ -8,3 +8,11 @@ COPY scripts ./scripts
 RUN npm run typecheck
 USER node
 CMD ["npm", "run", "smoke"]
+
+FROM app AS browser
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends xvfb x11vnc novnc websockify && rm -rf /var/lib/apt/lists/*
+RUN install -d -o node -g node -m 0700 /profile
+ENV DISPLAY=:99
+USER node
+CMD ["bash", "/app/scripts/browser-entrypoint.sh"]
