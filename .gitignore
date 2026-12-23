@@ -1,0 +1,22 @@
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+coverage/
+*.log
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+playwright/.auth/
+
+# Local environment
+.env
+.env.*
+!.env.example
+
+# Windows
+Thumbs.db
+Desktop.ini
