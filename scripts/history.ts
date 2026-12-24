@@ -9,7 +9,8 @@ export function report(state: State) {
   return {
     run: state.run,
     pass: state.pass,
-    visits: state.visits,
+    cursor: state.cursor,
+    completedPasses: (state.pass ?? 1)-1,
     nextAt: state.nextAt,
     current: state.chats[state.cursor]?.name,
     pending: state.pending,

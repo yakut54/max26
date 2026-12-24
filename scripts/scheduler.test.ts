@@ -4,6 +4,16 @@ import { schedule, countAfter, type State } from "./scheduler.ts";
 import { report } from "./history.ts";
 import { continuous, prepend } from "./chat-history.ts";
 import { canRecover, workWindow } from "./recovery.ts";
+import { prohibitsLinks } from "./pinned-rules.ts";
+
+test("only restrictions on links count in pinned text",()=>{
+  assert.equal(prohibitsLinks("ПАРФЮМ ЗАПРЕЩЕНО 🚫"),false);
+  assert.equal(prohibitsLinks("Ссылки разрешены. Парфюм запрещён"),false);
+  assert.equal(prohibitsLinks("Реклама запрещена"),false);
+  assert.equal(prohibitsLinks("Ссылки запрещены"),true);
+  assert.equal(prohibitsLinks("Запрещено размещать ссылки"),true);
+  assert.equal(prohibitsLinks("ССЫЛКИ СТРОГО ВЗАИМНО"),true);
+});
 
 const rules = {
   sendIntervalSeconds: {min:60,max:180},

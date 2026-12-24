@@ -8,7 +8,7 @@ import type { Report } from "./history.ts";
 const host = "127.0.0.1";
 const port = 8787;
 const address = "http://"+host+":"+port;
-const page = await readFile(new URL("./dashboard.html",import.meta.url));
+const pagePath = new URL("./dashboard.html",import.meta.url);
 const clients = new Set<ServerResponse>();
 let latest: Report|null = null;
 let online = false;
@@ -48,11 +48,13 @@ function watch() {
   });
 }
 
-const server = createServer((req,res)=>{
+const server = createServer(async (req,res)=>{
   res.setHeader("Cache-Control","no-store");
   if (req.headers.host !== host+":"+port || req.method!=="GET") {
     res.writeHead(403).end();
   } else if (req.url==="/") {
+    const page=await readFile(pagePath).catch(()=>null);
+    if(!page) return res.writeHead(503).end();
     res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"}).end(page);
   } else if (req.url==="/events") {
     res.writeHead(200,{"Content-Type":"text/event-stream; charset=utf-8"});

@@ -29,6 +29,12 @@ td:nth-child(2),td:nth-child(3){white-space:nowrap}
 tr:hover td{background:#f4fafb}
 small,p{color:#536f80;font-size:13px}
 p{margin:12px 22px 18px}
+.schedule{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:16px 0}
+.schedule div{padding:15px 18px;border-radius:12px;background:white;border:1px solid #dde4e9}
+.schedule b{display:block;font-size:19px;color:#16334a;margin:4px 0}
+.schedule small{display:block}
+#summary td:last-child{white-space:nowrap}
+#next{margin:12px 0}
 .ok{color:#087455}.warn{color:#a05815}
 #connection:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:7px}
 @media(max-width:600px){main{padding:16px 10px}.stats{gap:18px;padding:16px}.stats div:last-child{margin-left:0}.stats b{font-size:21px}}
@@ -45,10 +51,15 @@ p{margin:12px 22px 18px}
 <div>Планировщик<b id="run">—</b></div>
 </div>
 <p id="next">Время по Новосибирску (UTC+7)</p>
+<div class="schedule">
+<div>Следующая проверка<b id="nextCheck">—</b><small id="nextChat"></small></div>
+<div>Следующий проход<b id="nextPass">—</b><small id="passNote"></small></div>
+<div>До следующего шага<b id="countdown">—</b><small id="progress"></small></div>
+</div>
 <section>
 <div class="bar"><h2>По чатам</h2><small>Порог учитывается при повторной отправке</small></div>
 <div class="scroll"><table>
-<thead><tr><th>Чат</th><th>Отправок</th><th>Последняя публикация</th><th>Порог</th><th>Последняя проверка</th></tr></thead>
+<thead><tr><th>Чат</th><th>Отправок</th><th>Последняя публикация</th><th>Порог</th><th>Результат</th><th>Проверено · Новосибирск</th></tr></thead>
 <tbody id="summary"></tbody>
 </table></div>
 </section>
@@ -66,7 +77,16 @@ const el = id => document.getElementById(id);
 const time = new Intl.DateTimeFormat("ru-RU",{timeZone:"Asia/Novosibirsk",dateStyle:"short",timeStyle:"medium",hourCycle:"h23"});
 const stamp = value => value ? time.format(value) : "—";
 const reasons = {ready:"Готов",skipped:"Пропущен",draft:"Есть черновик",restricted:"Ограничение",incomplete:"История неполная",previous:"Уже опубликовано",confirmed:"Отправлено",threshold:"Ожидание"};
+reasons.pinned_links="Ограничение ссылок в закрепе";
+reasons.editor="Редактор недоступен";
 let records=[], previous="";
+let deadline=0;
+function tick(){
+  const seconds=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+  el("countdown").textContent=!deadline?"—":seconds?
+    Math.floor(seconds/60)+" мин "+String(seconds%60).padStart(2,"0")+" сек":"Проверка чата";
+}
+setInterval(tick,1000);
 function table(id, rows) {
   el(id).replaceChildren(...rows.map(values=>{
     const tr=document.createElement("tr");
@@ -90,13 +110,21 @@ function render(data){
   el("repeat").textContent=chats.reduce((n,c)=>n+Math.max(0,c.entries.length-1),0);
   const active=run?.status==="running" && run.end>Date.now();
   el("run").textContent=pending?"Нужна сверка":active?"Работает":run?.status==="stopped"?"Остановлен":"Завершён";
-  el("next").textContent="Новосибирск · UTC+7"+(data.pass?" · Проход №"+data.pass:"")+(active&&!pending?
-    " · До "+stamp(run.end)+(data.nextAt<run.end?" · Следующая проверка "+stamp(data.nextAt)+" · "+data.current:""):"");
+  el("next").textContent="Новосибирск · UTC+7"+(active?" · Остановка в "+stamp(run.end):"");
+  const scheduled=active&&!pending&&data.nextAt<run.end;
+  const between=scheduled&&data.cursor===0&&data.completedPasses>0;
+  deadline=scheduled?data.nextAt:0;
+  el("nextCheck").textContent=scheduled?stamp(data.nextAt):"—";
+  el("nextChat").textContent=scheduled?data.current:"";
+  el("nextPass").textContent=between?stamp(data.nextAt):active&&!pending?"После обхода":"—";
+  el("passNote").textContent=between?"Старт прохода №"+data.pass:active&&!pending?"Пауза 30–60 минут выбирается после последнего чата":"";
+  el("progress").textContent=active?"Завершено проходов "+data.completedPasses+" · Проверено "+data.cursor+" из "+chats.length:"";
+  tick();
   table("summary",chats.map(c=>{
     const check=c.check;
     const status=c.id===pending?"Нужна сверка":!check?"—":
       (reasons[check.reason]??"Пропущен")+(check.count==null?"":" · "+check.count+" из "+c.threshold);
-    return [c.name,c.entries.length,stamp(c.entries.at(-1)?.at),c.threshold??"—",status];
+    return [c.name,c.entries.length,stamp(c.entries.at(-1)?.at),c.threshold??"—",status,stamp(check?.at)];
   }));
   renderJournal();
 }

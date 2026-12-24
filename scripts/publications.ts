@@ -7,6 +7,7 @@ import { statePath as file } from "./history.ts";
 import { schedule, formatTime, journalFor, type State, type Chat, type Publication, type Rules } from "./scheduler.ts";
 import { workWindow } from "./recovery.ts";
 import { history, continuous, countSincePublication } from "./chat-history.ts";
+import { pinnedLinkRestriction } from "./pinned-rules.ts";
 
 type Input = {
   rules: Rules & { dailyStartHour:number; dailyStopHour:number; firstIteration: {published: string[]; totalChats: number} };
@@ -78,15 +79,8 @@ async function run(page: Page, input: Input) {
     if(new URL(page.url()).pathname!==chat.id) throw Error("Changed chat");
     await box.waitFor();
     if (await attachment.count() || (await box.innerText()).trim()) return {reason:"draft"};
-    const profile=main.getByRole("button",{name:"Open "+chat.name+"'s profile",exact:true});
-    await profile.click();
-    const more=main.getByRole("button",{name:"More",exact:true});
-    await more.waitFor();
-    const restricted=await main.evaluate(e=>Array.from(e.querySelectorAll("span,div,p"))
-      .some(n=>n.childElementCount===0 && /запрещ|нельзя|не допуска|без рекламы|без ссылок|только админ|реклама платн|правила (чата|группы)|no (ads|advertising|links)/i.test(n.textContent??"")));
-    await main.getByRole("button",{name:"Go back",exact:true}).last().click();
-    await more.waitFor({state:"hidden"});
-    if(restricted || !await box.isVisible()) return {reason:"restricted"};
+    if(await pinnedLinkRestriction(main)) return {reason:"pinned_links"};
+    if(!await box.isVisible()) return {reason:"editor"};
     const bottom = main.getByRole("button",{name:/Scroll to.*end/i});
     if (await bottom.isVisible()) await bottom.click();
     await bottom.waitFor({state:"hidden"});
@@ -146,6 +140,7 @@ async function run(page: Page, input: Input) {
       await page.keyboard.insertText(" ");
     }
     await check(page);
+    if(await pinnedLinkRestriction(main)) throw Error("Pinned link restriction changed");
     if(await read()!==message.text || await box.locator("strong").count()!==2 ||
        await box.locator('a[href="'+href+'"]').count()!==1 || await attachment.count()!==1 ||
        new URL(page.url()).pathname!==chat.id || !allowed()) throw Error("Draft mismatch");
@@ -162,6 +157,17 @@ async function run(page: Page, input: Input) {
     await rename(file+".tmp",file);
   }
   if(!live){
+    const target=process.argv.find(arg=>arg.startsWith("--refresh-check="));
+    if(target){
+      const chat=state.chats.find(c=>c.name===target.slice(16));
+      if(!chat||!state.history[chat.id]||state.pending) throw Error("Invalid target");
+      const result=await prepare(chat,state.history[chat.id]);
+      state.checks??={};
+      state.checks[chat.id]={at:Date.now(),...(result===true?{reason:"ready"}:result)};
+      await save(state);
+      console.log(chat.name,state.checks[chat.id]);
+      return;
+    }
     for(const chat of chats) {
       console.log("Checking",chat.name);
       const result=await prepare(chat,state.history[chat.id]);
