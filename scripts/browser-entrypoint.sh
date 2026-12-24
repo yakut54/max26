@@ -1,7 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-Xvfb :99 -screen 0 1440x900x24 -nolisten tcp &
+mkdir -p /tmp/.X11-unix
+Xvfb :99 -screen 0 1440x900x24 -nolisten tcp -displayfd 3 3>/tmp/max26-display-ready &
 xvfb_pid=$!
 vnc_pid=""
 web_pid=""
@@ -23,12 +24,12 @@ trap cleanup EXIT
 trap 'exit 0' TERM INT
 
 for attempt in {1..100}; do
-  if [[ -S /tmp/.X11-unix/X99 ]]; then
+    if [[ -s /tmp/max26-display-ready ]] && kill -0 "$xvfb_pid" 2>/dev/null; then
     break
   fi
   sleep 0.1
 done
-test -S /tmp/.X11-unix/X99
+test -s /tmp/max26-display-ready
 
 x11vnc -display :99 -localhost -rfbport 5900 -forever -shared -nopw -quiet &
 vnc_pid=$!

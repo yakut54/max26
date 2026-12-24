@@ -23,7 +23,12 @@ async function run(): Promise<void> {
     context = await chromium.launchPersistentContext("/profile", {
       headless: false,
       viewport: null,
-      args: ["--window-size=1440,900", "--window-position=0,0"],
+      args: [
+        "--window-size=1440,900",
+        "--window-position=0,0",
+        "--remote-debugging-address=127.0.0.1",
+        "--remote-debugging-port=9222",
+      ],
     });
     const closed = new Promise<void>((resolve) => {
       context?.once("close", () => resolve());
@@ -52,7 +57,12 @@ async function run(): Promise<void> {
   }
 }
 
-run().catch(() => {
-  console.error("Browser service failed");
+run().catch((error: unknown) => {
+  const message = error instanceof Error ? error.message : "";
+  const reason = /SingletonLock|ProcessSingleton|profile.*in use/i.test(message) ? "profile lock"
+    : /X server|DISPLAY|X11/i.test(message) ? "display unavailable"
+    : /Target page, context or browser has been closed/i.test(message) ? "Chromium exited"
+    : "unknown launch error";
+  console.error("Browser service failed:", reason);
   process.exitCode = 1;
 });

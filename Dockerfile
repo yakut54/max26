@@ -5,6 +5,8 @@ COPY package.json package-lock.json ./
 RUN npm ci && npx --no-install playwright install --with-deps chromium
 COPY tsconfig.json ./
 COPY scripts ./scripts
+COPY src ./src
+COPY channels.json ./
 RUN npm run typecheck
 USER node
 CMD ["npm", "run", "smoke"]
