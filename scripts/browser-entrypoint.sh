@@ -7,9 +7,13 @@ xvfb_pid=$!
 vnc_pid=""
 web_pid=""
 browser_pid=""
+worker_pid=""
 
 cleanup() {
   trap - EXIT TERM INT
+  if [[ -n "$worker_pid" ]]; then
+    kill -TERM "$worker_pid" 2>/dev/null || true
+  fi
   if [[ -n "$browser_pid" ]]; then
     kill -TERM "$browser_pid" 2>/dev/null || true
     wait "$browser_pid" || true
@@ -38,4 +42,8 @@ web_pid=$!
 node /app/scripts/browser.ts &
 browser_pid=$!
 printf '%s\n' "$browser_pid" > /tmp/max26-browser.pid
+if [[ -f /profile/max26-worker.json && ! -f /profile/max26-stop ]]; then
+  node /app/scripts/worker.ts &
+  worker_pid=$!
+fi
 wait -n "$xvfb_pid" "$vnc_pid" "$web_pid" "$browser_pid"

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>max26 · История публикаций</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6f8;color:#192c3b;font:15px/1.5 "Segoe UI",sans-serif}
+main{max-width:1180px;margin:auto;padding:28px 22px 60px}
+header,.bar,.stats{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+header{font-weight:600;color:#486073}
+strong{color:#16334a;font-size:19px}
+h1{font-size:clamp(26px,4vw,38px);letter-spacing:-1px;margin:26px 0 14px}
+h2{font-size:21px;margin:0}
+.stats{background:#13364a;color:#d0e4ed;padding:20px 26px;border-radius:14px;justify-content:flex-start;gap:36px}
+.stats b{display:block;color:white;font-size:25px;font-weight:600}
+.stats div:last-child{margin-left:auto}
+section{margin-top:24px;background:white;border:1px solid #dde4e9;border-radius:14px;overflow:hidden}
+.bar{padding:18px 22px}
+select{background:white;color:inherit;font:inherit;padding:8px;border:1px solid #c6d5de;border-radius:8px;max-width:100%}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;text-align:left;min-width:690px}
+th,td{padding:12px 20px;border-top:1px solid #e7edf1}
+th{font-size:13px;color:#506879;background:#f9fbfc;font-weight:600}
+td{font-variant-numeric:tabular-nums}
+td:first-child{max-width:380px}
+td:nth-child(2),td:nth-child(3){white-space:nowrap}
+tr:hover td{background:#f4fafb}
+small,p{color:#536f80;font-size:13px}
+p{margin:12px 22px 18px}
+.ok{color:#087455}.warn{color:#a05815}
+#connection:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:7px}
+@media(max-width:600px){main{padding:16px 10px}.stats{gap:18px;padding:16px}.stats div:last-child{margin-left:0}.stats b{font-size:21px}}
+</style>
+</head>
+<body>
+<main>
+<header><strong>max26 / MAX · Y</strong><span id="connection" role="status">Подключение…</span></header>
+<h1>История публикаций</h1>
+<div class="stats">
+<div>Чатов<b id="total">—</b></div>
+<div>Записей<b id="sent">—</b></div>
+<div>Повторных<b id="repeat">—</b></div>
+<div>Планировщик<b id="run">—</b></div>
+</div>
+<p id="next">Время по Новосибирску (UTC+7)</p>
+<section>
+<div class="bar"><h2>По чатам</h2><small>Порог учитывается при повторной отправке</small></div>
+<div class="scroll"><table>
+<thead><tr><th>Чат</th><th>Отправок</th><th>Последняя публикация</th><th>Порог</th><th>Последняя проверка</th></tr></thead>
+<tbody id="summary"></tbody>
+</table></div>
+</section>
+<section>
+<div class="bar"><h2>Журнал отправок</h2><select id="filter" aria-label="Фильтр по чату"><option value="">Все чаты</option></select></div>
+<div class="scroll"><table>
+<thead><tr><th>Чат</th><th>Дата и время · Новосибирск</th><th>Источник</th><th>Порог</th></tr></thead>
+<tbody id="journal"></tbody>
+</table></div>
+<p>Из старого состояния восстановлена только последняя запись каждого чата. Её время вычислено по ключу сообщения. Новые подтверждения сохраняются по отдельности.</p>
+</section>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const time = new Intl.DateTimeFormat("ru-RU",{timeZone:"Asia/Novosibirsk",dateStyle:"short",timeStyle:"medium",hourCycle:"h23"});
+const stamp = value => value ? time.format(value) : "—";
+const reasons = {ready:"Готов",skipped:"Пропущен",draft:"Есть черновик",restricted:"Ограничение",incomplete:"История неполная",previous:"Уже опубликовано",confirmed:"Отправлено",threshold:"Ожидание"};
+let records=[], previous="";
+function table(id, rows) {
+  el(id).replaceChildren(...rows.map(values=>{
+    const tr=document.createElement("tr");
+    for(const value of values) tr.insertCell().textContent=value;
+    return tr;
+  }));
+}
+function renderJournal(){
+  table("journal",records.filter(r=>!el("filter").value||el("filter").value===r.id)
+    .map(r=>[r.name,stamp(r.at),r.source==="snapshot"?"Из состояния":"Подтверждено",r.threshold]));
+}
+el("filter").onchange=renderJournal;
+function render(data){
+  const {chats,run,pending}=data;
+  const selected=el("filter").value;
+  el("filter").replaceChildren(new Option("Все чаты",""),...chats.map(c=>new Option(c.name,c.id)));
+  if(chats.some(c=>c.id===selected)) el("filter").value=selected;
+  records=chats.flatMap(c=>c.entries.map(entry=>({...entry,id:c.id,name:c.name}))).sort((a,b)=>b.at-a.at);
+  el("total").textContent=chats.length;
+  el("sent").textContent=records.length;
+  el("repeat").textContent=chats.reduce((n,c)=>n+Math.max(0,c.entries.length-1),0);
+  const active=run?.status==="running" && run.end>Date.now();
+  el("run").textContent=pending?"Нужна сверка":active?"Работает":run?.status==="stopped"?"Остановлен":"Завершён";
+  el("next").textContent="Новосибирск · UTC+7"+(data.pass?" · Проход №"+data.pass:"")+(active&&!pending?
+    " · До "+stamp(run.end)+(data.nextAt<run.end?" · Следующая проверка "+stamp(data.nextAt)+" · "+data.current:""):"");
+  table("summary",chats.map(c=>{
+    const check=c.check;
+    const status=c.id===pending?"Нужна сверка":!check?"—":
+      (reasons[check.reason]??"Пропущен")+(check.count==null?"":" · "+check.count+" из "+c.threshold);
+    return [c.name,c.entries.length,stamp(c.entries.at(-1)?.at),c.threshold??"—",status];
+  }));
+  renderJournal();
+}
+const stream=new EventSource("/events");
+stream.onerror=()=>{el("connection").className="warn";el("connection").textContent="Связь потеряна · переподключение"};
+stream.onmessage=event=>{
+  const {online,latest,lastRead}=JSON.parse(event.data);
+  el("connection").className=online&&latest?"ok":"warn";
+  el("connection").textContent=!online?"Ожидание Docker":!latest?"Нет истории":"Обновлено "+stamp(lastRead);
+  const current=JSON.stringify(latest);
+  if(latest&&current!==previous){render(latest);previous=current}
+};
+</script>
+</body>
+</html>

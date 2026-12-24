@@ -25,6 +25,7 @@ services:
       db:
         condition: service_healthy
   browser:
+    restart: unless-stopped
     environment:
       TZ: Asia/Novosibirsk
     profiles: ["browser"]

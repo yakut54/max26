@@ -1,5 +1,7 @@
 {
   "account": "Y",
+  "dailyStartHour": 6,
+  "dailyStopHour": 23,
   "targets": "channels.json",
   "source": {
     "caption": "message/caption.json",

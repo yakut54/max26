@@ -1,23 +1,30 @@
-import { chromium, type Page } from "playwright";
-import { readFile, writeFile, rename, open, unlink, access } from "node:fs/promises";
+import { chromium, errors, type Page } from "playwright";
+import { readFile, writeFile, rename, access } from "node:fs/promises";
+import { createServer } from "node:net";
+import { once } from "node:events";
 import { randomInt } from "node:crypto";
-import { cutoff, countAfter, schedule, formatTime, type State, type Chat, type Publication, type Rules } from "./scheduler.ts";
+import { statePath as file } from "./history.ts";
+import { schedule, formatTime, journalFor, type State, type Chat, type Publication, type Rules } from "./scheduler.ts";
+import { workWindow } from "./recovery.ts";
+import { history, continuous, countSincePublication } from "./chat-history.ts";
 
 type Input = {
-  rules: Rules & { firstIteration: {published: string[]; totalChats: number} };
+  rules: Rules & { dailyStartHour:number; dailyStopHour:number; firstIteration: {published: string[]; totalChats: number} };
   message: {text: string; html: string; image: {data: number[]}};
 };
-const file = "/profile/max26-publications-Y.json";
-const lock = "/tmp/max26-publications.lock";
 const href = "https://max.ru/channel_gruzidogruzipereezdKrai";
 const live = process.argv.includes("--live");
-const end = cutoff(Date.now());
+let end = 0;
 let stopped = false;
 process.on("SIGTERM",()=>{stopped=true;});
 process.on("SIGINT",()=>{stopped=true;});
 
 async function check(page: Page) {
-  if (stopped || await access("/tmp/max26-stop").then(()=>true,()=>false)) throw Error("Emergency stop");
+  if (stopped || await access("/tmp/max26-stop").then(()=>true,()=>false) ||
+      await access("/profile/max26-stop").then(()=>true,()=>false)) {
+    stopped=true;
+    throw Error("Emergency stop");
+  }
   if (new URL(page.url()).origin !== "https://web.max.ru" ||
       await page.locator('input[type=password],input[type=tel],iframe[src*="captcha" i]').first().isVisible() ||
       await page.getByText(/^(Log in|Sign in|Enter password|Scan QR code|CAPTCHA|Войти|Введите пароль)$/i).first().isVisible() ||
@@ -49,18 +56,6 @@ async function discover(page: Page, names: string[]): Promise<Chat[]> {
   return chats;
 }
 
-async function history(page: Page) {
-  return page.locator("main [data-window-chat-key]").evaluateAll((elements,href)=>elements.map(e=>({
-    key:e.getAttribute("data-window-chat-key")!,
-    index:Number(e.getAttribute("data-window-chat-index")),
-    incoming:e.querySelector("[data-bubbles-variant]")?.getAttribute("data-bubbles-variant")==="incoming",
-    outgoing:e.querySelector("[data-bubbles-variant]")?.getAttribute("data-bubbles-variant")==="outgoing",
-    advertisement:!!e.querySelector('a[href="'+href+'"]') || !!e.textContent?.includes("Рекламный баннер БЕСПЛАТНО"),
-    media:!!e.querySelector('img:not([alt="😉"])'),
-    bold:e.querySelectorAll("b").length
-  })),href);
-}
-
 async function run(page: Page, input: Input) {
   const {rules,message} = input;
   const names:string[] = JSON.parse(await readFile("channels.json","utf8"));
@@ -82,7 +77,7 @@ async function run(page: Page, input: Input) {
     await main.getByRole("button",{name:"Open "+chat.name+"'s profile",exact:true}).waitFor();
     if(new URL(page.url()).pathname!==chat.id) throw Error("Changed chat");
     await box.waitFor();
-    if (await attachment.count() || (await box.innerText()).trim()) return false;
+    if (await attachment.count() || (await box.innerText()).trim()) return {reason:"draft"};
     const profile=main.getByRole("button",{name:"Open "+chat.name+"'s profile",exact:true});
     await profile.click();
     const more=main.getByRole("button",{name:"More",exact:true});
@@ -91,22 +86,29 @@ async function run(page: Page, input: Input) {
       .some(n=>n.childElementCount===0 && /запрещ|нельзя|не допуска|без рекламы|без ссылок|только админ|реклама платн|правила (чата|группы)|no (ads|advertising|links)/i.test(n.textContent??"")));
     await main.getByRole("button",{name:"Go back",exact:true}).last().click();
     await more.waitFor({state:"hidden"});
-    if(restricted || !await box.isVisible()) return false;
+    if(restricted || !await box.isVisible()) return {reason:"restricted"};
     const bottom = main.getByRole("button",{name:/Scroll to.*end/i});
     if (await bottom.isVisible()) await bottom.click();
     await bottom.waitFor({state:"hidden"});
     const rows = await history(page);
-    if(!rows.length || rows.some((r,i)=>!r.key||!Number.isInteger(r.index)||(i>0&&r.index!==rows[i-1].index+1))) return false;
+    if(!continuous(rows)) return {reason:"incomplete"};
     previous = new Set(rows.map(r=>r.key));
     const last = rows.findLast(r=>r.outgoing&&r.advertisement);
     if(!prior && rules.firstIteration.published.includes(chat.name)) {
-      if(!last) return false;
+      if(!last) return {reason:"incomplete"};
       state.history[chat.id] = {key:last.key,threshold:randomInt(rules.messagesBetweenPublications.min,rules.messagesBetweenPublications.max+1)};
-      return false;
+      state.journal = journalFor(state);
+      if(!state.journal.some(e=>e.chatId===chat.id && e.key===last.key)) {
+        state.journal.push({...state.history[chat.id],chatId:chat.id,source:"snapshot",at:/^-\d{13}$/.test(last.key)?-Number(last.key):null});
+      }
+      return {reason:"previous"};
     }
-    if(!prior) return !last;
-    if(last?.key!==prior.key) return false;
-    return (countAfter(rows,prior.key)??-1)>=prior.threshold;
+    if(!prior) return last ? {reason:"previous"} : true;
+    const count = await countSincePublication(page,rows,prior,()=>check(page));
+    if(count===undefined) return {reason:"incomplete"};
+    if(count<prior.threshold) return {reason:"threshold",count};
+    previous = new Set((await history(page)).map(r=>r.key));
+    return true;
   }
   async function send(chat: Chat, allowed:()=>boolean) {
     await box.focus();
@@ -162,24 +164,42 @@ async function run(page: Page, input: Input) {
   if(!live){
     for(const chat of chats) {
       console.log("Checking",chat.name);
-      console.log(await prepare(chat,state.history[chat.id])?"ready":"skip",chat.name);
+      const result=await prepare(chat,state.history[chat.id]);
+      console.log(result===true?"ready":result,chat.name);
     }
     return;
   }
-  await schedule(state,rules,{prepare,send,save},end,{
-    now:Date.now,
-    draw:randomInt,
-    wait:async ms=>{
-      await new Promise(resolve=>setTimeout(resolve,Math.min(ms,5000)));
-      await check(page);
-    }
-  });
+  state.run = {status:"running",end};
+  state.journal = journalFor(state);
+  await save(state);
+  try {
+    await schedule(state,rules,{prepare,send,save},end,{
+      now:Date.now,
+      draw:randomInt,
+      wait:async ms=>{
+        await new Promise(resolve=>setTimeout(resolve,Math.min(ms,5000)));
+        await check(page);
+      }
+    });
+    state.run.status="finished";
+  } catch (error) {
+    if(!(error instanceof errors.TimeoutError) || state.pending || stopped) state.run.status="stopped";
+    throw error;
+  } finally {
+    await save(state);
+  }
 }
 
 const stdin:Buffer[]=[];
 for await(const chunk of process.stdin) stdin.push(chunk);
 const input:Input=JSON.parse(Buffer.from(Buffer.concat(stdin).toString("ascii"),"base64").toString("utf8"));
-const handle=await open(lock,"wx");
+const now=Date.now();
+const window=workWindow(now,input.rules.dailyStartHour,input.rules.dailyStopHour);
+end=Math.min(window.end,Number(process.env.MAX26_DEADLINE??window.end));
+if(live && !(now>=window.start && now<end)) throw Error("Outside publication hours");
+const lock=createServer(socket=>socket.destroy());
+lock.listen("\0max26-publications-Y");
+await once(lock,"listening");
 try {
   const browser=await chromium.connectOverCDP("http://127.0.0.1:9222");
   try {
@@ -192,8 +212,7 @@ try {
   if(error instanceof Error && error.name==="TimeoutError") console.error(error.message.split("\n").slice(0,3).join("\n"));
   if(error instanceof Error && /^(Unverified chat list|Invalid chat identity|Changed chat|MAX access interrupted)/.test(error.message)) console.error(error.message);
   console.error("Stopped. Check account, chat list and publication state.");
-  process.exitCode=1;
+  process.exitCode=error instanceof errors.TimeoutError && !stopped ? 75 : 1;
 } finally {
-  await handle.close();
-  await unlink(lock);
+  lock.close();
 }

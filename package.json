@@ -5,6 +5,8 @@
   "type": "module",
   "engines": { "node": ">=24.11.0 <25" },
   "scripts": {
+    "publications": "node scripts/start.ts",
+    "dashboard": "node scripts/dashboard.ts",
     "test": "node --test scripts/scheduler.test.ts",
     "typecheck": "tsc --noEmit",
     "smoke": "node scripts/smoke.ts"
