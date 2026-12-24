@@ -1,4 +1,5 @@
 node_modules/
+message/
 dist/
 build/
 *.tsbuildinfo
