@@ -41,7 +41,6 @@ services:
     volumes:
       - browser_profile:/profile
       - ./channels.json:/app/channels.json:ro
-      - ./src:/app/src:ro
       - ./scripts:/app/scripts:ro
 volumes:
   postgres_data:

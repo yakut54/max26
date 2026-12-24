@@ -6,8 +6,6 @@
   "engines": { "node": ">=24.11.0 <25" },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/max/subscriptions.test.ts",
-    "subscribe": "node scripts/subscribe.ts",
     "smoke": "node scripts/smoke.ts"
   },
   "dependencies": {
