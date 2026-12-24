@@ -22,6 +22,7 @@ async function run(): Promise<void> {
   while (!stopping) {
     context = await chromium.launchPersistentContext("/profile", {
       headless: false,
+      timezoneId: "Asia/Novosibirsk",
       viewport: null,
       args: [
         "--window-size=1440,900",

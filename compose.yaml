@@ -25,6 +25,8 @@ services:
       db:
         condition: service_healthy
   browser:
+    environment:
+      TZ: Asia/Novosibirsk
     profiles: ["browser"]
     build:
       context: .

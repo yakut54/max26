@@ -1,0 +1,199 @@
+import { chromium, type Page } from "playwright";
+import { readFile, writeFile, rename, open, unlink, access } from "node:fs/promises";
+import { randomInt } from "node:crypto";
+import { cutoff, countAfter, schedule, formatTime, type State, type Chat, type Publication, type Rules } from "./scheduler.ts";
+
+type Input = {
+  rules: Rules & { firstIteration: {published: string[]; totalChats: number} };
+  message: {text: string; html: string; image: {data: number[]}};
+};
+const file = "/profile/max26-publications-Y.json";
+const lock = "/tmp/max26-publications.lock";
+const href = "https://max.ru/channel_gruzidogruzipereezdKrai";
+const live = process.argv.includes("--live");
+const end = cutoff(Date.now());
+let stopped = false;
+process.on("SIGTERM",()=>{stopped=true;});
+process.on("SIGINT",()=>{stopped=true;});
+
+async function check(page: Page) {
+  if (stopped || await access("/tmp/max26-stop").then(()=>true,()=>false)) throw Error("Emergency stop");
+  if (new URL(page.url()).origin !== "https://web.max.ru" ||
+      await page.locator('input[type=password],input[type=tel],iframe[src*="captcha" i]').first().isVisible() ||
+      await page.getByText(/^(Log in|Sign in|Enter password|Scan QR code|CAPTCHA|Войти|Введите пароль)$/i).first().isVisible() ||
+      (await page.getByRole("alert").allTextContents()).some(t => /limit|too many|restricted|try again|огранич|лимит|слишком много|попробуйте позже/i.test(t)))
+    throw Error("MAX access interrupted");
+}
+
+async function discover(page: Page, names: string[]): Promise<Chat[]> {
+  const nav = page.getByRole("navigation");
+  await nav.getByRole("button",{name:"Settings",exact:true}).click();
+  await page.getByText("Y",{exact:true}).waitFor();
+  await nav.getByRole("button",{name:/^All/}).click();
+  const rows = page.locator("aside h3");
+  await rows.first().waitFor();
+  const chats: Chat[] = [];
+  for (const name of names) {
+    const titles = (await rows.allInnerTexts()).filter(t=>t.trim().toLowerCase()===name.toLowerCase());
+    const expected = name === "РАБОТА ТЫВА" ? 2 : 1;
+    if (titles.length !== expected) throw Error("Unverified chat list: "+name);
+    for (const title of titles) {
+      await check(page);
+      await page.locator("aside").getByRole("heading",{name:title,exact:true}).click();
+      await page.getByRole("main").getByRole("button",{name:"Open "+title+"'s profile",exact:true}).waitFor();
+      const id = new URL(page.url()).pathname;
+      if (!/^\/-\d+$/.test(id) || chats.some(c=>c.id===id)) throw Error("Invalid chat identity");
+      chats.push({name:title,id});
+    }
+  }
+  return chats;
+}
+
+async function history(page: Page) {
+  return page.locator("main [data-window-chat-key]").evaluateAll((elements,href)=>elements.map(e=>({
+    key:e.getAttribute("data-window-chat-key")!,
+    index:Number(e.getAttribute("data-window-chat-index")),
+    incoming:e.querySelector("[data-bubbles-variant]")?.getAttribute("data-bubbles-variant")==="incoming",
+    outgoing:e.querySelector("[data-bubbles-variant]")?.getAttribute("data-bubbles-variant")==="outgoing",
+    advertisement:!!e.querySelector('a[href="'+href+'"]') || !!e.textContent?.includes("Рекламный баннер БЕСПЛАТНО"),
+    media:!!e.querySelector('img:not([alt="😉"])'),
+    bold:e.querySelectorAll("b").length
+  })),href);
+}
+
+async function run(page: Page, input: Input) {
+  const {rules,message} = input;
+  const names:string[] = JSON.parse(await readFile("channels.json","utf8"));
+  const chats = await discover(page,names);
+  if (chats.length !== rules.firstIteration.totalChats) throw Error("Wrong number of chats");
+  const state:State = await readFile(file,"utf8").then(s=>JSON.parse(s)).catch((e:NodeJS.ErrnoException)=>{
+    if(e.code!=="ENOENT") throw e;
+    return {chats,history:{},cursor:0,nextAt:0};
+  });
+  if (state.pending || state.chats.some(c=>!chats.some(x=>x.id===c.id&&x.name===c.name)) || state.chats.length!==chats.length)
+    throw Error("Unresolved operation or changed list");
+  const main = page.getByRole("main");
+  const box = main.getByRole("textbox");
+  const attachment = main.getByRole("button",{name:"Delete attachment"});
+  let previous = new Set<string>();
+  async function prepare(chat: Chat, prior?: Publication) {
+    await check(page);
+    await page.locator("aside").getByRole("heading",{name:chat.name,exact:true}).click();
+    await main.getByRole("button",{name:"Open "+chat.name+"'s profile",exact:true}).waitFor();
+    if(new URL(page.url()).pathname!==chat.id) throw Error("Changed chat");
+    await box.waitFor();
+    if (await attachment.count() || (await box.innerText()).trim()) return false;
+    const profile=main.getByRole("button",{name:"Open "+chat.name+"'s profile",exact:true});
+    await profile.click();
+    const more=main.getByRole("button",{name:"More",exact:true});
+    await more.waitFor();
+    const restricted=await main.evaluate(e=>Array.from(e.querySelectorAll("span,div,p"))
+      .some(n=>n.childElementCount===0 && /запрещ|нельзя|не допуска|без рекламы|без ссылок|только админ|реклама платн|правила (чата|группы)|no (ads|advertising|links)/i.test(n.textContent??"")));
+    await main.getByRole("button",{name:"Go back",exact:true}).last().click();
+    await more.waitFor({state:"hidden"});
+    if(restricted || !await box.isVisible()) return false;
+    const bottom = main.getByRole("button",{name:/Scroll to.*end/i});
+    if (await bottom.isVisible()) await bottom.click();
+    await bottom.waitFor({state:"hidden"});
+    const rows = await history(page);
+    if(!rows.length || rows.some((r,i)=>!r.key||!Number.isInteger(r.index)||(i>0&&r.index!==rows[i-1].index+1))) return false;
+    previous = new Set(rows.map(r=>r.key));
+    const last = rows.findLast(r=>r.outgoing&&r.advertisement);
+    if(!prior && rules.firstIteration.published.includes(chat.name)) {
+      if(!last) return false;
+      state.history[chat.id] = {key:last.key,threshold:randomInt(rules.messagesBetweenPublications.min,rules.messagesBetweenPublications.max+1)};
+      return false;
+    }
+    if(!prior) return !last;
+    if(last?.key!==prior.key) return false;
+    return (countAfter(rows,prior.key)??-1)>=prior.threshold;
+  }
+  async function send(chat: Chat, allowed:()=>boolean) {
+    await box.focus();
+    await box.evaluate((e,data)=>{
+      const d=new DataTransfer();
+      d.items.add(new File([new Uint8Array(data)],"image.webp",{type:"image/webp"}));
+      e.dispatchEvent(new ClipboardEvent("paste",{clipboardData:d,bubbles:true,cancelable:true}));
+    },message.image.data);
+    await attachment.waitFor();
+    await box.evaluate((e,m)=>{
+      const d=new DataTransfer();
+      d.setData("text/html",m.html);
+      d.setData("text/plain",m.text);
+      e.dispatchEvent(new ClipboardEvent("paste",{clipboardData:d,bubbles:true,cancelable:true}));
+    },message);
+    const read = () => box.evaluate(e=>{
+      function walk(x:Node):string {
+        if(x.nodeType===3) return x.textContent??"";
+        if(x.nodeName==="BR") return "\n";
+        return (x as HTMLElement).dataset?.lexicalEmoji??Array.from(x.childNodes).map(walk).join("");
+      }
+      return walk(e);
+    });
+    for(const [i,line] of message.text.split("\n").entries()){
+      if(!line.endsWith(" ") || (await read()).split("\n")[i]?.endsWith(" ")) continue;
+      await box.evaluate((e,i)=>{
+        const r=document.createRange();
+        r.setStartBefore(e.querySelectorAll("br")[i]);
+        r.collapse(true);
+        e.focus();
+        const s=getSelection()!;
+        s.removeAllRanges();
+        s.addRange(r);
+      },i);
+      await page.keyboard.insertText(" ");
+    }
+    await check(page);
+    if(await read()!==message.text || await box.locator("strong").count()!==2 ||
+       await box.locator('a[href="'+href+'"]').count()!==1 || await attachment.count()!==1 ||
+       new URL(page.url()).pathname!==chat.id || !allowed()) throw Error("Draft mismatch");
+    await main.getByRole("button",{name:"Send message",exact:true}).click({timeout:Math.max(1,Math.min(3000,end-Date.now()))});
+    await attachment.waitFor({state:"hidden"});
+    await check(page);
+    const row=(await history(page)).find(r=>!previous.has(r.key)&&r.outgoing&&r.advertisement&&r.media&&r.bold===2);
+    if(!row) throw Error("Unconfirmed send");
+    console.log(formatTime(Date.now()),"Confirmed",chat.name);
+    return row.key;
+  }
+  async function save(state:State) {
+    await writeFile(file+".tmp",JSON.stringify(state),{mode:0o600,flush:true});
+    await rename(file+".tmp",file);
+  }
+  if(!live){
+    for(const chat of chats) {
+      console.log("Checking",chat.name);
+      console.log(await prepare(chat,state.history[chat.id])?"ready":"skip",chat.name);
+    }
+    return;
+  }
+  await schedule(state,rules,{prepare,send,save},end,{
+    now:Date.now,
+    draw:randomInt,
+    wait:async ms=>{
+      await new Promise(resolve=>setTimeout(resolve,Math.min(ms,5000)));
+      await check(page);
+    }
+  });
+}
+
+const stdin:Buffer[]=[];
+for await(const chunk of process.stdin) stdin.push(chunk);
+const input:Input=JSON.parse(Buffer.from(Buffer.concat(stdin).toString("ascii"),"base64").toString("utf8"));
+const handle=await open(lock,"wx");
+try {
+  const browser=await chromium.connectOverCDP("http://127.0.0.1:9222");
+  try {
+    const pages=browser.contexts().flatMap(c=>c.pages()).filter(p=>p.url().startsWith("https://web.max.ru/")&&!new URL(p.url()).searchParams.has("start"));
+    if(pages.length!==1) throw Error("Expected one MAX tab");
+    pages[0].setDefaultTimeout(8000);
+    await run(pages[0],input);
+  } finally { await browser.close(); }
+} catch (error) {
+  if(error instanceof Error && error.name==="TimeoutError") console.error(error.message.split("\n").slice(0,3).join("\n"));
+  if(error instanceof Error && /^(Unverified chat list|Invalid chat identity|Changed chat|MAX access interrupted)/.test(error.message)) console.error(error.message);
+  console.error("Stopped. Check account, chat list and publication state.");
+  process.exitCode=1;
+} finally {
+  await handle.close();
+  await unlink(lock);
+}
