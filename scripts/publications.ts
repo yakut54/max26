@@ -104,6 +104,10 @@ async function run(page: Page, input: Input) {
     return true;
   }
   async function send(chat: Chat, allowed:()=>boolean) {
+    if (chat.id === "/-74305478933192" || chat.name.trim().toLowerCase() === "работа в абакане" ||
+        new URL(page.url()).pathname === "/-74305478933192") {
+      throw Error("READ_ONLY: Работа в Абакане");
+    }
     await box.focus();
     await box.evaluate((e,data)=>{
       const d=new DataTransfer();
