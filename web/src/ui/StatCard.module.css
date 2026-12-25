@@ -1,0 +1,12 @@
+.card{padding:15px 18px;border:1px solid var(--color-border);border-radius:var(--radius-tile);background:var(--color-surface)}
+.label{color:inherit}
+.value{display:block;margin:4px 0;font-size:19px;color:var(--color-text-strong)}
+.note{display:block}
+.card a{font-size:15px;font-weight:600}
+.inverse{padding:0;border:0;border-radius:0;background:none}
+.inverse .value{color:#fff;font-size:25px;font-weight:600}
+.brand{border-color:var(--color-brand);background:var(--color-brand);color:#fff}
+.brand .value,.brand a{color:#fff}
+.violet{border-color:var(--color-violet-border);background:var(--color-violet-surface)}
+.violet .value{color:var(--color-violet)}
+@media(max-width:600px){.inverse .value{font-size:21px}}

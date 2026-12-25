@@ -5,11 +5,28 @@ import { createInterface } from "node:readline";
 import { readFile } from "node:fs/promises";
 import { formatTime } from "./scheduler.ts";
 import type { Report } from "./history.ts";
+import type { Report as PageReport } from "../web/src/dashboard/report.ts";
 
 const host = "127.0.0.1";
 const port = 8787;
 const address = "http://"+host+":"+port;
-const pagePath = new URL("./dashboard.html",import.meta.url);
+const webRoot = new URL("../dist/web/",import.meta.url);
+const assetTypes:Record<string,string> = {
+  ".html":"text/html; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".css":"text/css; charset=utf-8",
+  ".svg":"image/svg+xml", ".png":"image/png", ".ico":"image/x-icon", ".woff2":"font/woff2", ".json":"application/json; charset=utf-8"
+};
+// The page declares the report shape it renders; this fails typecheck once the server output stops fitting it.
+type PageAcceptsReport = Report extends PageReport ? true : never;
+const pageAcceptsReport:PageAcceptsReport = true;
+
+// Serves one file of the web build by its path relative to the build root. Returns false when the file is
+// absent so the caller can pick the right status code.
+async function asset(res:ServerResponse, path:string, type:string, cache:string) {
+  const body=await readFile(new URL(path,webRoot)).catch(()=>null);
+  if(!body) return false;
+  res.writeHead(200,{"Content-Type":type,"Cache-Control":cache}).end(body);
+  return true;
+}
 const clients = new Set<ServerResponse>();
 let latest: Report|null = null;
 let online = false;
@@ -72,15 +89,20 @@ const server = createServer(async (req,res)=>{
   } else if(req.method!=="GET"){
     res.writeHead(405).end();
   } else if (req.url==="/") {
-    const page=await readFile(pagePath).catch(()=>null);
-    if(!page) return res.writeHead(503).end();
-    res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"}).end(page);
-  } else if (req.url==="/events") {
+    if(!await asset(res,"index.html",assetTypes[".html"]!,"no-store"))
+      res.writeHead(503,{"Content-Type":"text/plain"}).end("Web build not found. Run: npm run build:web");
+  } else if(req.url==="/events") {
     res.writeHead(200,{"Content-Type":"text/event-stream; charset=utf-8"});
     clients.add(res);
     res.on("close",()=>clients.delete(res));
     publish();
-  } else res.writeHead(404).end();
+  } else {
+    // Only fingerprinted files of the web build are reachable: the name cannot contain a path separator or query.
+    const name=/^\/assets\/([\w.-]+)$/.exec(req.url??"")?.[1];
+    const type=name?assetTypes[name.slice(name.lastIndexOf("."))]:undefined;
+    if(name&&type&&await asset(res,"assets/"+name,type,"public, max-age=31536000, immutable")) return;
+    res.writeHead(404).end();
+  }
 });
 server.listen(port,host,()=>{
   console.log(formatTime(Date.now()),address);

@@ -1,0 +1,7 @@
+.state{display:inline-flex;align-items:center;gap:9px;font-size:14.5px;font-weight:600;color:var(--color-text-state)}
+.text{color:var(--color-text-strong)}
+.dot{width:10px;height:10px;flex:none;border-radius:50%;background:var(--color-neutral-dot)}
+.run{background:#0a8a5c}
+.paused{background:var(--color-warning)}
+.wait{background:var(--color-brand)}
+.review{background:var(--color-danger)}

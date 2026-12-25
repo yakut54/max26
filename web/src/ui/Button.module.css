@@ -1,0 +1,13 @@
+.button{display:inline-flex;align-items:center;gap:9px;font:inherit;font-weight:600;cursor:pointer;padding:8px 12px;border:1px solid var(--color-control-border);border-radius:var(--radius-input);background:var(--color-surface);color:var(--color-text-strong)}
+.button:hover:not(:disabled){background:var(--color-brand-hover)}
+.button:disabled{cursor:default;color:var(--color-disabled-text);background:var(--color-disabled-surface)}
+.button:focus-visible{outline:var(--focus-ring);outline-offset:2px}
+.md{padding:10px 18px;border:0;border-radius:var(--radius-control);font-weight:650}
+.md:disabled{color:var(--color-disabled-strong-text);background:var(--color-disabled-strong-surface)}
+.primary,.success{border:0;color:#fff}
+.primary{background:var(--color-brand)}
+.success{background:var(--color-success)}
+.primary:hover:not(:disabled){background:var(--color-brand)}
+.success:hover:not(:disabled){background:var(--color-success)}
+.spin{width:13px;height:13px;flex:none;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}

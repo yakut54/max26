@@ -3,21 +3,32 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24.11.0 <25" },
+  "engines": {
+    "node": ">=24.11.0 <25"
+  },
   "scripts": {
     "publications": "node scripts/start.ts",
-    "dashboard": "node scripts/dashboard.ts",
-    "test": "node --test scripts/scheduler.test.ts",
-    "typecheck": "tsc --noEmit",
+    "dashboard": "npm run build:web && node scripts/dashboard.ts",
+    "build:web": "vite build",
+    "test": "node --test scripts/scheduler.test.ts \"web/src/**/*.test.ts\"",
+    "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "typecheck:node": "tsc --noEmit",
+    "typecheck:web": "tsc -p web --noEmit",
     "smoke": "node scripts/smoke.ts"
   },
   "dependencies": {
     "pg": "8.16.3",
-    "playwright": "1.57.0"
+    "playwright": "1.57.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@types/node": "24.10.1",
     "@types/pg": "8.15.6",
-    "typescript": "5.9.3"
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.6"
   }
 }

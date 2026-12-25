@@ -1,0 +1,7 @@
+.badge{display:inline-block;font-size:14px;font-weight:600;padding:4px 9px;border-radius:var(--radius-badge);white-space:nowrap}
+.sm{font-size:13px}
+.sent{color:#fff;background:var(--color-success)}
+.queued{color:#fff;background:var(--color-brand)}
+.waiting{color:var(--color-warning-badge);background:var(--color-warning-surface)}
+.review{color:var(--color-danger);background:var(--color-danger-surface)}
+.idle{color:var(--color-neutral);background:var(--color-neutral-surface)}
