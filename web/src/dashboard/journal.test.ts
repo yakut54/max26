@@ -4,10 +4,10 @@ import { buildRecords, normalize, searchJournal, slicePage, sourceLabel, type Jo
 import type { Report } from "./report.ts";
 
 const records:JournalRecord[] = [
-  {id:"1",name:"Хакасия 24/7",at:300000,source:"confirmed",threshold:15},
-  {id:"2",name:"Барахолка",at:200000,source:"snapshot",threshold:15},
-  {id:"1",name:"Хакасия 24/7",at:100000,source:"snapshot",threshold:15},
-  {id:"3",name:"Ёлки",at:null,source:"snapshot",threshold:15}
+  {id:"1",name:"Хакасия 24/7",at:300000,source:"confirmed",threshold:25},
+  {id:"2",name:"Барахолка",at:200000,source:"snapshot",threshold:25},
+  {id:"1",name:"Хакасия 24/7",at:100000,source:"snapshot",threshold:25},
+  {id:"3",name:"Ёлки",at:null,source:"snapshot",threshold:25}
 ];
 
 test("journal records are sorted by time and keep unknown times last",()=>{

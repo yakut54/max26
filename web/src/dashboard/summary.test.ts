@@ -9,13 +9,13 @@ const report:Report={
   cursor:0,completedPasses:4,pass:5,current:"A",nextAt:at("2026-12-25T09:18:04+07:00"),
   run:{status:"running",end:at("2026-12-25T23:00:00+07:00")},
   chats:[
-    {id:"1",name:"A",threshold:15,entries:[
-      {at:at("2026-12-24T22:00:00+07:00"),source:"snapshot",threshold:15},
-      {at:at("2026-12-25T07:37:32+07:00"),source:"confirmed",threshold:15}],
+    {id:"1",name:"A",threshold:25,entries:[
+      {at:at("2026-12-24T22:00:00+07:00"),source:"snapshot",threshold:25},
+      {at:at("2026-12-25T07:37:32+07:00"),source:"confirmed",threshold:25}],
       check:{at:1,reason:"confirmed"}},
-    {id:"2",name:"B",threshold:15,entries:[{at:at("2026-12-24T22:54:28+07:00"),source:"snapshot",threshold:15}],
+    {id:"2",name:"B",threshold:25,entries:[{at:at("2026-12-24T22:54:28+07:00"),source:"snapshot",threshold:25}],
       check:{at:2,reason:"threshold",count:3,gap:"missing"}},
-    {id:"3",name:"C",threshold:15,entries:[],check:{at:3,reason:"ready",count:15}}
+    {id:"3",name:"C",threshold:25,entries:[],check:{at:3,reason:"ready",count:25}}
   ]
 };
 
@@ -27,8 +27,8 @@ test("chats are sorted by the last publication and get their badges and details"
   assert.deepEqual(rows.map(row=>row.variant),["success","warning","info"]);
   assert.equal(rows[0].status,"Отправлено");
   assert.equal(rows[0].detail,null);
-  assert.equal(rows[1].detail,"Точка отсчёта вне истории · Осталось 12");
-  assert.equal(rows[2].status,"Порог достигнут · 15 из 15");
+  assert.equal(rows[1].detail,"Точка отсчёта вне истории · Осталось 22");
+  assert.equal(rows[2].status,"Порог достигнут · 25 из 25");
   assert.equal(rows[2].detail,"Осталось 0");
   assert.deepEqual(rows.map(row=>row.next),["Следующий · 09:18:04",null,null]);
 });
