@@ -1,0 +1,2231 @@
+{
+  "report_date": "2026-12-25T16:48:20+07:00",
+  "timezone": "Asia/Novosibirsk",
+  "period": {
+    "from": "2026-12-24T16:48:20+07:00",
+    "to": "2026-12-25T16:48:20+07:00"
+  },
+  "groups": [
+    {
+      "name": "Все объявления Тувы",
+      "mode": "READ_ONLY",
+      "coverage": "partial",
+      "first": "2026-12-25T08:41:00+07:00",
+      "last": "2026-12-25T09:50:00+07:00",
+      "statistics": {
+        "messages": 66,
+        "unique_ads": 30,
+        "repeats": 3,
+        "unique_authors": null,
+        "distinct_visible_names": 24,
+        "categories": {
+          "drivers_seeking_passengers": {
+            "messages": 2,
+            "unique_ads": 1,
+            "repeats": 1,
+            "unique_authors": null,
+            "distinct_visible_names": 1,
+            "share_pct": 3.03,
+            "secondary_messages": 0
+          },
+          "passengers_seeking_drivers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_side_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_one_time_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_carriers": {
+            "messages": 2,
+            "unique_ads": 2,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 2,
+            "share_pct": 3.03,
+            "secondary_messages": 0
+          },
+          "cargo_customers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "other": {
+            "messages": 29,
+            "unique_ads": 27,
+            "repeats": 2,
+            "unique_authors": null,
+            "distinct_visible_names": 16,
+            "share_pct": 43.94,
+            "secondary_messages": 0
+          },
+          "uncertain": {
+            "messages": 33,
+            "unique_ads": null,
+            "repeats": null,
+            "unique_authors": null,
+            "distinct_visible_names": 6,
+            "share_pct": 50,
+            "secondary_messages": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "ПОПУТЧИК КРАСНОЯРСК ТЫВА",
+      "mode": "READ_ONLY",
+      "coverage": "partial",
+      "first": "2026-12-25T09:19:00+07:00",
+      "last": "2026-12-25T09:50:00+07:00",
+      "statistics": {
+        "messages": 101,
+        "unique_ads": 34,
+        "repeats": 67,
+        "unique_authors": null,
+        "distinct_visible_names": 30,
+        "categories": {
+          "drivers_seeking_passengers": {
+            "messages": 100,
+            "unique_ads": 33,
+            "repeats": 67,
+            "unique_authors": null,
+            "distinct_visible_names": 30,
+            "share_pct": 99.01,
+            "secondary_messages": 0
+          },
+          "passengers_seeking_drivers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_side_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_one_time_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_carriers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 48
+          },
+          "cargo_customers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "other": {
+            "messages": 1,
+            "unique_ads": 1,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0.99,
+            "secondary_messages": 0
+          },
+          "uncertain": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": null,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Все Объявлении Кызыл",
+      "mode": "READ_ONLY",
+      "coverage": "partial",
+      "first": "2026-12-25T08:45:00+07:00",
+      "last": "2026-12-25T09:48:00+07:00",
+      "statistics": {
+        "messages": 41,
+        "unique_ads": 21,
+        "repeats": 5,
+        "unique_authors": null,
+        "distinct_visible_names": 22,
+        "categories": {
+          "drivers_seeking_passengers": {
+            "messages": 1,
+            "unique_ads": 1,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 1,
+            "share_pct": 2.44,
+            "secondary_messages": 0
+          },
+          "passengers_seeking_drivers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_side_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_one_time_jobs": {
+            "messages": 1,
+            "unique_ads": 1,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 1,
+            "share_pct": 2.44,
+            "secondary_messages": 0
+          },
+          "cargo_carriers": {
+            "messages": 1,
+            "unique_ads": 1,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 1,
+            "share_pct": 2.44,
+            "secondary_messages": 1
+          },
+          "cargo_customers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "other": {
+            "messages": 23,
+            "unique_ads": 18,
+            "repeats": 5,
+            "unique_authors": null,
+            "distinct_visible_names": 13,
+            "share_pct": 56.1,
+            "secondary_messages": 0
+          },
+          "uncertain": {
+            "messages": 15,
+            "unique_ads": null,
+            "repeats": null,
+            "unique_authors": null,
+            "distinct_visible_names": 6,
+            "share_pct": 36.59,
+            "secondary_messages": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "ОБЪЯВЛЕНИЯ РЕСПУБЛИКА ХАКАСИЯ, Абакан, Чапаево и другие",
+      "mode": "READ_ONLY",
+      "coverage": "partial",
+      "first": "2026-12-25T07:33:00+07:00",
+      "last": "2026-12-25T09:49:00+07:00",
+      "statistics": {
+        "messages": 34,
+        "unique_ads": 25,
+        "repeats": 1,
+        "unique_authors": null,
+        "distinct_visible_names": 16,
+        "categories": {
+          "drivers_seeking_passengers": {
+            "messages": 1,
+            "unique_ads": 1,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 2.94,
+            "secondary_messages": 0
+          },
+          "passengers_seeking_drivers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_side_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_one_time_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_carriers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 1
+          },
+          "cargo_customers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "other": {
+            "messages": 25,
+            "unique_ads": 24,
+            "repeats": 1,
+            "unique_authors": null,
+            "distinct_visible_names": 14,
+            "share_pct": 73.53,
+            "secondary_messages": 0
+          },
+          "uncertain": {
+            "messages": 8,
+            "unique_ads": null,
+            "repeats": null,
+            "unique_authors": null,
+            "distinct_visible_names": 2,
+            "share_pct": 23.53,
+            "secondary_messages": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "🚕КЫЗЫЛ-АБАКАН-КРАСНОЯРСК-КЫЗЫЛ🚖",
+      "mode": "READ_ONLY",
+      "coverage": "partial",
+      "first": "2026-12-25T09:20:00+07:00",
+      "last": "2026-12-25T09:49:00+07:00",
+      "statistics": {
+        "messages": 53,
+        "unique_ads": 19,
+        "repeats": 33,
+        "unique_authors": null,
+        "distinct_visible_names": 14,
+        "categories": {
+          "drivers_seeking_passengers": {
+            "messages": 50,
+            "unique_ads": 17,
+            "repeats": 33,
+            "unique_authors": null,
+            "distinct_visible_names": 14,
+            "share_pct": 94.34,
+            "secondary_messages": 0
+          },
+          "passengers_seeking_drivers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_side_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_one_time_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_carriers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 16
+          },
+          "cargo_customers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "other": {
+            "messages": 2,
+            "unique_ads": 2,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 3.77,
+            "secondary_messages": 0
+          },
+          "uncertain": {
+            "messages": 1,
+            "unique_ads": null,
+            "repeats": null,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 1.89,
+            "secondary_messages": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Попутчик Кызыл Абакан Кызыл 1300",
+      "mode": "READ_ONLY",
+      "coverage": "not_found",
+      "first": null,
+      "last": null,
+      "statistics": null
+    },
+    {
+      "name": "КРАСНОЯРСК ОБЪЯВЛЕНИЯ 24",
+      "mode": "READ_ONLY",
+      "coverage": "partial",
+      "first": "2026-12-25T05:24:00+07:00",
+      "last": "2026-12-25T09:32:00+07:00",
+      "statistics": {
+        "messages": 29,
+        "unique_ads": 18,
+        "repeats": 4,
+        "unique_authors": null,
+        "distinct_visible_names": 9,
+        "categories": {
+          "drivers_seeking_passengers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "passengers_seeking_drivers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_side_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_employment": {
+            "messages": 8,
+            "unique_ads": 5,
+            "repeats": 3,
+            "unique_authors": null,
+            "distinct_visible_names": 3,
+            "share_pct": 27.59,
+            "secondary_messages": 0
+          },
+          "employers_offering_one_time_jobs": {
+            "messages": 1,
+            "unique_ads": 1,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 3.45,
+            "secondary_messages": 0
+          },
+          "cargo_carriers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_customers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "other": {
+            "messages": 13,
+            "unique_ads": 12,
+            "repeats": 1,
+            "unique_authors": null,
+            "distinct_visible_names": 6,
+            "share_pct": 44.83,
+            "secondary_messages": 0
+          },
+          "uncertain": {
+            "messages": 7,
+            "unique_ads": null,
+            "repeats": null,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 24.14,
+            "secondary_messages": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "БАРАХОЛКА АБАКАНА, КУПИ ПРОДАЙ, ОТДАЙ ДАРОМ",
+      "mode": "READ_ONLY",
+      "coverage": "partial",
+      "first": "2026-12-25T06:14:00+07:00",
+      "last": "2026-12-25T09:35:00+07:00",
+      "statistics": {
+        "messages": 31,
+        "unique_ads": 22,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 17,
+        "categories": {
+          "drivers_seeking_passengers": {
+            "messages": 1,
+            "unique_ads": 1,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 3.23,
+            "secondary_messages": 0
+          },
+          "passengers_seeking_drivers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_side_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_one_time_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_carriers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_customers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "other": {
+            "messages": 21,
+            "unique_ads": 21,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 16,
+            "share_pct": 67.74,
+            "secondary_messages": 0
+          },
+          "uncertain": {
+            "messages": 9,
+            "unique_ads": null,
+            "repeats": null,
+            "unique_authors": null,
+            "distinct_visible_names": 1,
+            "share_pct": 29.03,
+            "secondary_messages": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "БЕСПЛАТНЫЕ ОБЪЯВЛЕНИЯ ТУВЫ",
+      "mode": "READ_ONLY",
+      "coverage": "partial",
+      "first": "2026-12-25T07:51:00+07:00",
+      "last": "2026-12-25T09:47:00+07:00",
+      "statistics": {
+        "messages": 34,
+        "unique_ads": 20,
+        "repeats": 3,
+        "unique_authors": null,
+        "distinct_visible_names": 9,
+        "categories": {
+          "drivers_seeking_passengers": {
+            "messages": 2,
+            "unique_ads": 1,
+            "repeats": 1,
+            "unique_authors": null,
+            "distinct_visible_names": 1,
+            "share_pct": 5.88,
+            "secondary_messages": 0
+          },
+          "passengers_seeking_drivers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_side_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_one_time_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_carriers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_customers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "other": {
+            "messages": 21,
+            "unique_ads": 19,
+            "repeats": 2,
+            "unique_authors": null,
+            "distinct_visible_names": 7,
+            "share_pct": 61.76,
+            "secondary_messages": 0
+          },
+          "uncertain": {
+            "messages": 11,
+            "unique_ads": null,
+            "repeats": null,
+            "unique_authors": null,
+            "distinct_visible_names": 1,
+            "share_pct": 32.35,
+            "secondary_messages": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Все объявления Тувы, грузоперевозки",
+      "mode": "READ_ONLY",
+      "coverage": "partial",
+      "first": "2026-12-25T08:41:00+07:00",
+      "last": "2026-12-25T09:49:00+07:00",
+      "statistics": {
+        "messages": 34,
+        "unique_ads": 11,
+        "repeats": 1,
+        "unique_authors": null,
+        "distinct_visible_names": 14,
+        "categories": {
+          "drivers_seeking_passengers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "passengers_seeking_drivers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_side_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_employment": {
+            "messages": 1,
+            "unique_ads": 1,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 1,
+            "share_pct": 2.94,
+            "secondary_messages": 0
+          },
+          "employers_offering_one_time_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_carriers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_customers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "other": {
+            "messages": 11,
+            "unique_ads": 10,
+            "repeats": 1,
+            "unique_authors": null,
+            "distinct_visible_names": 8,
+            "share_pct": 32.35,
+            "secondary_messages": 0
+          },
+          "uncertain": {
+            "messages": 22,
+            "unique_ads": null,
+            "repeats": null,
+            "unique_authors": null,
+            "distinct_visible_names": 5,
+            "share_pct": 64.71,
+            "secondary_messages": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Услуги из Абакана",
+      "mode": "READ_ONLY",
+      "coverage": "partial",
+      "first": "2026-12-25T09:25:00+07:00",
+      "last": "2026-12-25T09:40:00+07:00",
+      "statistics": {
+        "messages": 14,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 2,
+        "categories": {
+          "drivers_seeking_passengers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "passengers_seeking_drivers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_side_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_one_time_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_carriers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_customers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "other": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "uncertain": {
+            "messages": 14,
+            "unique_ads": null,
+            "repeats": null,
+            "unique_authors": null,
+            "distinct_visible_names": 2,
+            "share_pct": 100,
+            "secondary_messages": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Хакасия 24/7 доска частных объявлений !!!",
+      "mode": "READ_ONLY",
+      "coverage": "partial",
+      "first": "2026-12-25T07:39:00+07:00",
+      "last": "2026-12-25T09:42:00+07:00",
+      "statistics": {
+        "messages": 29,
+        "unique_ads": 15,
+        "repeats": 1,
+        "unique_authors": null,
+        "distinct_visible_names": 13,
+        "categories": {
+          "drivers_seeking_passengers": {
+            "messages": 1,
+            "unique_ads": 1,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 1,
+            "share_pct": 3.45,
+            "secondary_messages": 0
+          },
+          "passengers_seeking_drivers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_side_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_employment": {
+            "messages": 2,
+            "unique_ads": 2,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 2,
+            "share_pct": 6.9,
+            "secondary_messages": 0
+          },
+          "employers_offering_one_time_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_carriers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_customers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "other": {
+            "messages": 13,
+            "unique_ads": 12,
+            "repeats": 1,
+            "unique_authors": null,
+            "distinct_visible_names": 6,
+            "share_pct": 44.83,
+            "secondary_messages": 0
+          },
+          "uncertain": {
+            "messages": 13,
+            "unique_ads": null,
+            "repeats": null,
+            "unique_authors": null,
+            "distinct_visible_names": 4,
+            "share_pct": 44.83,
+            "secondary_messages": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Барахолка Красноярск",
+      "mode": "READ_ONLY",
+      "coverage": "partial",
+      "first": "2026-12-25T06:29:00+07:00",
+      "last": "2026-12-25T09:39:00+07:00",
+      "statistics": {
+        "messages": 30,
+        "unique_ads": 23,
+        "repeats": 3,
+        "unique_authors": null,
+        "distinct_visible_names": 11,
+        "categories": {
+          "drivers_seeking_passengers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "passengers_seeking_drivers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_side_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_employment": {
+            "messages": 9,
+            "unique_ads": 8,
+            "repeats": 1,
+            "unique_authors": null,
+            "distinct_visible_names": 3,
+            "share_pct": 30,
+            "secondary_messages": 1
+          },
+          "employers_offering_one_time_jobs": {
+            "messages": 1,
+            "unique_ads": 1,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 1,
+            "share_pct": 3.33,
+            "secondary_messages": 0
+          },
+          "cargo_carriers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_customers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "other": {
+            "messages": 16,
+            "unique_ads": 14,
+            "repeats": 2,
+            "unique_authors": null,
+            "distinct_visible_names": 7,
+            "share_pct": 53.33,
+            "secondary_messages": 0
+          },
+          "uncertain": {
+            "messages": 4,
+            "unique_ads": null,
+            "repeats": null,
+            "unique_authors": null,
+            "distinct_visible_names": 2,
+            "share_pct": 13.33,
+            "secondary_messages": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Попутчик Красноярск Абакан Минусинск",
+      "mode": "READ_ONLY",
+      "coverage": "partial",
+      "first": "2026-12-25T07:00:00+07:00",
+      "last": "2026-12-25T09:43:00+07:00",
+      "statistics": {
+        "messages": 31,
+        "unique_ads": 6,
+        "repeats": 13,
+        "unique_authors": null,
+        "distinct_visible_names": 3,
+        "categories": {
+          "drivers_seeking_passengers": {
+            "messages": 16,
+            "unique_ads": 4,
+            "repeats": 12,
+            "unique_authors": null,
+            "distinct_visible_names": 2,
+            "share_pct": 51.61,
+            "secondary_messages": 0
+          },
+          "passengers_seeking_drivers": {
+            "messages": 1,
+            "unique_ads": 1,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 1,
+            "share_pct": 3.23,
+            "secondary_messages": 0
+          },
+          "workers_seeking_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_side_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_one_time_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_carriers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 15
+          },
+          "cargo_customers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "other": {
+            "messages": 2,
+            "unique_ads": 1,
+            "repeats": 1,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 6.45,
+            "secondary_messages": 0
+          },
+          "uncertain": {
+            "messages": 12,
+            "unique_ads": null,
+            "repeats": null,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 38.71,
+            "secondary_messages": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Красноярск 24 | Доска объявлений 🇷🇺",
+      "mode": "READ_ONLY",
+      "coverage": "partial",
+      "first": "2026-12-25T03:10:00+07:00",
+      "last": "2026-12-25T09:42:00+07:00",
+      "statistics": {
+        "messages": 30,
+        "unique_ads": 25,
+        "repeats": 1,
+        "unique_authors": null,
+        "distinct_visible_names": 8,
+        "categories": {
+          "drivers_seeking_passengers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "passengers_seeking_drivers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_side_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_employment": {
+            "messages": 3,
+            "unique_ads": 3,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 10,
+            "secondary_messages": 0
+          },
+          "employers_offering_one_time_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_carriers": {
+            "messages": 1,
+            "unique_ads": 1,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 1,
+            "share_pct": 3.33,
+            "secondary_messages": 0
+          },
+          "cargo_customers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "other": {
+            "messages": 22,
+            "unique_ads": 21,
+            "repeats": 1,
+            "unique_authors": null,
+            "distinct_visible_names": 7,
+            "share_pct": 73.33,
+            "secondary_messages": 0
+          },
+          "uncertain": {
+            "messages": 4,
+            "unique_ads": null,
+            "repeats": null,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 13.33,
+            "secondary_messages": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Грузоперевозки Тыва 🚚",
+      "mode": "READ_ONLY",
+      "coverage": "partial",
+      "first": "2026-12-25T03:50:00+07:00",
+      "last": "2026-12-25T09:16:00+07:00",
+      "statistics": {
+        "messages": 30,
+        "unique_ads": 14,
+        "repeats": 5,
+        "unique_authors": null,
+        "distinct_visible_names": 5,
+        "categories": {
+          "drivers_seeking_passengers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "passengers_seeking_drivers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_side_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_one_time_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_carriers": {
+            "messages": 5,
+            "unique_ads": 1,
+            "repeats": 4,
+            "unique_authors": null,
+            "distinct_visible_names": 1,
+            "share_pct": 16.67,
+            "secondary_messages": 0
+          },
+          "cargo_customers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "other": {
+            "messages": 14,
+            "unique_ads": 13,
+            "repeats": 1,
+            "unique_authors": null,
+            "distinct_visible_names": 3,
+            "share_pct": 46.67,
+            "secondary_messages": 0
+          },
+          "uncertain": {
+            "messages": 11,
+            "unique_ads": null,
+            "repeats": null,
+            "unique_authors": null,
+            "distinct_visible_names": 2,
+            "share_pct": 36.67,
+            "secondary_messages": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "РАБОТА ТЫВА",
+      "mode": "READ_ONLY",
+      "coverage": "partial",
+      "first": "2026-12-25T01:06:00+07:00",
+      "last": "2026-12-25T09:43:00+07:00",
+      "statistics": {
+        "messages": 21,
+        "unique_ads": 6,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 8,
+        "categories": {
+          "drivers_seeking_passengers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "passengers_seeking_drivers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_side_jobs": {
+            "messages": 1,
+            "unique_ads": 1,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 1,
+            "share_pct": 4.76,
+            "secondary_messages": 0
+          },
+          "employers_offering_employment": {
+            "messages": 1,
+            "unique_ads": 1,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 1,
+            "share_pct": 4.76,
+            "secondary_messages": 0
+          },
+          "employers_offering_one_time_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_carriers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_customers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "other": {
+            "messages": 4,
+            "unique_ads": 4,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 2,
+            "share_pct": 19.05,
+            "secondary_messages": 0
+          },
+          "uncertain": {
+            "messages": 15,
+            "unique_ads": null,
+            "repeats": null,
+            "unique_authors": null,
+            "distinct_visible_names": 4,
+            "share_pct": 71.43,
+            "secondary_messages": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Услуги и грузоперевозки в г.Кызыл и за Саяны",
+      "mode": "READ_ONLY",
+      "coverage": "partial",
+      "first": "2026-12-24T23:30:00+07:00",
+      "last": "2026-12-25T09:12:00+07:00",
+      "statistics": {
+        "messages": 20,
+        "unique_ads": 10,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 6,
+        "categories": {
+          "drivers_seeking_passengers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "passengers_seeking_drivers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_side_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_employment": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "employers_offering_one_time_jobs": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_carriers": {
+            "messages": 1,
+            "unique_ads": 1,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 5,
+            "secondary_messages": 0
+          },
+          "cargo_customers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "other": {
+            "messages": 9,
+            "unique_ads": 9,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 4,
+            "share_pct": 45,
+            "secondary_messages": 0
+          },
+          "uncertain": {
+            "messages": 10,
+            "unique_ads": null,
+            "repeats": null,
+            "unique_authors": null,
+            "distinct_visible_names": 3,
+            "share_pct": 50,
+            "secondary_messages": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Работа в Абакане",
+      "mode": "READ_ONLY",
+      "coverage": "partial",
+      "first": "2026-12-24T17:58:00+07:00",
+      "last": "2026-12-25T09:00:00+07:00",
+      "statistics": {
+        "messages": 17,
+        "unique_ads": 11,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 17,
+        "categories": {
+          "drivers_seeking_passengers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "passengers_seeking_drivers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "workers_seeking_employment": {
+            "messages": 2,
+            "unique_ads": 2,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 2,
+            "share_pct": 11.76,
+            "secondary_messages": 1
+          },
+          "workers_seeking_side_jobs": {
+            "messages": 3,
+            "unique_ads": 3,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 3,
+            "share_pct": 17.65,
+            "secondary_messages": 1
+          },
+          "employers_offering_employment": {
+            "messages": 4,
+            "unique_ads": 4,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 4,
+            "share_pct": 23.53,
+            "secondary_messages": 0
+          },
+          "employers_offering_one_time_jobs": {
+            "messages": 2,
+            "unique_ads": 2,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 2,
+            "share_pct": 11.76,
+            "secondary_messages": 0
+          },
+          "cargo_carriers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "cargo_customers": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "other": {
+            "messages": 0,
+            "unique_ads": 0,
+            "repeats": 0,
+            "unique_authors": null,
+            "distinct_visible_names": 0,
+            "share_pct": 0,
+            "secondary_messages": 0
+          },
+          "uncertain": {
+            "messages": 6,
+            "unique_ads": null,
+            "repeats": null,
+            "unique_authors": null,
+            "distinct_visible_names": 6,
+            "share_pct": 35.29,
+            "secondary_messages": 0
+          }
+        }
+      },
+      "permanent_no_broadcast": true
+    }
+  ],
+  "overall": {
+    "messages": 645,
+    "unique_ads": 218,
+    "repeats": 232,
+    "unique_authors": null,
+    "distinct_visible_names": 151,
+    "categories": {
+      "drivers_seeking_passengers": {
+        "messages": 174,
+        "unique_ads": 40,
+        "repeats": 134,
+        "unique_authors": null,
+        "distinct_visible_names": 34,
+        "share_pct": 26.98,
+        "secondary_messages": 0
+      },
+      "passengers_seeking_drivers": {
+        "messages": 1,
+        "unique_ads": 1,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 1,
+        "share_pct": 0.16,
+        "secondary_messages": 0
+      },
+      "workers_seeking_employment": {
+        "messages": 2,
+        "unique_ads": 2,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 2,
+        "share_pct": 0.31,
+        "secondary_messages": 1
+      },
+      "workers_seeking_side_jobs": {
+        "messages": 4,
+        "unique_ads": 4,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 4,
+        "share_pct": 0.62,
+        "secondary_messages": 1
+      },
+      "employers_offering_employment": {
+        "messages": 28,
+        "unique_ads": 21,
+        "repeats": 7,
+        "unique_authors": null,
+        "distinct_visible_names": 12,
+        "share_pct": 4.34,
+        "secondary_messages": 1
+      },
+      "employers_offering_one_time_jobs": {
+        "messages": 5,
+        "unique_ads": 5,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 4,
+        "share_pct": 0.78,
+        "secondary_messages": 0
+      },
+      "cargo_carriers": {
+        "messages": 10,
+        "unique_ads": 4,
+        "repeats": 6,
+        "unique_authors": null,
+        "distinct_visible_names": 3,
+        "share_pct": 1.55,
+        "secondary_messages": 81
+      },
+      "cargo_customers": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "other": {
+        "messages": 226,
+        "unique_ads": 141,
+        "repeats": 85,
+        "unique_authors": null,
+        "distinct_visible_names": 66,
+        "share_pct": 35.04,
+        "secondary_messages": 0
+      },
+      "uncertain": {
+        "messages": 195,
+        "unique_ads": null,
+        "repeats": null,
+        "unique_authors": null,
+        "distinct_visible_names": 34,
+        "share_pct": 30.23,
+        "secondary_messages": 0
+      }
+    }
+  },
+  "after_cross_group_dedup": {
+    "messages": 413,
+    "unique_ads": 218,
+    "repeats": 0,
+    "unique_authors": null,
+    "distinct_visible_names": 150,
+    "categories": {
+      "drivers_seeking_passengers": {
+        "messages": 40,
+        "unique_ads": 40,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 33,
+        "share_pct": 9.69,
+        "secondary_messages": 0
+      },
+      "passengers_seeking_drivers": {
+        "messages": 1,
+        "unique_ads": 1,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 1,
+        "share_pct": 0.24,
+        "secondary_messages": 0
+      },
+      "workers_seeking_employment": {
+        "messages": 2,
+        "unique_ads": 2,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 2,
+        "share_pct": 0.48,
+        "secondary_messages": 1
+      },
+      "workers_seeking_side_jobs": {
+        "messages": 4,
+        "unique_ads": 4,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 4,
+        "share_pct": 0.97,
+        "secondary_messages": 1
+      },
+      "employers_offering_employment": {
+        "messages": 21,
+        "unique_ads": 21,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 12,
+        "share_pct": 5.08,
+        "secondary_messages": 1
+      },
+      "employers_offering_one_time_jobs": {
+        "messages": 5,
+        "unique_ads": 5,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 4,
+        "share_pct": 1.21,
+        "secondary_messages": 0
+      },
+      "cargo_carriers": {
+        "messages": 4,
+        "unique_ads": 4,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 3,
+        "share_pct": 0.97,
+        "secondary_messages": 18
+      },
+      "cargo_customers": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "other": {
+        "messages": 141,
+        "unique_ads": 141,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 66,
+        "share_pct": 34.14,
+        "secondary_messages": 0
+      },
+      "uncertain": {
+        "messages": 195,
+        "unique_ads": null,
+        "repeats": null,
+        "unique_authors": null,
+        "distinct_visible_names": 34,
+        "share_pct": 47.22,
+        "secondary_messages": 0
+      }
+    }
+  },
+  "cross_group_duplicates": 92,
+  "within_group_duplicates": 140,
+  "shares": {
+    "all": {
+      "demand": {
+        "count": 7,
+        "share_pct": 1.09
+      },
+      "supply": {
+        "count": 217,
+        "share_pct": 33.64
+      },
+      "other": {
+        "count": 226,
+        "share_pct": 35.04
+      },
+      "uncertain": {
+        "count": 195,
+        "share_pct": 30.23
+      }
+    },
+    "unique": {
+      "demand": {
+        "count": 7,
+        "share_pct": 1.69
+      },
+      "supply": {
+        "count": 70,
+        "share_pct": 16.95
+      },
+      "other": {
+        "count": 141,
+        "share_pct": 34.14
+      },
+      "uncertain": {
+        "count": 195,
+        "share_pct": 47.22
+      }
+    }
+  },
+  "examples": {
+    "drivers_seeking_passengers": {
+      "group": "ПОПУТЧИК КРАСНОЯРСК ТЫВА",
+      "text": "СЕГОДНЯ  25 - го из КЫЗЫЛА В КРАСНОЯРСК нужны   пассажиры на 7-ми местной   довезу до  нужного адреса ✈     выезд  18-19 ч обязательно     [тел]"
+    },
+    "passengers_seeking_drivers": {
+      "group": "Попутчик Красноярск Абакан Минусинск",
+      "text": "Пассажир сегодня 18:00-19:00 аэропорт Емельянова- до Абакана.\n[тел]"
+    },
+    "workers_seeking_employment": {
+      "group": "Работа в Абакане",
+      "text": "Ищу постоянную работу.\nОпыт работы в различных сферах, преимущественно в ремонте электроники (более 10 лет). Владею программой 1С.\nТелефон для связи: [тел].\nПросьба не предлагать вакансии в КБ."
+    },
+    "workers_seeking_side_jobs": {
+      "group": "РАБОТА ТЫВА",
+      "text": "Ищу подработку расколю дрова перекидываю уголь. И Уборка снега все делаю аккуратно [тел]в лс."
+    },
+    "employers_offering_employment": {
+      "group": "КРАСНОЯРСК ОБЪЯВЛЕНИЯ 24",
+      "text": "Требуется КОМЕНДАНТ офиса\n\n‎М/Ж 45+ на пол дня (с 10:00 до 15:00) пятидневка, 45'000 + неограниченный доступ чай/кофе/плюшки. Работа в самом центре города Красноярск \n(5 минут от метро)  \n\n‎Что нужно будет делать:\n‎Мягко руководит"
+    },
+    "employers_offering_one_time_jobs": {
+      "group": "Все Объявлении Кызыл",
+      "text": "Ищу мастеров, которые поклеят обои качественно и красиво, фотографии работ и условия отправлять в личку или звонить по номеру [тел]"
+    },
+    "cargo_carriers": {
+      "group": "Все объявления Тувы",
+      "text": "Грузоперевозки телефон [тел]"
+    },
+    "cargo_customers": null,
+    "other": {
+      "group": "Все объявления Тувы",
+      "text": "Принимаем заказы на красочные салюты оптом и в розницу! \n Что мы предлагаем:\nРазнообразные виды салютов на любой вкус и бюджет \nГарантия безопасности и качества (сертификат на салюты) \nИндивидуальный подход к каждому заказу\n  для "
+    },
+    "uncertain": {
+      "group": "Все объявления Тувы",
+      "text": "Кудук хак бээр организация дугаарын берип корунерем."
+    }
+  },
+  "limitations": [
+    "Видимая история ограничена. Диапазоны отражают крайние прочитанные сообщения, между ними возможны пропуски. Время MAX округлено до минуты. Пограничная минута начала исключена.",
+    "Точное название группы №6 не найдено в списке чатов и поиске. Для РАБОТА ТЫВА использовано точное совпадение регистра.",
+    "Счёт ведётся по строкам сообщений. Вложения без текста и неоднозначные фрагменты учтены как uncertain. Повторы определены по совпадению текста после маскировки телефонов, удаления пунктуации, пробелов и приведения к нижнему регистру. Короткие тексты до 15 символов и неопределённые сообщения считаются отдельно. Неопределённые сообщения исключены из числа уникальных объявлений, но сохраняются в знаменателе долей. Разные объявления могут совпадать, а изменённые повторы могут остаться.",
+    "Идентификаторы авторов недоступны. Указано число различных отображаемых имён, включая имена исходных авторов пересылок. Совпадения имён, анонимные сообщения и разные имена одного человека исключают точный подсчёт людей.",
+    "Спрос включает пассажиров, соискателей и заказчиков груза. Предложение включает водителей, работодателей, заказчиков разовых работ и перевозчиков. Дополнительные категории не входят в основные доли. Реклама нашего канала учтена в other.",
+    "Поиск работы без указания срока, в том числе по специальности, отнесён к uncertain. Вакансии с регулярным графиком и вахта учтены как занятость. Указание на подработку или ограниченный срок учитывалось отдельно.",
+    "Время начала и конца указано по Новосибирску. Статистика после удаления дублей включает неопределённые строки как отдельные наблюдения, не как подтверждённые объявления.",
+    "Содержимое вложений не распознавалось. Часть сообщений имеет только время или фрагмент текста. В выборку включены только строки с читаемым временем.",
+    "Для сообщений о поиске работы без указания срока, включая поиск по специальности, категория uncertain сохраняет неопределённость срока."
+  ],
+  "conclusions": [
+    "Самый частый профиль среди целевых категорий — водители, ищущие пассажиров. В двух группах «ПОПУТЧИК КРАСНОЯРСК ТЫВА» и «🚕КЫЗЫЛ-АБАКАН-КРАСНОЯРСК-КЫЗЫЛ🚖» сосредоточена основная часть таких публикаций.",
+    "Видимый спрос на поездки представлен одним запросом из аэропорта Емельянова до Абакана. Запросов на перевозку собственного груза не выявлено.",
+    "Для изучения спроса на работу наиболее содержательна выборка «Работа в Абакане». Канал постоянно закрыт для рассылок.",
+    "По данным выборки нельзя оценить число потенциальных подписчиков или долю рынка."
+  ],
+  "secondary_examples": [
+    {
+      "group": "ПОПУТЧИК КРАСНОЯРСК ТЫВА",
+      "primary": "drivers_seeking_passengers",
+      "additional": [
+        "cargo_carriers"
+      ],
+      "text": "  Сегодня   \n\nУвезу из Кызыла→ Красноярск\n\nНа 7‑местном минивэне\n\nВыезд обязательно ориентировочно 17–18 ч \n\n  Беру посылки \n\n  [тел]\nДовезу до нужного адреса"
+    }
+  ]
+}
