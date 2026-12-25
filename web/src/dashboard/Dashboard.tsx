@@ -99,7 +99,7 @@ export function Dashboard() {
       <StatCard tone="brand" label="Следующий чат в очереди" value={plan?.nextCheck??"—"}
         note={plan?.nextChat&&<Link variant="inherit" href={"#chat-"+(report?.cursor??0)}>{plan.nextChat}</Link>}/>
       <StatCard tone="soft" label="Следующий проход" value={plan?.nextPass??"—"} note={plan?.passNote||undefined}/>
-      <StatCard label="До следующего шага" value={<Countdown deadline={plan?.deadline??null} frozen={plan?.frozen} now={now} zero="Проверка чата"/>}
+      <StatCard label="До следующего шага" value={live?.workerOnline===false?"Остановлен":<Countdown deadline={plan?.deadline??null} frozen={plan?.frozen} now={now} zero="Проверка чата"/>}
         note={plan?.progress||undefined}/>
     </div>
     <Card className={styles.section} title="По чатам" actions={<Link href="#log">Все отправки <Icon name="arrow-down" size={14}/></Link>}>

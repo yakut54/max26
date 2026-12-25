@@ -16,7 +16,7 @@ const actions = {
 } as const;
 
 export const isPaused = (data:Report) => data.pausedAt!=null||data.pause===true;
-export const isActive = (data:Report, now:number) => data.run?.status==="running"&&data.run.end>now;
+export const isActive = (data:Report, now:number) => data.workerOnline!==false&&data.run?.status==="running"&&data.run.end>now;
 
 export const schedulerLabel = (data:Report, now:number) =>
   data.pending?"Нужна сверка":data.run?.status==="stopped"?"Остановлен":isPaused(data)?"Пауза":data.workerOnline===false?"Остановлен":isActive(data,now)?"Работает":"Завершён";
