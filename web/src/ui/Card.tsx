@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Heading } from "./Heading.tsx";
 import styles from "./Card.module.css";
 
 export type CardProps = {id?:string; title?:ReactNode; actions?:ReactNode; className?:string; children?:ReactNode};
@@ -6,7 +7,7 @@ export type CardProps = {id?:string; title?:ReactNode; actions?:ReactNode; class
 export function Card({id,title,actions,className,children}:CardProps) {
   return <section id={id} className={[styles.card,className].filter(Boolean).join(" ")}>
     {(title||actions)&&<div className={styles.bar}>
-      {title&&<h2 className={styles.title}>{title}</h2>}
+      {title&&<Heading level={2}>{title}</Heading>}
       {actions}
     </div>}
     {children}

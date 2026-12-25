@@ -1,7 +1,12 @@
-.state{display:inline-flex;align-items:center;gap:9px;font-size:14.5px;font-weight:600;color:var(--color-text-state)}
-.text{color:var(--color-text-strong)}
-.dot{width:10px;height:10px;flex:none;border-radius:50%;background:var(--color-neutral-dot)}
-.run{background:#0a8a5c}
-.paused{background:var(--color-warning)}
-.wait{background:var(--color-brand)}
-.review{background:var(--color-danger)}
+.pill{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px 0 10px;border-radius:999px;font-size:14px;font-weight:600;white-space:nowrap}
+.dot{width:8px;height:8px;flex:none;border-radius:50%}
+.neutral{background:var(--color-neutral-soft);color:var(--color-neutral)}
+.neutral .dot{background:var(--color-dot-neutral)}
+.success{background:var(--color-success-soft);color:var(--color-success-text)}
+.success .dot{background:var(--color-dot-success)}
+.warning{background:var(--color-warning-soft);color:var(--color-warning-text)}
+.warning .dot{background:var(--color-dot-warning)}
+.info{background:var(--color-brand-soft);color:var(--color-brand-text)}
+.info .dot{background:var(--color-dot-info)}
+.danger{background:var(--color-danger-soft);color:var(--color-danger-text)}
+.danger .dot{background:var(--color-dot-danger)}

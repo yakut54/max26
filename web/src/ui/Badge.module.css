@@ -1,7 +1,8 @@
-.badge{display:inline-block;font-size:14px;font-weight:600;padding:4px 9px;border-radius:var(--radius-badge);white-space:nowrap}
-.sm{font-size:13px}
-.sent{color:#fff;background:var(--color-success)}
-.queued{color:#fff;background:var(--color-brand)}
-.waiting{color:var(--color-warning-badge);background:var(--color-warning-surface)}
-.review{color:var(--color-danger);background:var(--color-danger-surface)}
-.idle{color:var(--color-neutral);background:var(--color-neutral-surface)}
+.badge{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border-radius:999px;font-size:13.5px;font-weight:600;line-height:1;white-space:nowrap}
+.sm{height:22px;padding:0 8px;font-size:12.5px}
+.icon{display:inline-flex;flex:none}
+.success{background:var(--color-success-soft);color:var(--color-success-text)}
+.info{background:var(--color-brand-soft);color:var(--color-brand-text)}
+.warning{background:var(--color-warning-soft);color:var(--color-warning-text)}
+.danger{background:var(--color-danger-soft);color:var(--color-danger-text)}
+.neutral{background:var(--color-neutral-soft);color:var(--color-neutral)}

@@ -5,7 +5,8 @@ export type StatCardProps = {
   label:ReactNode;
   value:ReactNode;
   note?:ReactNode;
-  tone?:"plain"|"inverse"|"brand"|"violet";
+  // inverse: inside a colored bar; brand: filled accent tile; soft: tinted tile; plain: white tile.
+  tone?:"plain"|"inverse"|"brand"|"soft";
   className?:string;
 };
 

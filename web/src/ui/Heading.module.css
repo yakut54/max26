@@ -1,0 +1,5 @@
+.heading{margin:0;color:var(--color-heading);font-weight:700;line-height:1.2}
+.h1{font-size:clamp(26px,4vw,38px);letter-spacing:-.02em}
+.h2{font-size:20px;letter-spacing:-.01em}
+.h3{font-size:17px}
+.h4{font-size:15px}

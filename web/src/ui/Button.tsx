@@ -1,17 +1,22 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { Spinner } from "./Spinner.tsx";
+import type { ButtonSize, ButtonVariant } from "./types.ts";
 import styles from "./Button.module.css";
 
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "outline" | "primary" | "success";
-  size?: "sm" | "md";
-  icon?: ReactNode;
-  loading?: boolean;
+  variant?:ButtonVariant;
+  size?:ButtonSize;
+  icon?:ReactNode;
+  iconRight?:ReactNode;
+  // Replaces the leading icon with a spinner and blocks further clicks until the action settles.
+  loading?:boolean;
 };
 
-export function Button({variant="outline",size="sm",icon,loading=false,type="button",className,disabled,children,...rest}:ButtonProps) {
-  return <button {...rest} type={type} className={[styles.button,styles[variant],styles[size],className].filter(Boolean).join(" ")}
+export function Button({variant="secondary",size="md",icon,iconRight,loading=false,type="button",className,children,disabled,...rest}:ButtonProps) {
+  return <button {...rest} type={type} className={[styles.button,styles[variant],styles[size],!children&&styles.iconOnly,className].filter(Boolean).join(" ")}
     disabled={disabled||loading} aria-busy={loading||undefined}>
-    {loading?<span className={styles.spin} aria-hidden="true"/>:icon}
+    {loading?<Spinner/>:icon}
     {children}
+    {!loading&&iconRight}
   </button>;
 }

@@ -1,3 +1,20 @@
-.label{display:block;margin-bottom:4px;font-size:13px;color:var(--color-text-muted)}
-.select{font:inherit;color:var(--color-text-strong);background:var(--color-surface);padding:8px 12px;border:1px solid var(--color-control-border);border-radius:var(--radius-input);max-width:100%}
-.select:focus-visible{outline:var(--focus-ring);outline-offset:2px}
+.select{position:relative;display:flex;flex-direction:column;min-width:0}
+.label{display:block;margin-bottom:6px;font-size:13px;font-weight:600;color:var(--color-text-muted)}
+.trigger{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;height:var(--control-height);padding:0 10px 0 12px;background:var(--color-surface);border:1px solid var(--color-border-strong);border-radius:var(--radius-control);font:inherit;font-size:14.5px;color:var(--color-text);text-align:left;cursor:pointer;transition:border-color var(--transition),box-shadow var(--transition)}
+.trigger:hover:not(:disabled){border-color:#aab9cb}
+.trigger:focus-visible,.trigger[aria-expanded="true"]{outline:none;border-color:var(--color-brand);box-shadow:var(--ring)}
+.trigger:disabled{background:var(--color-surface-sunken);color:var(--color-text-faint);cursor:not-allowed}
+.value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.value[data-placeholder]{color:var(--color-text-faint)}
+.chevron{flex:none;color:var(--color-text-muted);transition:transform var(--transition)}
+.trigger[aria-expanded="true"] .chevron{transform:rotate(180deg)}
+/* Cancels the browser defaults of the top-layer popover; the component sets the position itself. */
+.listbox{position:fixed;inset:auto;margin:0;padding:6px;background:var(--color-surface);border:1px solid var(--color-border);border-radius:12px;box-shadow:var(--shadow-popover);overflow-y:auto;overscroll-behavior:contain;color:var(--color-text);font:inherit}
+.listbox:popover-open{animation:pop var(--transition) ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.fallback{position:absolute;inset:auto;top:calc(100% + 6px);left:0;right:0;z-index:30;max-height:320px}
+.option{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 10px;border-radius:8px;font-size:14.5px;cursor:pointer}
+.optionLabel{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.active{background:var(--color-brand-soft)}
+.selected{font-weight:600}
+.check{flex:none;color:var(--color-brand)}

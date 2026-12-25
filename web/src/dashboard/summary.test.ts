@@ -24,19 +24,19 @@ test("chats are sorted by the last publication and get their badges and details"
   assert.deepEqual(rows.map(row=>row.name),["A","B","C"]);
   assert.deepEqual(rows.map(row=>row.anchor),["chat-0","chat-1","chat-2"]);
   assert.deepEqual(rows.map(row=>row.sent),[1,0,0]);
-  assert.deepEqual(rows.map(row=>row.variant),["sent","waiting","queued"]);
+  assert.deepEqual(rows.map(row=>row.variant),["success","warning","info"]);
   assert.equal(rows[0].status,"Отправлено");
   assert.equal(rows[0].detail,null);
   assert.equal(rows[1].detail,"Точка отсчёта вне истории · Осталось 12");
   assert.equal(rows[2].status,"Порог достигнут · 15 из 15");
   assert.equal(rows[2].detail,"Осталось 0");
-  assert.deepEqual(rows.map(row=>row.next),["→ Следующий · 09:18:04",null,null]);
+  assert.deepEqual(rows.map(row=>row.next),["Следующий · 09:18:04",null,null]);
 });
 
 test("the chat awaiting review is marked and loses its progress detail",()=>{
   const rows=summaryRows({...report,pending:"2"},now);
   assert.equal(rows[1].status,"Нужна сверка");
-  assert.equal(rows[1].variant,"review");
+  assert.equal(rows[1].variant,"danger");
   assert.equal(rows[1].detail,null);
   assert.ok(rows.every(row=>row.next===null));
 });
@@ -55,7 +55,7 @@ test("schedule explains the wait between passes and pauses freeze the countdown"
   assert.equal(paused.nextCheck,"На паузе");
   assert.equal(paused.nextPass,"На паузе");
   assert.equal(paused.frozen,484000);
-  assert.equal(summaryRows({...report,pause:true,pausedAt},now)[0].next,"→ Следующий после паузы");
+  assert.equal(summaryRows({...report,pause:true,pausedAt},now)[0].next,"Следующий после паузы");
 });
 
 test("totals count only publications since the Novosibirsk midnight",()=>{

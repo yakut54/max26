@@ -1,2 +1,9 @@
 // Visual variants shared by components and page logic without pulling JSX modules into pure code.
-export type BadgeVariant = "sent" | "queued" | "waiting" | "review" | "idle";
+export type BadgeVariant = "success" | "info" | "warning" | "danger" | "neutral";
+export type StatusTone = BadgeVariant;
+export type Tone = "success" | "info" | "warning" | "danger";
+export type ButtonVariant = "primary" | "success" | "secondary" | "ghost";
+export type ButtonSize = "sm" | "md";
+export type IconName =
+  | "search" | "chevron-down" | "close" | "pause" | "play"
+  | "arrow-left" | "arrow-right" | "arrow-down" | "check" | "alert" | "info" | "clock" | "minus";

@@ -51,7 +51,7 @@ export function summaryRows(data:Report, now:number):SummaryRow[] {
       check.reason==="ready"?"Порог достигнут · "+check.count+" из "+chat.threshold:
       check.reason==="threshold"||check.gap&&check.count!=null?"Подтверждено "+check.count+" из "+chat.threshold:
       reasons[check.reason]??"Пропущен";
-    const variant:BadgeVariant=review?"review":reason==="confirmed"?"sent":reason==="ready"?"queued":reason==="threshold"?"waiting":reason?"review":"idle";
+    const variant:BadgeVariant=review?"danger":reason==="confirmed"?"success":reason==="ready"?"info":reason==="threshold"?"warning":reason?"danger":"neutral";
     return {
       id:chat.id,
       anchor:"chat-"+chats.findIndex(c=>c.id===chat.id),
@@ -62,7 +62,7 @@ export function summaryRows(data:Report, now:number):SummaryRow[] {
       status, variant,
       detail:check?.count!=null&&chat.threshold!=null&&!review?
         (check.gap?gaps[check.gap]+" · ":"")+"Осталось "+Math.max(0,chat.threshold-check.count):null,
-      next:chat.id===nextId?(paused?"→ Следующий после паузы":"→ Следующий · "+clock(data.nextAt)):null,
+      next:chat.id===nextId?(paused?"Следующий после паузы":"Следующий · "+clock(data.nextAt)):null,
       checkedAt:check?.at
     };
   });

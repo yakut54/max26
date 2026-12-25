@@ -1,0 +1,8 @@
+.text{margin:0}
+.sm{font-size:13px}
+.muted{color:var(--color-text-muted)}
+.danger{color:var(--color-danger-text)}
+.warning{color:var(--color-warning-text)}
+.success{color:var(--color-success-text)}
+.medium{font-weight:500}
+.semibold{font-weight:600}

@@ -1,17 +1,18 @@
+import type { IconName, StatusTone } from "../ui/types.ts";
 import type { Report } from "./report.ts";
 import { clock } from "../lib/format.ts";
 
 export type Action = "pause"|"resume";
 export type Control = {
-  tone:"idle"|"run"|"paused"|"wait"|"review";
+  tone:StatusTone;
   text:string;
-  button:{action:Action; label:string; icon:string; loading:boolean}|null;
+  button:{action:Action; label:string; icon:IconName; loading:boolean}|null;
   hint:string|null;
 };
 
 const actions = {
-  pause:{action:"pause", label:"Пауза", icon:"⏸"},
-  resume:{action:"resume", label:"Продолжить", icon:"▶"}
+  pause:{action:"pause", label:"Пауза", icon:"pause"},
+  resume:{action:"resume", label:"Продолжить", icon:"play"}
 } as const;
 
 export const isPaused = (data:Report) => data.pausedAt!=null||data.pause===true;
@@ -22,20 +23,20 @@ export const schedulerLabel = (data:Report, now:number) =>
 
 // The pause flag stays set between runs, so the button is offered even when the schedule is over.
 export function deriveControl(data:Report|null, requested:Action|null, now:number):Control {
-  if(!data) return {tone:"idle", text:"Нет связи с планировщиком", button:null, hint:null};
+  if(!data) return {tone:"neutral", text:"Нет связи с планировщиком", button:null, hint:null};
   const {pausedAt}=data;
   const stopped=data.run?.status==="stopped", pending=!!data.pending;
   const paused=data.pause===true, frozen=pausedAt!=null;
   const blocked=stopped||pending;
-  if(requested) return {tone:"wait", text:requested==="pause"?"Ставим паузу…":"Возобновляем…",
+  if(requested) return {tone:"info", text:requested==="pause"?"Ставим паузу…":"Возобновляем…",
     button:blocked?null:{...actions[requested],loading:true}, hint:"Ждём подтверждения от планировщика."};
-  if(stopped) return {tone:"idle", text:"Планировщик остановлен", button:null, hint:"Управление недоступно. Требуется ручная сверка."};
-  if(pending) return {tone:"review", text:"Нужна сверка", button:null, hint:"Отправка не подтверждена. Проверьте чат вручную."};
-  if(paused) return {tone:"paused", text:frozen?"На паузе с "+clock(pausedAt)+" (Нск)":"Пауза запрошена",
+  if(stopped) return {tone:"neutral", text:"Планировщик остановлен", button:null, hint:"Управление недоступно. Требуется ручная сверка."};
+  if(pending) return {tone:"danger", text:"Нужна сверка", button:null, hint:"Отправка не подтверждена. Проверьте чат вручную."};
+  if(paused) return {tone:"warning", text:frozen?"На паузе с "+clock(pausedAt)+" (Нск)":"Пауза запрошена",
     button:{...actions.resume,loading:false},
     hint:frozen?"Очередь и остаток времени шага сохранены.":"Планировщик завершает текущее действие и остановится."};
-  if(frozen) return {tone:"wait", text:"Возобновление…", button:null, hint:"Планировщик продолжает с сохранённого места."};
+  if(frozen) return {tone:"info", text:"Возобновление…", button:null, hint:"Планировщик продолжает с сохранённого места."};
   const active=isActive(data,now);
-  return {tone:active?"run":"idle", text:active?"Работает":"Завершён",
+  return {tone:active?"success":"neutral", text:active?"Работает":"Завершён",
     button:{...actions.pause,loading:false}, hint:"Пауза сохраняет очередь и остаток времени шага."};
 }

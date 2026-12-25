@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import styles from "./DataTable.module.css";
 
 export type Column<T> = {
@@ -6,20 +6,27 @@ export type Column<T> = {
   header:string;
   render:(row:T)=>ReactNode;
   nowrap?:boolean;
+  // Column width. With the "fixed" layout every column needs one and gets exactly that share.
+  width?:string;
 };
 export type DataTableProps<T> = {
   columns:Column<T>[];
   rows:T[];
-  // Gives a row an anchor id and page-level classes such as stripes or highlights.
-  row?:(row:T,index:number)=>{id?:string;className?:string};
+  // "fixed" follows the given widths exactly; "auto" lets the browser size the columns by their content.
+  layout?:"auto"|"fixed";
+  minWidth?:string;
+  // Gives a row an anchor id and a look: stripes for readability, highlight for the row in focus.
+  row?:(row:T,index:number)=>{id?:string; stripe?:boolean; highlight?:boolean};
 };
 
-export function DataTable<T>({columns,rows,row}:DataTableProps<T>) {
-  return <div className={styles.scroll}><table className={styles.table}>
-    <thead><tr>{columns.map(column=><th key={column.key} scope="col">{column.header}</th>)}</tr></thead>
+export function DataTable<T>({columns,rows,row,layout="auto",minWidth}:DataTableProps<T>) {
+  const style=minWidth?{"--min-width":minWidth} as CSSProperties:undefined;
+  return <div className={styles.scroll}><table className={[styles.table,layout==="fixed"&&styles.fixed].filter(Boolean).join(" ")} style={style}>
+    <thead><tr>{columns.map(column=><th key={column.key} scope="col" style={column.width?{width:column.width}:undefined}>{column.header}</th>)}</tr></thead>
     <tbody>{rows.map((item,index)=>{
       const props=row?.(item,index);
-      return <tr key={props?.id??index} id={props?.id} className={props?.className}>
+      return <tr key={props?.id??index} id={props?.id}
+        className={[props?.stripe&&styles.stripe,props?.highlight&&styles.highlight].filter(Boolean).join(" ")||undefined}>
         {columns.map(column=><td key={column.key} className={column.nowrap?styles.nowrap:undefined}>{column.render(item)}</td>)}
       </tr>;
     })}</tbody>
