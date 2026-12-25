@@ -4,13 +4,14 @@ import { createServer } from "node:net";
 import { once } from "node:events";
 import { randomInt } from "node:crypto";
 import { statePath as file } from "./history.ts";
-import { schedule, formatTime, journalFor, type State, type Chat, type Publication, type Rules } from "./scheduler.ts";
+import { schedule, formatTime, journalFor, restorePublication, updateThresholds, type State, type Chat, type Publication, type Rules } from "./scheduler.ts";
 import { workWindow } from "./recovery.ts";
 import { history, continuous, countSincePublication } from "./chat-history.ts";
 import { pinnedLinkRestriction } from "./pinned-rules.ts";
+import { pauseRequested } from "./pause.ts";
 
 type Input = {
-  rules: Rules & { dailyStartHour:number; dailyStopHour:number; firstIteration: {published: string[]; totalChats: number} };
+  rules: Rules & { dailyStartHour:number; dailyStopHour:number; totalChats:number };
   message: {text: string; html: string; image: {data: number[]}};
 };
 const href = "https://max.ru/channel_gruzidogruzipereezdKrai";
@@ -61,7 +62,7 @@ async function run(page: Page, input: Input) {
   const {rules,message} = input;
   const names:string[] = JSON.parse(await readFile("channels.json","utf8"));
   const chats = await discover(page,names);
-  if (chats.length !== rules.firstIteration.totalChats) throw Error("Wrong number of chats");
+  if (chats.length !== rules.totalChats) throw Error("Wrong number of chats");
   const state:State = await readFile(file,"utf8").then(s=>JSON.parse(s)).catch((e:NodeJS.ErrnoException)=>{
     if(e.code!=="ENOENT") throw e;
     return {chats,history:{},cursor:0,nextAt:0};
@@ -85,22 +86,20 @@ async function run(page: Page, input: Input) {
     if (await bottom.isVisible()) await bottom.click();
     await bottom.waitFor({state:"hidden"});
     const rows = await history(page);
-    if(!continuous(rows)) return {reason:"incomplete"};
+    if(!continuous(rows)) return {reason:"incomplete",count:prior?.counter ? prior.counter.baseline+prior.counter.keys.length : state.checks?.[chat.id]?.count,gap:"unavailable" as const};
     previous = new Set(rows.map(r=>r.key));
-    const last = rows.findLast(r=>r.outgoing&&r.advertisement);
-    if(!prior && rules.firstIteration.published.includes(chat.name)) {
+    if(!prior) {
+      const last = rows.findLast(r=>r.outgoing&&r.advertisement);
       if(!last) return {reason:"incomplete"};
-      state.history[chat.id] = {key:last.key,threshold:randomInt(rules.messagesBetweenPublications.min,rules.messagesBetweenPublications.max+1)};
-      state.journal = journalFor(state);
-      if(!state.journal.some(e=>e.chatId===chat.id && e.key===last.key)) {
-        state.journal.push({...state.history[chat.id],chatId:chat.id,source:"snapshot",at:/^-\d{13}$/.test(last.key)?-Number(last.key):null});
-      }
+      restorePublication(state,chat.id,last.key,rules.messagesBetweenPublications);
       return {reason:"previous"};
     }
-    if(!prior) return last ? {reason:"previous"} : true;
-    const count = await countSincePublication(page,rows,prior,()=>check(page));
-    if(count===undefined) return {reason:"incomplete"};
-    if(count<prior.threshold) return {reason:"threshold",count};
+    const confirmedAt=journalFor(state).findLast(e=>e.chatId===chat.id&&e.key===prior.key)?.at;
+    const counter = await countSincePublication(page,rows,prior,()=>check(page),confirmedAt,state.checks?.[chat.id]);
+    if(!counter) return {reason:"newer_publication"};
+    prior.counter=counter;
+    const count=counter.baseline+counter.keys.length;
+    if(count<prior.threshold) return {reason:"threshold",count,gap:counter.gap};
     previous = new Set((await history(page)).map(r=>r.key));
     return true;
   }
@@ -158,14 +157,17 @@ async function run(page: Page, input: Input) {
   }
   if(!live){
     const target=process.argv.find(arg=>arg.startsWith("--refresh-check="));
-    if(target){
-      const chat=state.chats.find(c=>c.name===target.slice(16));
-      if(!chat||!state.history[chat.id]||state.pending) throw Error("Invalid target");
-      const result=await prepare(chat,state.history[chat.id]);
+    if(target||process.argv.includes("--refresh-counts")){
+      const targets=target?state.chats.filter(c=>c.name===target.slice(16)):state.chats;
+      if(!targets.length||targets.some(c=>!state.history[c.id])||state.pending) throw Error("Invalid target");
       state.checks??={};
-      state.checks[chat.id]={at:Date.now(),...(result===true?{reason:"ready"}:result)};
-      await save(state);
-      console.log(chat.name,state.checks[chat.id]);
+      for(const chat of targets){
+        const prior=state.history[chat.id];
+        const result=await prepare(chat,prior);
+        state.checks[chat.id]={at:Date.now(),...(result===true?{reason:"ready",count:prior.threshold}:result)};
+        await save(state);
+        console.log(chat.name,state.checks[chat.id]);
+      }
       return;
     }
     for(const chat of chats) {
@@ -177,13 +179,14 @@ async function run(page: Page, input: Input) {
   }
   state.run = {status:"running",end};
   state.journal = journalFor(state);
+  updateThresholds(state,rules.messagesBetweenPublications);
   await save(state);
   try {
-    await schedule(state,rules,{prepare,send,save},end,{
+    await schedule(state,rules,{prepare,send,save,pauseRequested},end,{
       now:Date.now,
       draw:randomInt,
       wait:async ms=>{
-        await new Promise(resolve=>setTimeout(resolve,Math.min(ms,5000)));
+        await new Promise(resolve=>setTimeout(resolve,Math.min(ms,1000)));
         await check(page);
       }
     });

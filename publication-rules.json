@@ -9,10 +9,6 @@
   },
   "sendIntervalSeconds": { "min": 60, "max": 180 },
   "iterationIntervalMinutes": { "min": 30, "max": 60 },
-  "messagesBetweenPublications": { "min": 30, "max": 40 },
-  "firstIteration": {
-    "totalChats": 18,
-    "published": ["Услуги и грузоперевозки в г.Кызыл и за Саяны"],
-    "remaining": 17
-  }
+  "messagesBetweenPublications": { "min": 15, "max": 15 },
+  "totalChats": 18
 }

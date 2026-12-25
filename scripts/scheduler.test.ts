@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { schedule, countAfter, type State } from "./scheduler.ts";
+import { schedule, countAfter, restorePublication, updateThresholds, type State } from "./scheduler.ts";
 import { report } from "./history.ts";
-import { continuous, prepend } from "./chat-history.ts";
+import { continuous, prepend, reachedThreshold, accumulate } from "./chat-history.ts";
 import { canRecover, workWindow } from "./recovery.ts";
 import { prohibitsLinks } from "./pinned-rules.ts";
 
@@ -18,9 +18,17 @@ test("only restrictions on links count in pinned text",()=>{
 const rules = {
   sendIntervalSeconds: {min:60,max:180},
   iterationIntervalMinutes: {min:30,max:60},
-  messagesBetweenPublications: {min:30,max:40}
+  messagesBetweenPublications: {min:25,max:30}
 };
 const initial = (): State => ({chats:[{id:"1",name:"A"},{id:"2",name:"A"}],history:{},cursor:0,nextAt:0});
+test("restoring any chat preserves its threshold and does not duplicate history",()=>{
+  const state=initial();
+  restorePublication(state,"2","-1798125126244",{min:38,max:38});
+  restorePublication(state,"2","-1798125126244",{min:30,max:30});
+  assert.equal(state.history["2"].threshold,38);
+  assert.equal(state.journal?.length,1);
+  assert.equal(state.history["1"],undefined);
+});
 test("separate chats, delay, iteration and cutoff", async () => {
   let now = 0;
   const times:number[] = [];
@@ -32,8 +40,19 @@ test("separate chats, delay, iteration and cutoff", async () => {
   }, 2000000,{now:()=>now,wait:async ms=>{now+=ms},draw:min=>min});
   assert.deepEqual(times,[0,60000]);
   assert.equal(now,2000000);
-  assert.equal(state.history["1"].threshold,30);
+  assert.equal(state.history["1"].threshold,25);
   assert.deepEqual(state.visits?.map(x=>x.pass),[1,1,2,2]);
+});
+test("lowering the range changes only out-of-range thresholds and keeps counts",()=>{
+  const state=initial();
+  state.history={"1":{key:"a",threshold:37},"2":{key:"b",threshold:30}};
+  state.checks={"1":{reason:"threshold",at:200,count:28}};
+  updateThresholds(state,rules.messagesBetweenPublications,()=>27);
+  assert.equal(state.history["1"].threshold,27);
+  assert.equal(state.history["2"].threshold,30);
+  assert.deepEqual(state.checks["1"],{reason:"ready",at:200,count:28});
+  updateThresholds(state,rules.messagesBetweenPublications,()=>25);
+  assert.equal(state.history["1"].threshold,27);
 });
 test("recovery keeps the original cutoff and never retries an uncertain send",()=>{
   const now=Date.parse("2026-12-25T06:00:00+07:00");
@@ -59,7 +78,7 @@ test("incomplete history and duplicate rows",()=>{
 test("overlapping windows with renumbered rows count incoming messages once",()=>{
   const window = (start:number,offset:number)=>Array.from({length:24},(_,i)=>({
     key:String(start+i),index:offset+i,incoming:start+i>0,outgoing:start+i===0,
-    advertisement:start+i===0||start+i===5,media:false,bold:0
+    advertisement:start+i===0||start+i===5,media:false,bold:0,minute:undefined
   }));
   const recent=window(24,70);
   const middle=prepend(window(12,0),recent)!;
@@ -74,6 +93,20 @@ test("overlapping windows with renumbered rows count incoming messages once",()=
   swapped[15].key="other";
   assert.equal(prepend(swapped,recent),undefined);
 });
+test("a busy chat stops after its verified threshold without finding the old post",()=>{
+  const prior={key:"old",threshold:40};
+  const rows=Array.from({length:1000},(_,i)=>({
+    key:String(i),index:i,incoming:true,outgoing:false,advertisement:false,media:false,bold:0,minute:120000
+  }));
+  assert.equal(reachedThreshold(rows.slice(-39),prior,60001),false);
+  assert.equal(reachedThreshold(rows.slice(-40),prior,60001),true);
+  assert.equal(reachedThreshold(rows,prior,120000),false);
+  assert.equal(reachedThreshold(rows,prior,null),false);
+  rows[999].advertisement=true;
+  assert.equal(reachedThreshold(rows.slice(-40),prior,60001),false);
+  rows[999].outgoing=true;
+  assert.equal(reachedThreshold(rows,prior,60001),false);
+});
 test("uncertain send cannot be repeated",async()=>{
   const state = initial();
   const adapter = {async prepare(){return true},async save(){},async send(){throw Error("unknown")}};
@@ -81,6 +114,80 @@ test("uncertain send cannot be repeated",async()=>{
   assert.equal(state.pending,"1");
   await assert.rejects(schedule(state,rules,adapter,Date.now()+5000),/Unresolved/);
   assert.equal(report(state).chats[0].entries.length,0);
+});
+
+test("pause freezes remaining time and resume preserves the queue across restart",async()=>{
+  let now=1000;
+  const state=initial();
+  state.nextAt=6000;
+  let paused=true;
+  const sent:number[]=[];
+  const adapter={
+    async pauseRequested(){return paused},
+    async prepare(){return true},
+    async send(){sent.push(now);return "first"},
+    async save(){}
+  };
+  const clock={now:()=>now,wait:async(ms:number)=>{now+=ms},draw:(min:number)=>min};
+  await schedule(state,rules,adapter,11000,clock);
+  assert.equal(state.pausedAt,1000);
+  assert.equal(state.cursor,0);
+  assert.deepEqual(sent,[]);
+  paused=false;
+  const restored:State=JSON.parse(JSON.stringify(state));
+  await schedule(restored,rules,adapter,17000,clock);
+  assert.deepEqual(sent,[16000]);
+  assert.equal(restored.cursor,1);
+  assert.equal(restored.pausedAt,undefined);
+});
+
+test("pause during preparation prevents a new send and leaves the cursor unchanged",async()=>{
+  let now=0,paused=false;
+  const state=initial();
+  await schedule(state,rules,{
+    async pauseRequested(){return paused},
+    async prepare(){paused=true;return true},
+    async send(){assert.fail()},
+    async save(){}
+  },2000,{now:()=>now,wait:async ms=>{now+=ms},draw:min=>min});
+  assert.equal(state.cursor,0);
+  assert.equal(state.pending,undefined);
+  assert.equal(state.visits?.length,0);
+});
+
+test("counter survives restart, overlapping rows and a missing anchor",()=>{
+  const rows=(from:number,to:number)=>Array.from({length:to-from+1},(_,i)=>({
+    key:String(from+i),index:i,incoming:true,outgoing:false,advertisement:false,media:false,bold:0,minute:undefined
+  }));
+  const prior:import("./scheduler.ts").Publication={key:"0",threshold:35};
+  prior.counter=accumulate(rows(0,18),prior,1000);
+  assert.equal(prior.counter?.keys.length,18);
+  const restored=JSON.parse(JSON.stringify(prior));
+  restored.counter=accumulate(rows(11,24),restored,2000);
+  assert.equal(restored.counter.keys.length,24);
+  restored.counter=accumulate(rows(11,24),restored,3000);
+  assert.equal(restored.counter.keys.length,24);
+  restored.counter=accumulate(rows(50,60),restored,4000,null,undefined,"overlap");
+  assert.equal(restored.counter.keys.length,24);
+  assert.equal(restored.counter.gap,"overlap");
+  const more=rows(60,73);
+  more[1].advertisement=true;
+  more[2].incoming=false;
+  restored.counter=accumulate(more,restored,5000);
+  assert.equal(restored.counter.keys.length,35);
+  assert.equal(restored.counter.gap,undefined);
+  more[3].outgoing=true;
+  more[3].advertisement=true;
+  assert.equal(accumulate(more,restored,6000),undefined);
+});
+
+test("legacy count is a lower bound and only newer messages are added",()=>{
+  const prior={key:"post",threshold:33};
+  const rows=[0,1,2,3].map(index=>({key:String(index),index,incoming:true,outgoing:false,advertisement:false,media:false,bold:0,minute:index*60000}));
+  const result=accumulate(rows,prior,240000,1,{reason:"threshold",at:120005,count:18},"missing")!;
+  assert.equal(result.baseline+result.keys.length,19);
+  assert.deepEqual(result.keys,["3"]);
+  assert.equal(result.anchor,"3");
 });
 
 test("history retains previous sends across restarts and separates identical titles",async()=>{

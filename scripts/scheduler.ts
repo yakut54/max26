@@ -8,15 +8,23 @@ export type Rules = {
   messagesBetweenPublications: Range;
 };
 export type Chat = { id: string; name: string };
-export type Publication = { key: string; threshold: number };
-export type Entry = Publication & { chatId:string; at:number|null; source:"snapshot"|"confirmed" };
-export type Check = {at:number; reason:string; count?:number};
+export type Counter = {
+  anchor:string;
+  keys:string[];
+  baseline:number;
+  observedAt:number;
+  gap?: "missing"|"overlap"|"limit"|"unavailable";
+};
+export type Publication = { key: string; threshold: number; counter?:Counter };
+export type Entry = Pick<Publication,"key"|"threshold"> & { chatId:string; at:number|null; source:"snapshot"|"confirmed" };
+export type Check = {at:number; reason:string; count?:number; gap?:Counter["gap"]};
 export type Visit = Check & {chatId:string; pass:number};
 export type State = {
   chats: Chat[];
   cursor: number;
   nextAt: number;
   pending?: string;
+  pausedAt?: number;
   history: Record<string, Publication>;
   journal?: Entry[];
   checks?: Record<string, Check>;
@@ -31,10 +39,31 @@ export function journalFor(state: State): Entry[] {
     at:/^-\d{13}$/.test(publication.key) ? -Number(publication.key) : null
   }));
 }
+export function restorePublication(state:State,chatId:string,key:string,range:Range) {
+  state.journal=journalFor(state);
+  const saved=state.journal.findLast(e=>e.chatId===chatId&&e.key===key);
+  const threshold=saved?.threshold??randomInt(range.min,range.max+1);
+  state.history[chatId]={key,threshold};
+  if(!saved) state.journal.push({chatId,key,threshold,source:"snapshot",at:/^-\d{13}$/.test(key)?-Number(key):null});
+}
+
+export function updateThresholds(state:State,range:Range,draw=randomInt) {
+  if(!Number.isInteger(range.min)||!Number.isInteger(range.max)||range.min<1||range.max<range.min)
+    throw Error("Invalid threshold range");
+  for(const [chatId,prior] of Object.entries(state.history)){
+    if(prior.threshold>=range.min&&prior.threshold<=range.max) continue;
+    prior.threshold=draw(range.min,range.max+1);
+    const check=state.checks?.[chatId];
+    if(!check||check.count===undefined||!["ready","threshold"].includes(check.reason)) continue;
+    check.reason=check.count>=prior.threshold?"ready":"threshold";
+  }
+}
+
 export type Adapter = {
   prepare(chat: Chat, prior?: Publication): Promise<boolean | Omit<Check,"at">>;
   send(chat: Chat, allowed: () => boolean): Promise<string>;
   save(state: State): Promise<void>;
+  pauseRequested?(): Promise<boolean>;
 };
 
 export function formatTime(now: number): string {
@@ -58,6 +87,19 @@ export async function schedule(state: State, rules: Rules, adapter: Adapter, end
   state.visits ??= [];
   state.pass ??= 1;
   while (allowed()) {
+    if(await adapter.pauseRequested?.()){
+      if(state.pausedAt===undefined){
+        state.pausedAt=clock.now();
+        await adapter.save(state);
+      }
+      await clock.wait(Math.min(1000,Math.max(0,end-clock.now())));
+      continue;
+    }
+    if(state.pausedAt!==undefined){
+      state.nextAt=clock.now()+Math.max(0,state.nextAt-state.pausedAt);
+      delete state.pausedAt;
+      await adapter.save(state);
+    }
     const delay = Math.min(end, state.nextAt) - clock.now();
     if (delay > 0) {
       await clock.wait(delay);
@@ -65,16 +107,17 @@ export async function schedule(state: State, rules: Rules, adapter: Adapter, end
     }
     const chat = state.chats[state.cursor];
     const result = await adapter.prepare(chat, state.history[chat.id]);
+    if(await adapter.pauseRequested?.()) continue;
     state.checks[chat.id] = {at:clock.now(), ...(typeof result === "boolean" ?
       {reason:result ? "ready" : "skipped"} : result)};
     if (result === true) {
       if (!allowed()) break;
       state.pending = chat.id;
       await adapter.save(state);
-      if (!allowed()) {
+      if (!allowed()||await adapter.pauseRequested?.()) {
         delete state.pending;
         await adapter.save(state);
-        break;
+        continue;
       }
       const key = await adapter.send(chat, allowed);
       if (!key) throw new Error("Missing confirmation");
