@@ -4,6 +4,8 @@ export type Check = {at:number; reason:string; count?:number; gap?:Gap};
 export type Entry = {at:number|null; source:"snapshot"|"confirmed"; threshold:number};
 export type ChatReport = {id:string; name:string; threshold?:number; check?:Check; entries:Entry[]};
 export type Report = {
+  totalChats?:number;
+  waiting?:string[];
   run?:{status:"running"|"finished"|"stopped"; end:number};
   pass?:number;
   cursor:number;

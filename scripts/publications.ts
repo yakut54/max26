@@ -69,8 +69,11 @@ async function run(page: Page, input: Input) {
     if(e.code!=="ENOENT") throw e;
     return {chats,history:{},cursor:0,nextAt:0};
   });
-  if (state.pending || state.chats.some(c=>!chats.some(x=>x.id===c.id&&x.name===c.name)) || state.chats.length!==chats.length)
+  if (state.pending || state.chats.some(c=>!chats.some(x=>x.id===c.id&&x.name===c.name)))
     throw Error("Unresolved operation or changed list");
+  for (const chat of chats) {
+    if (!state.chats.some(existing=>existing.id===chat.id)) state.chats.push(chat);
+  }
   const main = page.getByRole("main");
   const box = main.getByRole("textbox");
   const attachment = main.getByRole("button",{name:"Delete attachment"});

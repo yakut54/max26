@@ -45,7 +45,7 @@ export function summaryRows(data:Report, now:number):SummaryRow[] {
   const sentToday=new Map<string,number>();
   for(const record of buildRecords(data))
     if(record.at&&dayStamp(record.at)===today) sentToday.set(record.id,(sentToday.get(record.id)??0)+1);
-  return [...chats].sort((a,b)=>(b.entries.at(-1)?.at??0)-(a.entries.at(-1)?.at??0)).map(chat=>{
+  const rows = [...chats].sort((a,b)=>(b.entries.at(-1)?.at??0)-(a.entries.at(-1)?.at??0)).map(chat=>{
     const check=chat.check, reason=check?.reason, review=chat.id===pending;
     const status=review?"Нужна сверка":!check?"Нет проверки":
       check.reason==="ready"?"Порог достигнут · "+check.count+" из "+chat.threshold:
@@ -66,6 +66,14 @@ export function summaryRows(data:Report, now:number):SummaryRow[] {
       checkedAt:check?.at
     };
   });
+  for(const name of data.waiting??[]){
+    rows.push({
+      id:"waiting-"+name, anchor:"chat-"+rows.length, name,
+      sent:0, lastAt:null, total:0, status:"Ожидает подключения",
+      variant:"warning", detail:null, next:null, checkedAt:undefined
+    });
+  }
+  return rows;
 }
 
 export function scheduleView(data:Report, now:number):Schedule {
@@ -90,7 +98,7 @@ export function stats(data:Report, now:number) {
   const sent=records.filter(record=>record.at&&dayStamp(record.at)===today);
   return {
     sentToday:sent.length,
-    chatsToday:new Set(sent.map(record=>record.id)).size+" из "+data.chats.length,
+    chatsToday:new Set(sent.map(record=>record.id)).size+" из "+(data.totalChats??data.chats.length),
     total:records.length,
     scheduler:schedulerLabel(data,now)
   };

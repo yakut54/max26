@@ -60,5 +60,6 @@ test("schedule explains the wait between passes and pauses freeze the countdown"
 
 test("totals count only publications since the Novosibirsk midnight",()=>{
   assert.deepEqual(stats(report,now),{sentToday:1,chatsToday:"1 из 3",total:3,scheduler:"Работает"});
+  assert.equal(stats({...report,totalChats:4},now).chatsToday,"1 из 4");
   assert.deepEqual(stats(report,at("2026-12-26T09:00:00+07:00")).sentToday,0);
 });

@@ -28,7 +28,9 @@ async function asset(res:ServerResponse, path:string, type:string, cache:string)
   return true;
 }
 const clients = new Set<ServerResponse>();
-let latest: Report|null = null;
+const {totalChats, targets} = JSON.parse(await readFile("publication-rules.json","utf8"));
+const names:string[] = JSON.parse(await readFile(targets,"utf8"));
+let latest: PageReport|null = null;
 let online = false;
 let lastRead = 0;
 let changing=false;
@@ -47,7 +49,9 @@ function watch() {
   const lines = createInterface({input:reader.stdout});
   lines.on("line",line=>{
     try {
-      latest = JSON.parse(line);
+      const snapshot: Report|null = JSON.parse(line);
+      latest = snapshot && {...snapshot, totalChats, waiting: names.filter(name=>
+        !snapshot.chats.some(chat=>chat.name.toLowerCase()===name.toLowerCase()))};
       lastRead = Date.now();
       heartbeat = lastRead;
       online = true;
