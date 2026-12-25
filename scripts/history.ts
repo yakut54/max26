@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { connect } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { journalFor, type State } from "./scheduler.ts";
 // Static import: a dynamic one would deadlock on the pause.ts <-> history.ts cycle.
@@ -38,7 +39,12 @@ async function follow() {
     const pause=await pauseRequested();
     const version=raw+pause;
     if (version !== previous || Date.now()-lastUpdate >= 5000) {
-      console.log(raw ? JSON.stringify({...report(JSON.parse(raw)),pause}) : "null");
+      const workerOnline = await new Promise<boolean>(resolve => {
+        const socket = connect("\0max26-worker-Y");
+        socket.once("connect",()=>{ socket.destroy(); resolve(true); });
+        socket.once("error",()=>resolve(false));
+      });
+      console.log(raw ? JSON.stringify({...report(JSON.parse(raw)),pause,workerOnline}) : "null");
       previous = version;
       lastUpdate = Date.now();
     }

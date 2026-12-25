@@ -14,5 +14,6 @@ export type Report = {
   pausedAt?:number;
   chats:ChatReport[];
   pause?:boolean;
+  workerOnline?:boolean;
 };
 export type FeedEvent = {online:boolean; latest:Report|null; lastRead:number};

@@ -76,12 +76,13 @@ const server = createServer(async (req,res)=>{
     if(req.headers.origin!==address||req.headers["x-max26-control"]!=="1"){
       return res.writeHead(403).end();
     }
-    if(changing||!online||!latest||latest.run?.status==="stopped"||req.url==="/resume"&&latest.pending){
+    if(changing||!online||!latest||req.url==="/resume"&&latest.pending){
       return res.writeHead(409).end();
     }
     changing=true;
     try {
       await execute("docker",["compose","exec","-T","browser","node","scripts/pause.ts",req.url.slice(1)],{timeout:10000,windowsHide:true});
+      if(req.url==="/resume") await execute("docker",["compose","exec","-d","-T","browser","node","scripts/worker.ts"],{timeout:10000,windowsHide:true});
       res.writeHead(204).end();
     } catch {
       res.writeHead(503).end();

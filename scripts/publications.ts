@@ -9,6 +9,7 @@ import { workWindow } from "./recovery.ts";
 import { history, continuous, countSincePublication } from "./chat-history.ts";
 import { pinnedLinkRestriction } from "./pinned-rules.ts";
 import { pauseRequested } from "./pause.ts";
+import { assertWritableChat } from "./read-only-sources.ts";
 
 type Input = {
   rules: Rules & { dailyStartHour:number; dailyStopHour:number; totalChats:number };
@@ -61,6 +62,7 @@ async function discover(page: Page, names: string[]): Promise<Chat[]> {
 async function run(page: Page, input: Input) {
   const {rules,message} = input;
   const names:string[] = JSON.parse(await readFile("channels.json","utf8"));
+  for (const name of names) assertWritableChat(name);
   const chats = await discover(page,names);
   if (chats.length !== rules.totalChats) throw Error("Wrong number of chats");
   const state:State = await readFile(file,"utf8").then(s=>JSON.parse(s)).catch((e:NodeJS.ErrnoException)=>{
@@ -104,10 +106,7 @@ async function run(page: Page, input: Input) {
     return true;
   }
   async function send(chat: Chat, allowed:()=>boolean) {
-    if (chat.id === "/-74305478933192" || chat.name.trim().toLowerCase() === "работа в абакане" ||
-        new URL(page.url()).pathname === "/-74305478933192") {
-      throw Error("READ_ONLY: Работа в Абакане");
-    }
+    assertWritableChat(chat.name, chat.id, new URL(page.url()).pathname);
     await box.focus();
     await box.evaluate((e,data)=>{
       const d=new DataTransfer();

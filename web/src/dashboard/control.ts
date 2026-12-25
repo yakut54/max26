@@ -19,7 +19,7 @@ export const isPaused = (data:Report) => data.pausedAt!=null||data.pause===true;
 export const isActive = (data:Report, now:number) => data.run?.status==="running"&&data.run.end>now;
 
 export const schedulerLabel = (data:Report, now:number) =>
-  data.pending?"Нужна сверка":data.run?.status==="stopped"?"Остановлен":isPaused(data)?"Пауза":isActive(data,now)?"Работает":"Завершён";
+  data.pending?"Нужна сверка":data.run?.status==="stopped"?"Остановлен":isPaused(data)?"Пауза":data.workerOnline===false?"Остановлен":isActive(data,now)?"Работает":"Завершён";
 
 // The pause flag stays set between runs, so the button is offered even when the schedule is over.
 export function deriveControl(data:Report|null, requested:Action|null, now:number):Control {
@@ -32,6 +32,8 @@ export function deriveControl(data:Report|null, requested:Action|null, now:numbe
     button:blocked?null:{...actions[requested],loading:true}, hint:"Ждём подтверждения от планировщика."};
   if(stopped) return {tone:"neutral", text:"Планировщик остановлен", button:null, hint:"Управление недоступно. Требуется ручная сверка."};
   if(pending) return {tone:"danger", text:"Нужна сверка", button:null, hint:"Отправка не подтверждена. Проверьте чат вручную."};
+  if(data.workerOnline===false&&!paused) return {tone:"warning",text:"Планировщик остановлен",
+    button:{...actions.resume,loading:false},hint:"Продолжить с сохранённого места."};
   if(paused) return {tone:"warning", text:frozen?"На паузе с "+clock(pausedAt)+" (Нск)":"Пауза запрошена",
     button:{...actions.resume,loading:false},
     hint:frozen?"Очередь и остаток времени шага сохранены.":"Планировщик завершает текущее действие и остановится."};
