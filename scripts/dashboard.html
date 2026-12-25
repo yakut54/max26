@@ -80,13 +80,25 @@ p{margin:12px 22px 18px}
 #summary td:last-child{font-size:14px}
 #summary .detail{display:block;color:#84440b;font-size:13px;margin-top:5px;max-width:240px}
 .bar a{color:#174f92;font-weight:600}
-.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0}
-.controls button{padding:10px 18px;border:none;border-radius:9px;font:inherit;font-weight:650;cursor:pointer}
-.controls button:disabled{cursor:default;background:#dce5ed;color:#53697d}
-#pause{background:#ffda86;color:#573300}
-#resume{background:#08734d;color:white}
-.controls button:focus-visible{outline:3px solid #195cba;outline-offset:2px}
-#controlStatus{font-size:14px;color:#405970}
+.controls{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;background:white;border:1px solid #dde4e9;border-radius:14px;padding:14px 20px;margin:14px 0}
+.state{display:inline-flex;align-items:center;gap:9px;font-size:14.5px;font-weight:600;color:#405970}
+#controlStateText{color:#16334a}
+.dot{width:10px;height:10px;border-radius:50%;background:#8aa2b5;flex:none}
+.dot.run{background:#0a8a5c}
+.dot.paused{background:#d99a00}
+.dot.wait{background:#195cba}
+.dot.review{background:#941a30}
+.hint,.error{flex-basis:100%;font-size:13.5px}
+.hint{color:#536f80}
+.error{color:#941a30;font-weight:600}
+#controlAction{display:inline-flex;align-items:center;gap:9px;padding:10px 18px;border:none;border-radius:9px;font:inherit;font-weight:650;cursor:pointer;margin-left:auto}
+#controlAction[hidden]{display:none}
+#controlAction.pause{background:#195cba;color:white}
+#controlAction.resume{background:#08734d;color:white}
+#controlAction:disabled{cursor:default;background:#dce5ed;color:#53697d}
+#controlAction:focus-visible{outline:3px solid #195cba;outline-offset:2px}
+.spin{width:13px;height:13px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
 #connection:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:7px}
 @media(max-width:600px){main{padding:16px 10px}.stats{gap:18px;padding:16px}.stats div:last-child{margin-left:0}.stats b{font-size:21px}}
 </style>
@@ -103,9 +115,10 @@ p{margin:12px 22px 18px}
 <div>Планировщик<b id="run">—</b></div>
 </div>
 <div class="controls">
-<button type="button" id="pause" disabled>ПАУЗА</button>
-<button type="button" id="resume" disabled>Продолжить процесс</button>
-<span id="controlStatus" role="status"></span>
+<span class="state"><span class="dot" id="controlDot" aria-hidden="true"></span><span id="controlStateText" role="status">Нет связи</span></span>
+<button type="button" id="controlAction" hidden></button>
+<span class="hint" id="controlHint" hidden></span>
+<span class="error" id="controlError" role="status" hidden></span>
 </div>
 <p id="next">Время по Новосибирску (UTC+7)</p>
 <div class="schedule">
@@ -157,15 +170,60 @@ let deadline=0;
 let pausedDelay=null;
 let controlData=null;
 let requested=null;
+let currentAction=null;
+const setText=(node,text)=>{if(node.textContent!==text)node.textContent=text};
+const icon=(symbol)=>{const span=document.createElement("span");span.setAttribute("aria-hidden","true");span.textContent=symbol;return span};
+const spinner=()=>{const span=document.createElement("span");span.className="spin";return span};
 function controls(){
   const data=controlData;
-  const available=data&&data.run?.status!=="stopped";
-  const paused=data?.pause===true;
-  el("pause").disabled=!available||paused||requested!==null;
-  el("resume").disabled=!available||!paused||!!data?.pending||requested!==null;
-  el("controlStatus").textContent=requested!==null?"Применяем команду…":!available?"Управление недоступно":
-    paused?(data.pausedAt!=null?"Остановлено на паузе. Очередь сохранена.":"Пауза запрошена. Ждём завершения текущего действия."):
-    data.pausedAt!=null?"Возобновление…":"Пауза сохраняет очередь и остаток времени.";
+  const action=el("controlAction"),hint=el("controlHint");
+  el("controlError").hidden=true;
+  currentAction=null;
+  if(!data){
+    el("controlDot").className="dot";
+    setText(el("controlStateText"),"Нет связи с планировщиком");
+    action.hidden=true;hint.hidden=true;return;
+  }
+  const stopped=data.run?.status==="stopped",pending=!!data.pending;
+  const paused=data.pause===true,frozen=data.pausedAt!=null;
+  action.hidden=stopped||pending;
+  hint.hidden=false;
+  if(requested!==null){
+    action.disabled=true;
+    action.className=requested?"pause":"resume";
+    action.replaceChildren(spinner(),document.createTextNode(requested?"Ставим паузу…":"Возобновляем…"));
+    el("controlDot").className="dot wait";
+    setText(el("controlStateText"),requested?"Ставим паузу…":"Возобновляем…");
+    setText(hint,"Ждём подтверждения от планировщика.");
+  }else if(stopped){
+    el("controlDot").className="dot";
+    setText(el("controlStateText"),"Планировщик остановлен");
+    setText(hint,"Управление недоступно. Требуется ручная сверка.");
+  }else if(pending){
+    el("controlDot").className="dot review";
+    setText(el("controlStateText"),"Нужна сверка");
+    setText(hint,"Отправка не подтверждена. Проверьте чат вручную.");
+  }else if(paused){
+    el("controlDot").className="dot paused";
+    setText(el("controlStateText"),frozen?"На паузе с "+time.format(data.pausedAt).split(", ").at(-1)+" (Нск)":"Пауза запрошена");
+    action.disabled=false;
+    action.className="resume";
+    action.replaceChildren(icon("▶"),document.createTextNode("Продолжить"));
+    currentAction="resume";
+    setText(hint,frozen?"Очередь и остаток времени шага сохранены.":"Планировщик завершает текущее действие и остановится.");
+  }else if(frozen){
+    el("controlDot").className="dot wait";
+    setText(el("controlStateText"),"Возобновление…");
+    setText(hint,"Планировщик продолжает с сохранённого места.");
+  }else{
+    el("controlDot").className="dot run";
+    setText(el("controlStateText"),"Работает");
+    action.disabled=false;
+    action.className="pause";
+    action.replaceChildren(icon("⏸"),document.createTextNode("Пауза"));
+    currentAction="pause";
+    setText(hint,"Пауза сохраняет очередь и остаток времени шага.");
+  }
 }
 async function changePause(action){
   requested=action==="pause";
@@ -178,11 +236,12 @@ async function changePause(action){
   }catch{
     requested=null;
     controls();
-    el("controlStatus").textContent="Команда не подтверждена. Проверьте состояние планировщика.";
+    const error=el("controlError");
+    error.hidden=false;
+    error.textContent="Команда не подтверждена. Проверьте состояние планировщика.";
   }
 }
-el("pause").onclick=()=>changePause("pause");
-el("resume").onclick=()=>changePause("resume");
+el("controlAction").onclick=()=>currentAction&&changePause(currentAction);
 function tick(){
   const seconds=Math.max(0,Math.ceil((pausedDelay??(deadline-Date.now()))/1000));
   el("countdown").textContent=!deadline?"—":seconds?
