@@ -7,7 +7,17 @@ import { loadAgentPrompt } from "./agent-prompt.ts";
 import { fingerprint, messageTime, parseTrip, selectTrip, type Message, type Trip } from "./passenger.ts";
 import { formatTime } from "./scheduler.ts";
 
-const source = { id: "/-70946073315842", name: "ПОПУТЧИК КРАСНОЯРСК ТЫВА" };
+const sources = [
+  { id: "/-70946073315842", name: "ПОПУТЧИК КРАСНОЯРСК ТЫВА" },
+  { id: "/-70995754060290", name: "Попутчик Красноярск Абакан Минусинск" },
+];
+const sourceFlag = process.argv.find(arg => arg.startsWith("--source="));
+function getSource() {
+  const selected = sourceFlag ? sources.find(chat => chat.id === sourceFlag.slice(9)) : sources[0];
+  if (!selected) throw Error("Неизвестный источник.");
+  return selected;
+}
+const source = getSource();
 const recipient = { id: "/577002098", name: "Дмитрий" };
 const scope = [workspace, recipient.id, source.id];
 
@@ -44,27 +54,67 @@ async function openChat(context: BrowserContext, chat: typeof source, account?: 
 
 async function readMessages(page: Page, incoming: boolean): Promise<Message[]> {
   const messages = await page.locator("main [data-window-chat-key]").evaluateAll((elements, incoming) =>
-    elements.filter(el => el.querySelector("[data-bubbles-variant]")).slice(incoming ? -10 : 0).map(el => ({
+    elements.filter(el => el.querySelector("[data-bubbles-variant]")).slice(incoming ? -10 : 0).map(el => {
+      const body = el.querySelector("[data-message-markup]")?.cloneNode(true) as HTMLElement | undefined;
+      for (const img of body?.querySelectorAll("img") ?? []) {
+        img.replaceWith(document.createTextNode(img.dataset.lexicalEmoji ?? img.alt));
+      }
+      for (const line of body?.querySelectorAll("br") ?? []) line.replaceWith("\n");
+      return {
       key: el.getAttribute("data-window-chat-key")!,
-      text: el.querySelector("[data-message-markup]")?.textContent?.trim() ?? "",
+      text: body?.textContent?.trim() ?? "",
+      images: Array.from(el.querySelectorAll<HTMLImageElement>("button.tile img")).map(img => img.currentSrc || img.src),
       clock: el.querySelector('[data-message-double-click-ignore] span[role="button"]')?.textContent ?? "",
       forwarded: /Forwarded:|Переслано/i.test(el.textContent ?? ""),
       match: !!el.querySelector('[data-bubbles-variant="' + (incoming ? "incoming" : "outgoing") + '"]'),
-    })), incoming);
+      };
+    }), incoming);
   const now = Date.now();
   return messages.filter(m => m.match && m.text).map(m => ({
-    key: m.key, text: m.text, forwarded: m.forwarded,
+    key: m.key, text: m.text, forwarded: m.forwarded, images: m.images,
     at: messageTime(m.key, m.clock, now) ?? (/^-\d{13}$/.test(m.key) ? -Number(m.key) : undefined),
   }));
 }
 
-async function prepareText(page: Page, message: Message) {
+async function getImages(page: Page, message: Message) {
+  const images = [];
+  for (const src of message.images ?? []) {
+    const url = new URL(src);
+    if (url.origin !== "https://i.oneme.ru") throw Error("Источник изображения не подтверждён.");
+    const response = await page.context().request.get(src, { timeout: 5000, maxRedirects: 0 });
+    try {
+      const type = response.headers()["content-type"]?.split(";")[0];
+      const bytes = await response.body();
+      if (!response.ok() || !["image/jpeg", "image/png", "image/webp"].includes(type) || !bytes.length)
+        throw Error("MAX не вернул изображение объявления.");
+      images.push({ type, data: bytes.toString("base64") });
+    } finally {
+      await response.dispose();
+    }
+  }
+  return images;
+}
+
+async function prepareMessage(page: Page, message: Message, images: Awaited<ReturnType<typeof getImages>>) {
   const main = page.getByRole("main");
   const box = main.getByRole("textbox");
   if (new URL(page.url()).pathname !== recipient.id || !await box.isEditable() ||
       (await box.innerText()).trim() || await main.getByRole("button", { name: "Delete attachment" }).count())
     throw Error("Проверьте адрес или черновик в переписке.");
   await box.focus();
+  if (images.length) {
+    await box.evaluate((el, photos) => {
+      const transfer = new DataTransfer();
+      for (const [index, photo] of photos.entries()) {
+        const data = Uint8Array.from(atob(photo.data), byte => byte.charCodeAt(0));
+        transfer.items.add(new File([data], "photo-" + index + "." + photo.type.split("/")[1], { type: photo.type }));
+      }
+      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
+    }, images);
+    const attachments = main.getByRole("button", { name: "Delete attachment", exact: true });
+    await attachments.first().waitFor({ timeout: 4000 });
+    if (await attachments.count() !== images.length) throw Error("Не все изображения добавлены.");
+  }
   await box.evaluate((el, text) => {
     const transfer = new DataTransfer();
     transfer.setData("text/plain", text);
@@ -76,11 +126,12 @@ async function prepareText(page: Page, message: Message) {
     function read(node: Node): string {
       if (node.nodeType === 3) return node.textContent ?? "";
       if (node.nodeName === "BR") return "\n";
+      if (node instanceof HTMLImageElement) return node.dataset.lexicalEmoji ?? node.alt;
       return (node as HTMLElement).dataset?.lexicalEmoji ?? Array.from(node.childNodes).map(read).join("");
     }
     return read(el);
   });
-  if (fingerprint(draft) !== fingerprint(message.text) || new URL(page.url()).pathname !== recipient.id)
+  if (draft.trim() !== message.text || new URL(page.url()).pathname !== recipient.id)
     throw Error("Текст черновика отличается от объявления.");
   return send;
 }
@@ -93,11 +144,12 @@ async function run() {
   if (!settings?.chats.some(c => c.id === source.id && c.name === source.name)) throw Error("Источник не найден.");
   await db.query(await readFile(new URL("./002-forward.sql", import.meta.url), "utf8"));
   const client = await db.connect();
-  const lock = scope.join(":");
+    const lock = [workspace, recipient.id].join(":");
   try {
     const result = await client.query("SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked", [lock]);
     if (!result.rows[0].locked) throw Error("Пересылка уже выполняется.");
-    const records = await client.query("SELECT trip,state FROM max26_forward WHERE workspace=$1 AND recipient=$2 AND source_chat=$3", scope);
+    await client.query("DELETE FROM max26_forward WHERE workspace=$1 AND recipient=$2 AND state='confirmed' AND created_at < now() - interval '48 hours'", [workspace, recipient.id]);
+    const records = await client.query("SELECT trip,state,message_text FROM max26_forward WHERE workspace=$1 AND recipient=$2", [workspace, recipient.id]);
     if (records.rows.some(r => r.state === "pending")) throw Error("Предыдущая пересылка требует сверки.");
     const browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
     const context = browser.contexts()[0];
@@ -106,7 +158,9 @@ async function run() {
       let messages = await readMessages(page, true);
       console.log("Источник готов", elapsed());
       const known = records.rows.map(r => r.trip as Trip);
-      let trip = selectTrip(messages, known, Date.now());
+      const sentTexts = new Set(records.rows.map(r => r.message_text));
+      const withImage = process.argv.includes("--image");
+      let trip = selectTrip(messages.filter(m => !sentTexts.has(m.text)), known, Date.now(), withImage);
       if (!trip && process.argv.includes("--wait")) {
         const last = messages.at(-1)?.key;
         const deadline = performance.now() + 55000;
@@ -118,11 +172,13 @@ async function run() {
             .then(() => true, () => false);
           if (!next) break;
           messages = await readMessages(page, true);
-          trip = selectTrip(messages, known, Date.now());
+          trip = selectTrip(messages.filter(m => !sentTexts.has(m.text)), known, Date.now(), withImage);
         }
       }
       if (!trip) return console.log("За последние 10 сообщений новых подходящих заявок нет.");
       console.log(trip.route, formatTime(trip.start), "—", formatTime(trip.end));
+      const message = messages.find(m => m.key === trip!.key)!;
+      console.log("Изображений", message.images?.length ?? 0, "Эмодзи", message.text.match(/\p{Extended_Pictographic}/gu)?.length ?? 0);
       if (!process.argv.includes("--send")) return console.log("Проверка без пересылки.");
       const inbox = await openChat(context, recipient);
       const previous = await readMessages(inbox, false);
@@ -131,19 +187,20 @@ async function run() {
         if (sent) known.push(sent);
       }
       if (previous.some(m => fingerprint(m.text) === trip!.fingerprint) ||
-        selectTrip(messages, known, Date.now())?.key !== trip.key)
+        selectTrip([message], known, Date.now(), withImage)?.key !== trip.key)
         return console.log("В переписке уже есть эта поездка. Повтор пропущен.");
-      const message = messages.find(m => m.key === trip!.key)!;
-      const send = await prepareText(inbox, message);
+      const images = await getImages(page, message);
+      const send = await prepareMessage(inbox, message, images);
       if (Date.now() >= trip.start) throw Error("Время выезда уже наступило.");
       const args = [...scope, trip.key];
-      await client.query("INSERT INTO max26_forward(workspace,recipient,source_chat,source_key,fingerprint,trip,state) VALUES($1,$2,$3,$4,$5,$6,'pending')", [...args, trip.fingerprint, trip]);
+      await client.query("INSERT INTO max26_forward(workspace,recipient,source_chat,source_key,fingerprint,trip,state,message_text) VALUES($1,$2,$3,$4,$5,$6,'pending',$7)", [...args, trip.fingerprint, trip, message.text]);
       await send.click();
       console.log("Отправлено", elapsed());
       const oldKeys = new Set(previous.map(m => m.key));
       const confirmed = await stableValue(async () => {
         if (!inbox || new URL(inbox.url()).pathname !== recipient.id) throw Error("Открыта другая переписка.");
-        const matches = (await readMessages(inbox, false)).filter(m => !oldKeys.has(m.key) && fingerprint(m.text) === trip!.fingerprint);
+        const matches = (await readMessages(inbox, false)).filter(m => !oldKeys.has(m.key) &&
+          m.text === message.text && m.images?.length === images.length);
         return matches.length === 1 ? matches[0].key : undefined;
       }, 120, 7000);
       await client.query("UPDATE max26_forward SET state='confirmed' WHERE workspace=$1 AND recipient=$2 AND source_chat=$3 AND source_key=$4", args);

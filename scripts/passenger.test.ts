@@ -40,3 +40,22 @@ test("the latest ten messages are checked for repeated trips and different drive
   assert.ok(isRepeat(first, second));
   assert.equal(isRepeat(first, parseTrip({ ...copy, text: copy.text + " +7 000 123 4568" }, now)!), false);
 });
+
+test("image mode selects only a new listing with a photo, normal mode accepts either", () => {
+  const photo = { ...message, images: ["photo.jpg"] };
+  const plain = { ...message, key: "2", text: "Завтра в 12:00 нужны пассажиры из Абакана в Кызыл" };
+  assert.equal(selectTrip([photo, plain], [], now)?.key, "2");
+  assert.equal(selectTrip([photo, plain], [], now, true)?.key, "1");
+  assert.equal(selectTrip([photo, plain], [parseTrip(photo, now)!], now, true), undefined);
+});
+
+test("two departure times and a multi-stop itinerary are valid passenger offers", () => {
+  const first = parseTrip({ ...message, forwarded: true,
+    text: "Завтра 27-го нужны пассажиры из Красноярска в Кызыл встречу с аэропорта выезд 6:00 9:00" }, now)!;
+  assert.equal(first.route, "Красноярск → Кызыл");
+  assert.deepEqual(first.departures, [6, 9].map(hour => Date.parse("2026-12-27T0" + hour + ":00:00+07:00")));
+  const second = parseTrip({ ...message, text: "📌27,28,29,30 декабря выезжаю с Красноярска в Абакан, Минусинск, Черногорск 12.30-13.00 Аэропорт С Минусинска в 6:00 С Абакана в 6:30" }, now)!;
+  assert.equal(second.route, "Красноярск → Абакан, Минусинск, Черногорск");
+  assert.equal(second.start, Date.parse("2026-12-27T12:30:00+07:00"));
+  assert.equal(second.end, Date.parse("2026-12-27T13:00:00+07:00"));
+});

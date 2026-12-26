@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export type Message = { key: string; text: string; at?: number; forwarded: boolean };
+export type Message = { key: string; text: string; at?: number; forwarded: boolean; images?: string[] };
 export type Trip = {
   key: string;
   route: string;
@@ -8,6 +8,7 @@ export type Trip = {
   end: number;
   fingerprint: string;
   contact: string | null;
+  departures?: number[];
 };
 
 const day = 86400000;
@@ -44,6 +45,17 @@ export function messageTime(key: string, clock: string, now: number) {
 function travelDate(text: string, message: Message) {
   if (message.at === undefined) return;
   const base = midnight(message.at);
+  const multiple = text.match(/(\d{1,2}(?:\s*,\s*\d{1,2})+)\s+([а-я]+)/u);
+  if (multiple && months.includes(multiple[2])) {
+    const days = multiple[1].split(",").map(Number);
+    for (let i = 0; i <= 7; i++) {
+      const local = new Date(base + i * day + offset);
+      if (days.includes(local.getUTCDate()) && local.getUTCMonth() === months.indexOf(multiple[2])) {
+        return base + i * day;
+      }
+    }
+    return;
+  }
   const relative = text.match(/послезавтра|завтра|сегодня/u)?.[0];
   const days = relative === "послезавтра" ? 2 : relative === "завтра" ? 1 : 0;
   const explicit = text.match(/(?:^|\s)(\d{1,2})(?:-?(?:го|ое|ого|е))?(?:\s+)(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)/u);
@@ -65,28 +77,42 @@ function travelDate(text: string, message: Message) {
 export function parseTrip(message: Message, now: number): Trip | undefined {
   if (message.at === undefined || message.at > now || now - message.at > day) return;
   const text = message.text.toLowerCase().normalize("NFKC").replace(/[–—−]/g, "-").replace(/\s+/g, " ");
-  if (!/пассажир|попутчик|свободн\w* мест|места есть/u.test(text) || /https?:|рекламный баннер|подпишитесь/u.test(text)) return;
+  if (!/пассажир|попутчик|свободн[а-я]* мест|места есть|выезжаю|забираю с аэропорта/u.test(text) || /https?:|рекламный баннер|подпишитесь/u.test(text)) return;
   const direct = text.match(direction) ?? text.match(arrow);
   const route = direct ?? text.match(reversed);
   if (!route || route[1] === route[2]) return;
+  const extra = direct && text.slice(route.index! + route[0].length).match(/^(?:\s*,\s*[а-я]+)+/u)?.[0];
   const locations = text.match(new RegExp("(?<![а-я])" + city + "(?![а-я])", "gu")) ?? [];
-  if (new Set(locations.map(location => cities[location])).size !== 2) return;
+  if (!extra && new Set(locations.map(location => cities[location])).size !== 2) return;
   const origin = cities[route[direct ? 1 : 2]];
-  const destination = cities[route[direct ? 2 : 1]];
+  const destination = cities[route[direct ? 2 : 1]] + (extra ? extra.replace(/,\s*([а-я]+)/gu, (_, name) =>
+    ", " + (cities[name] ?? name[0].toUpperCase() + name.slice(1))) : "");
   const date = travelDate(text, message);
   if (date === undefined) return;
-  const time = text.match(/(?:выезд\s*(?:в|с)?\s*|(?:^|\s)(?:в|с)\s+)(\d{1,2})(?::(\d{2}))?(?:\s*(?:-|до)\s*(\d{1,2})(?::(\d{2}))?)?\s*(?:ч(?:ас(?:а|ов)?)?\.?|(?=\s|$|[!,.]))/u);
-  if (!time || !time[2] && !time[3] && !time[0].includes("ч")) return;
-  if (/^\s*\d{1,2}(?::\d{2}|\s*ч)/u.test(text.slice(time.index! + time[0].length))) return;
-  const startHour = Number(time[1]), endHour = Number(time[3] ?? time[1]);
-  const startMinute = Number(time[2] ?? 0), endMinute = Number(time[4] ?? time[2] ?? 0);
+  const clockText = text.replace(/(\d{1,2})\.(\d{2})(?!\d)/g, "$1:$2");
+  const time = clockText.match(/(?:выезд\s*(?:в|с)?\s*|(?:^|\s)(?:в|с)\s+)(\d{1,2})(?::(\d{2}))?(?:\s*(?:-|до)\s*(\d{1,2})(?::(\d{2}))?)?\s*(?:ч(?:ас(?:а|ов)?)?\.?|(?=\s|$|[!,.]))/u);
+  const interval = clockText.match(/(?:^|\s)(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/u);
+  const range = interval && (!time || interval.index! < time.index!) ? interval : time;
+  if (!range || !range[2] && !range[3] && !range[0].includes("ч")) return;
+  const extraTime = clockText.slice(range.index! + range[0].length).match(/^\s*(\d{1,2}):(\d{2})(?!\d)/u);
+  if (!extraTime && /^\s*\d{1,2}\s*ч/u.test(clockText.slice(range.index! + range[0].length))) return;
+  const startHour = Number(range[1]), endHour = Number(range[3] ?? range[1]);
+  const startMinute = Number(range[2] ?? 0), endMinute = Number(range[4] ?? range[2] ?? 0);
   if (startHour > 23 || endHour > 23 || startMinute > 59 || endMinute > 59) return;
   const start = date + (startHour * 60 + startMinute) * 60000;
   const end = date + (endHour * 60 + endMinute) * 60000;
   if (start <= now || end < start) return;
+  const departures = [start];
+  if (extraTime) {
+    const hour = Number(extraTime[1]), minute = Number(extraTime[2]);
+    if (hour > 23 || minute > 59) return;
+    const next = date + (hour * 60 + minute) * 60000;
+    if (next <= start) return;
+    departures.push(next);
+  }
   const phone = text.match(/(?:\+?7|8)[\s()-]*(?:\d[\s()-]*){10}(?!\d)/u)?.[0];
   return { key: message.key, route: origin + " → " + destination, start, end,
-    fingerprint: fingerprint(message.text), contact: phone ? digest(phone.replace(/\D/g, "").slice(-10)) : null };
+    departures, fingerprint: fingerprint(message.text), contact: phone ? digest(phone.replace(/\D/g, "").slice(-10)) : null };
 }
 
 export function isRepeat(trip: Trip, previous: Trip) {
@@ -96,8 +122,9 @@ export function isRepeat(trip: Trip, previous: Trip) {
   return trip.start <= previous.end && previous.start <= trip.end;
 }
 
-export function selectTrip(messages: Message[], previous: Trip[], now: number) {
+export function selectTrip(messages: Message[], previous: Trip[], now: number, requireImage = false) {
   for (const message of messages.slice(-10).reverse()) {
+    if (requireImage && !message.images?.length) continue;
     const trip = parseTrip(message, now);
     if (trip && !previous.some(item => isRepeat(trip, item))) return trip;
   }
