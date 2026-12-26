@@ -171,6 +171,27 @@ async function run(page: Page, input: Input) {
     await rename(file+".tmp",file);
   }
   if(!live){
+    const first=process.argv.find(arg=>arg.startsWith("--first-send="));
+    if(first){
+      const chat=state.chats.find(c=>c.name===first.slice(13));
+      if(!chat||state.history[chat.id]||state.pending||state.run?.status!=="running"||
+        state.pausedAt===undefined||state.cursor!==0||Date.now()>=end||await pauseRequested())
+        throw Error("Invalid first publication");
+      if(await prepare(chat)!==true) throw Error("First publication not ready");
+      state.pending=chat.id;
+      await save(state);
+      const key=await send(chat,()=>Date.now()<end);
+      const publication={key,threshold:rules.messagesBetweenPublications.max};
+      state.history[chat.id]=publication;
+      const at=Date.now();
+      state.journal??=[];
+      state.journal.push({...publication,chatId:chat.id,at,source:"confirmed"});
+      state.checks??={};
+      state.checks[chat.id]={at,reason:"confirmed"};
+      delete state.pending;
+      await save(state);
+      return;
+    }
     const target=process.argv.find(arg=>arg.startsWith("--refresh-check="));
     if(target||process.argv.includes("--refresh-counts")){
       const targets=target?state.chats.filter(c=>c.name===target.slice(16)):state.chats;

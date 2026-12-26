@@ -104,7 +104,7 @@ export function accumulate(rows:Rows, prior:Publication, observedAt:number, conf
 }
 
 export function firstPublicationCount(rows:Rows) {
-  return rows.filter(row=>row.incoming&&!row.advertisement).length;
+  return rows.filter(row=>row.incoming&&!row.outgoing).length;
 }
 
 export async function scanHistory(page:Page, initial:Rows, check:()=>Promise<void>, enough:(rows:Rows)=>boolean) {

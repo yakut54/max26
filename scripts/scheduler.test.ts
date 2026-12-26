@@ -13,6 +13,9 @@ test("first publication counts incoming messages excluding our advertisements",(
   assert.equal(firstPublicationCount(rows),25);
   rows[0].advertisement=true;
   rows[1].incoming=false;
+  assert.equal(firstPublicationCount(rows),24);
+  rows[0].incoming=false;
+  rows[0].outgoing=true;
   assert.equal(firstPublicationCount(rows),23);
 });
 
