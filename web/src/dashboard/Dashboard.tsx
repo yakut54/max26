@@ -25,10 +25,22 @@ import {
 import type { Check, ChatReport, Report } from "./report.ts";
 import styles from "./Dashboard.module.css";
 
-const pages = ["Обзор", "Чаты", "Журнал"] as const;
+import { Mailings, ChatSettings } from "./Admin.tsx";
+import { destinations, minutesLabel, permitted } from "../../../scripts/admin-model.ts";
+
+const pages = ["Обзор", "Рассылки", "Чаты", "Журнал"] as const;
 type Page = (typeof pages)[number];
-const campaigns = [1, 2] as const;
-const labels = { 1: "Объявления", 2: "Реклама и тарифы" };
+function active(report?:Report|null) {
+  return report?.config?.campaigns.filter(c=>c.status==="active").map(c=>c.id) ?? [1,2];
+}
+function targetIds(report:Report,id:number) {
+  const item=report.config?.campaigns.find(c=>c.id===id);
+  return item&&report.config?destinations(report.config,item):report.chats.map(c=>c.id);
+}
+function checkFor(report:Report,chat:ChatReport,id:number) {
+  return report.queues?.[id]?.checks[chat.id]??(id===1?chat.check:id===2?chat.second:undefined);
+}
+const labels:Record<number,string> = { 1: "Объявления", 2: "Реклама и тарифы" };
 
 function CampaignCard({
   id,
@@ -37,7 +49,7 @@ function CampaignCard({
   now,
   locked,
 }: {
-  id: 1 | 2;
+  id: number;
   report: Report;
   online: boolean;
   now: number;
@@ -45,13 +57,17 @@ function CampaignCard({
 }) {
   const second = id === 2;
   const enabled = !second || !!report.dual;
-  const queue = second ? report.dual?.second : report;
+  const item=report.config?.campaigns.find(c=>c.id===id);
+  const targets=targetIds(report,id);
+  const scheduled=report.queues?.[id];
+  const nextAt=Math.max(scheduled?.nextAt??0,report.nextAt);
+  const queue = scheduled??(second ? report.dual?.second : report);
   const data =
     enabled && online
       ? {
           ...report,
           pausedAt: queue?.pausedAt,
-          pause: second ? report.pauseSecond : report.pause,
+          pause: report.pauses?.[id]??(second ? report.pauseSecond : report.pause),
         }
       : null;
   const control = useControl(data, id);
@@ -74,7 +90,7 @@ function CampaignCard({
       record.at &&
       dayStamp(record.at) === dayStamp(now),
   );
-  const version = report.dual?.versions[id];
+  const version = item?.version??report.dual?.versions[id];
   const cursor = queue?.cursor ?? 0;
   const status = !enabled
     ? "Подготовлена"
@@ -86,6 +102,8 @@ function CampaignCard({
       ? "Останавливается…"
       : data?.pause
         ? "На паузе"
+        : !targets.length ? "Нет доступных чатов"
+        : running && online && nextAt>now ? "Ожидает интервала"
         : current && online
           ? "Работает"
           : running && online && !queue?.pausedAt
@@ -94,15 +112,13 @@ function CampaignCard({
   return (
     <SummaryCard
       title={"Рассылка " + id}
-      subtitle={labels[id]}
+      subtitle={item?item.name+" · "+minutesLabel(item):labels[id]}
       image={{ src: "/banner/" + (version ?? id), alt: "Баннер рассылки " + id }}
       status={
         <>
-          <StatusPill tone={!enabled || status === "Следующая в очереди" ? "neutral" :
+          <StatusPill tone={!enabled || ["Следующая в очереди","Ожидает интервала","Нет доступных чатов"].includes(status) ? "neutral" :
             sending ? "info" : locked ? "warning" : view.tone}>{status}</StatusPill>
-          {status === "Следующая в очереди" && report.dual && (
-            <small>Начнёт автоматически после рассылки {report.dual.active}</small>
-          )}
+
         </>
       }
       metrics={[
@@ -110,15 +126,15 @@ function CampaignCard({
         {
           label: "Чатов сегодня",
           value: new Set(sent.map((record) => record.id)).size + " из " +
-            (report.totalChats ?? report.chats.length),
+            (item?.targets.length??targets.length),
         },
       ]}
       detail={{
         label: sending ? "Отправляем в" : "Следующий чат",
         value: sending ? report.chats.find(chat => chat.id === report.pending)?.name :
-          enabled ? report.chats[cursor]?.name : "—",
-        note: !sending && current && online &&
-          (report.nextAt > now ? "Проверка в " + clock(report.nextAt) : "Проверка чата"),
+          enabled ? report.chats.find(c=>c.id===targets[cursor])?.name??"—" : "—",
+        note: !sending && running && online && !locked && !data?.pause && !!targets.length &&
+          (nextAt > now ? "Не раньше " + (nextAt>=report.run!.end?stamp(nextAt):clock(nextAt)) : current?"Проверка чата":"Ожидает свободного окна"),
       }}
       actions={
         <>
@@ -140,17 +156,20 @@ function CampaignCard({
         </>
       }
     >
-      <Progress
+      {!!targets.length && <Progress
         label={"Обход №" + (queue?.pass ?? 1)}
         value={cursor}
-        max={report.chats.length}
+        max={targets.length}
         aria-label={"Проверено чатов в рассылке " + id}
-      />
+      />}
     </SummaryCard>
   );
 }
 
 const reasons: Record<string, string> = {
+  daily_limit:"Не чаще раза в сутки",
+  wrong_chat:"Проверьте адрес чата",
+  access_unknown:"Не удалось проверить доступ",
   incomplete: "История неполная",
   newer_publication: "Нужна сверка",
   draft: "Есть черновик",
@@ -165,7 +184,7 @@ const reasons: Record<string, string> = {
 const review = (check?: Check) =>
   !!check &&
   [
-    "incomplete",
+    "wrong_chat", "access_unknown", "incomplete",
     "draft",
     "editor",
     "newer_publication",
@@ -223,14 +242,10 @@ function ChatRow({
         <small>После нашего поста</small>
         <b>{shared == null ? "—" : shared + "/10"}</b>
       </div>
-      <div>
-        <small>Рассылка 1</small>
-        {progress(chat.check, shared, true)}
-      </div>
-      <div>
-        <small>Рассылка 2</small>
-        {progress(chat.second, shared, !!report.dual)}
-      </div>
+      {active(report).map(id=><div key={id}>
+        <small>Рассылка {id}</small>
+        {targetIds(report,id).includes(chat.id)?progress(checkFor(report,chat,id),shared,id===1||!!report.dual):"Не участвует"}
+      </div>)}
     </div>
   );
 }
@@ -239,6 +254,9 @@ export function Dashboard() {
   const feed = useReport();
   const now = useNow();
   const { report } = feed;
+  const campaigns=active(report);
+  const unavailable=report?.config?.chats.filter(c=>!c.archived&&!c.disabled&&!permitted(c)).length??0;
+  const [manage,setManage]=useState(false);
   const online = feed.online && !feed.lost;
   const globalControl = useControl(report && online ? {...report, pause:report.pauseAll} : null, "all");
   const locked = !!(globalControl.requested || report?.pauseAll || report?.dual?.pausedAt != null);
@@ -275,28 +293,31 @@ export function Dashboard() {
   const journal = slicePage(matches, number);
   const chats =
     report?.chats.filter((chat) => {
+      if(report.config?.chats.find(c=>c.id===chat.id)?.archived) return false;
+      const checks=campaigns.filter(id=>targetIds(report,id).includes(chat.id)).map(id=>checkFor(report,chat,id));
       if (!normalize(chat.name).includes(normalize(query))) return false;
       if (filter === "review")
         return (
           (needsReview(report) && chat.id === report.pending) ||
-          review(chat.check) ||
-          review(chat.second)
+          checks.some(review)
         );
       if (filter === "ready")
         return (
-          [chat.check, chat.second].some(
+          checks.some(
             (check) => check?.reason === "ready",
           ) && (chat.shared ?? 10) >= 10
         );
       return true;
     }) ?? [];
+  const deadline=report?.config?Math.min(...campaigns.filter(id=>!report.pauses?.[id]&&targetIds(report,id).length)
+    .map(id=>Math.max(report.nextAt,report.queues?.[id]?.nextAt??0))):report?.nextAt??0;
   const waiting =
     report?.run?.status === "running" &&
-    report.nextAt > now &&
-    report.nextAt < report.run.end &&
+    deadline > now &&
+    deadline < report.run.end &&
     online &&
     report.workerOnline !== false &&
-    !locked && !report.pending && !(report.pause && (!report.dual || report.pauseSecond));
+    !locked && !report.pending && !(!report.config && report.pause && (!report.dual || report.pauseSecond));
   return (
     <main className={styles.main}>
       <header className={styles.header}>
@@ -342,11 +363,14 @@ export function Dashboard() {
           )}
           {page === "Обзор" && (
             <>
+              {unavailable>0&&<button className={styles.alert} onClick={()=>{setManage(true);navigate("Чаты")}}>
+                Требуют проверки в MAX · {unavailable}. Открыть управление чатами
+              </button>}
               {report.dual && (
                 <div className={styles.global}>
                   <span role="status">
                     {globalControl.error ?? (stopping || globalControl.requested === "pause"
-                      ? "Останавливаем обе рассылки…"
+                      ? "Останавливаем все рассылки…"
                       : globalControl.requested === "resume" || (!report.pauseAll && locked)
                         ? "Возобновляем…"
                         : report.pauseAll ? "Общая пауза" : "")}
@@ -359,10 +383,11 @@ export function Dashboard() {
                     loading={!!globalControl.requested}
                     onClick={() => globalControl.run(globalAction)}
                   >
-                    {report.pauseAll ? "Снять общую паузу" : "Приостановить обе"}
+                    {report.pauseAll ? "Снять общую паузу" : "Приостановить все"}
                   </Button>
                 </div>
               )}
+              {!campaigns.length&&<p>Нет активных рассылок. Создайте или запустите рассылку в разделе «Рассылки».</p>}
               <div className={styles.cards}>
                 {campaigns.map((id) => (
                   <CampaignCard
@@ -387,7 +412,7 @@ export function Dashboard() {
                     <b>
                       <Countdown
                         now={now}
-                        deadline={report.nextAt}
+                        deadline={deadline}
                         zero="Сейчас"
                       />
                     </b>
@@ -408,7 +433,13 @@ export function Dashboard() {
               )}
             </>
           )}
-          {page === "Чаты" && (
+          {page === "Рассылки" && (report.config?<Mailings config={report.config}/>:<p>Пока нет связи с каталогом рассылок.</p>)}
+          {page === "Чаты" && report.config && <div className={styles.tools}>
+            <Button variant={!manage?"primary":"secondary"} onClick={()=>setManage(false)}>Мониторинг</Button>
+            <Button variant={manage?"primary":"secondary"} onClick={()=>setManage(true)}>Управление чатами</Button>
+          </div>}
+          {page === "Чаты" && manage && report.config && <ChatSettings config={report.config}/>}
+          {page === "Чаты" && !manage && (
             <>
               <div className={styles.tools}>
                 <Input
@@ -430,12 +461,11 @@ export function Dashboard() {
                   ]}
                 />
               </div>
-              <section className={styles.list} aria-label="Чаты">
+              <section className={styles.list} aria-label="Чаты" style={{"--count":campaigns.length} as React.CSSProperties}>
                 <div className={styles.columns}>
                   <b>Чат</b>
                   <b>После нашего поста</b>
-                  <b>Рассылка 1</b>
-                  <b>Рассылка 2</b>
+                  {campaigns.map(id=><b key={id}>Рассылка {id}</b>)}
                 </div>
                 {chats.map((chat) => (
                   <ChatRow
@@ -475,8 +505,8 @@ export function Dashboard() {
                     setNumber(1);
                   }}
                   options={[
-                    { value: "", label: "Обе рассылки" },
-                    ...campaigns.map((id) => ({
+                    { value: "", label: "Все рассылки" },
+                    ...(report.config?.campaigns.map(c=>c.id)??campaigns).map((id) => ({
                       value: String(id),
                       label: "Рассылка " + id,
                     })),

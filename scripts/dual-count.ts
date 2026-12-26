@@ -1,4 +1,4 @@
-import { queue, type Dual } from "./dual.ts";
+import { queue, queues, type Dual } from "./dual.ts";
 import type { Campaign, Check, Counter, Publication } from "./scheduler.ts";
 
 type Row = {key:string;incoming:boolean;outgoing:boolean;advertisement:boolean;minute?:number};
@@ -38,7 +38,8 @@ export function enoughHistory(dual:Dual,chatId:string,rows:Row[]){
   const seen=(post?:Publication)=>!post||rows.some(row=>row.key===post.key||row.key===post.counter?.anchor)||
     !!post.counter&&post.counter.baseline+post.counter.keys.length>=post.threshold;
   const incoming=rows.filter(row=>row.incoming&&!row.outgoing).length;
-  return seen(latest)&&[dual.first,dual.second].every(q=>{
+  return seen(latest)&&queues(dual).every(q=>{
+    if(q.targets&&!q.targets.includes(chatId)) return true;
     const post=q.history[chatId];
     return post?seen(post):incoming>=25;
   });
@@ -46,16 +47,16 @@ export function enoughHistory(dual:Dual,chatId:string,rows:Row[]){
 
 export function checkCounts(dual:Dual,chatId:string,id:Campaign,rows:Row[],at:number,gap?:Counter["gap"]):Omit<Check,"at">{
   const shared=dual.shared[chatId];
-  const latest=rows.findLast(row=>row.outgoing&&row.advertisement);
+  const latest=rows.findLast(row=>row.outgoing&&(row.advertisement||row.key===shared?.key));
   const latestIndex=latest?rows.indexOf(latest):-1;
   const sharedIndex=rows.findIndex(row=>row.key===shared?.key);
   if(latest&&latest.key!==shared?.key&&latestIndex>sharedIndex){
-    for(const q of [dual.first,dual.second]) q.checks[chatId]={at,reason:"newer_publication"};
+    for(const q of queues(dual)) q.checks[chatId]={at,reason:"newer_publication"};
     return {reason:"newer_publication"};
   }
   const common=shared?count(rows,shared,10,at,gap):10;
-  for(const campaign of [1,2] as const){
-    const q=queue(dual,campaign);
+  for(const q of queues(dual)){
+    if(q.targets&&!q.targets.includes(chatId)) continue;
     const prior=q.history[chatId];
     const progress=count(rows,prior,25,at,gap);
     const reason=progress<25?"threshold":common<10?"shared":"ready";

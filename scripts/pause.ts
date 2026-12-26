@@ -28,6 +28,6 @@ async function change(action:string,id:Scope) {
 
 if(process.argv[1]?.endsWith("/pause.ts")){
   const scope=process.argv[3]??"1";
-  if(!["1","2","all"].includes(scope)) throw Error("Invalid scope");
-  await change(process.argv[2],scope==="all"?"all":scope==="2"?2:1);
+  if(scope!=="all"&&!/^[1-9]\d*$/.test(scope)) throw Error("Invalid scope");
+  await change(process.argv[2],scope==="all"?"all":Number(scope));
 }

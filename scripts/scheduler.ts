@@ -16,7 +16,7 @@ export type Counter = {
   gap?: "missing"|"overlap"|"limit"|"unavailable";
 };
 export type Publication = { key: string; threshold: number; counter?:Counter };
-export type Campaign = 1|2;
+export type Campaign = number;
 export type Material = {version:string; text:string; mime:string};
 export type Entry = Pick<Publication,"key"|"threshold"> & { chatId:string; at:number|null; source:"snapshot"|"confirmed"; campaign?:Campaign; version?:string };
 export type Check = {at:number; reason:string; count?:number; threshold?:number; gap?:Counter["gap"]; shared?:number};

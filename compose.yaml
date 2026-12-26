@@ -28,6 +28,10 @@ services:
     restart: unless-stopped
     environment:
       TZ: Asia/Novosibirsk
+      DATABASE_URL: postgresql://max26:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/max26
+    depends_on:
+      db:
+        condition: service_healthy
     profiles: ["browser"]
     build:
       context: .
@@ -41,6 +45,7 @@ services:
       - "127.0.0.1:6080:6080"
     networks:
       - browser_net
+      - default
     volumes:
       - browser_profile:/profile
       - ./channels.json:/app/channels.json:ro

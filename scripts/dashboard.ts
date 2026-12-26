@@ -76,7 +76,29 @@ const server = createServer(async (req,res)=>{
   res.setHeader("Cache-Control","no-store");
   if (req.headers.host !== host+":"+port) {
     res.writeHead(403).end();
-  } else if(req.method==="POST" && /^\/(pause|resume)(\/(2|all))?$/.test(req.url??"")){
+  } else if(req.method==="POST"&&req.url==="/admin"){
+    if(req.headers.origin!==address||req.headers["x-max26-control"]!=="1") return res.writeHead(403).end();
+    if(!latest?.config||!online) return res.writeHead(503).end();
+    try{
+      const chunks:Buffer[]=[];
+      let size=0;
+      for await(const chunk of req){
+        size+=chunk.length;
+        if(size>8*1024*1024) return res.writeHead(413).end();
+        chunks.push(chunk);
+      }
+      const proc=spawn("docker",["compose","exec","-T","browser","node","scripts/admin.ts"],{windowsHide:true,timeout:60000});
+      proc.stdin.on("error",()=>{});
+      proc.stdin.end(Buffer.concat(chunks));
+      let output="";
+      proc.stdout.on("data",chunk=>{output+=chunk.toString()});
+      proc.stderr.resume();
+      proc.on("error",()=>res.writeHead(503).end());
+      proc.on("close",code=>{
+        if(!res.writableEnded) res.writeHead(code===0?200:503,{"Content-Type":"application/json"}).end(output);
+      });
+    }catch{res.writeHead(400).end()}
+  } else if(req.method==="POST" && /^\/(pause|resume)(\/([1-9]\d*|all))?$/.test(req.url??"")){
     const [,action,campaign]=req.url!.split("/");
     if(req.headers.origin!==address||req.headers["x-max26-control"]!=="1"){
       return res.writeHead(403).end();
@@ -111,6 +133,14 @@ const server = createServer(async (req,res)=>{
   } else if(/^\/banner\/[a-f0-9]{64}$/.test(req.url??"")){
     const version=req.url!.slice(8);
     const material=latest?.dual?.materials[version];
+    if(latest?.config&&(material||latest.config.campaigns.some(c=>c.version===version))){
+      const image=await execute("docker",["compose","exec","-T","browser","node","scripts/admin.ts","image",version],
+        {encoding:"buffer",windowsHide:true,maxBuffer:6000000,timeout:15000}).then(r=>r.stdout,()=>null);
+      if(image?.length){
+        const mime=image[0]===255?"image/jpeg":image[0]===137?"image/png":"image/webp";
+        return res.writeHead(200,{"Content-Type":mime,"Cache-Control":"private, max-age=86400"}).end(image);
+      }
+    }
     if(!material) return res.writeHead(404).end();
     const image=await readFile("message/archive/"+version).catch(()=>null);
     if(!image) return res.writeHead(404).end();

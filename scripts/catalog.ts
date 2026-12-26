@@ -1,0 +1,73 @@
+import pg from "pg";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import type { Catalog, Mailing, Destination } from "./admin-model.ts";
+import { destinations } from "./admin-model.ts";
+import type { State } from "./scheduler.ts";
+
+export const workspace=process.env.MAX26_WORKSPACE??"max26-Y";
+export const db=new pg.Pool({connectionString:process.env.DATABASE_URL,max:3,connectionTimeoutMillis:5000});
+type Post={text:string;html:string;image:Buffer;mime:string;version:string;bold:number};
+export async function material(version:string):Promise<Post>{
+  const result=await db.query("SELECT caption AS text,html,image,mime,version,bold FROM max26_material WHERE workspace=$1 AND version=$2",[workspace,version]);
+  if(!result.rows.length) throw Error("Материал не найден");
+  return result.rows[0];
+}
+async function storePost(post:Post){
+  await db.query("INSERT INTO max26_material(workspace,version,caption,html,mime,bold,image) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING",
+    [workspace,post.version,post.text,post.html,post.mime,post.bold,post.image]);
+}
+export async function seed(state:State,input:{message:Post;second:Post;rules:{account:string}}){
+  await db.query(await readFile(new URL("./001-catalog.sql",import.meta.url),"utf8"));
+  if(await catalog()) return;
+  const chats:Destination[]=state.chats.map(({id,name})=>({
+    id,name,url:"https://web.max.ru"+id,disabled:false,archived:false,approved:true,
+    check:{status:"existing",at:0,description:"",pins:[],incomplete:true,reason:"Действующий чат · требуется проверка правил"}
+  }));
+  const campaigns:Mailing[]=[];
+  for(const [id,post] of [[1,input.message],[2,input.second]] as const){
+    await storePost({...post,image:Buffer.from(post.image)});
+    campaigns.push({id,name:id===1?"Объявления":"Реклама и тарифы",version:post.version,text:post.text,
+      min:id===1?1:120,max:id===1?3:120,targets:chats.map(c=>c.id),muted:[],status:"active"});
+  }
+  await db.query("INSERT INTO max26_catalog(workspace,settings) VALUES($1,$2) ON CONFLICT DO NOTHING",
+    [workspace,{account:input.rules.account,chats,campaigns}]);
+}
+export async function catalog():Promise<Catalog|undefined>{
+  const result=await db.query("SELECT settings,revision FROM max26_catalog WHERE workspace=$1",[workspace]);
+  const row=result.rows[0];
+  return row?{...row.settings,revision:row.revision}:undefined;
+}
+export async function saveCatalog({revision,...settings}:Catalog){
+  const result=await db.query("UPDATE max26_catalog SET settings=$1,revision=revision+1 WHERE workspace=$2 AND revision=$3",
+    [settings,workspace,revision]);
+  if(!result.rowCount) throw Error("Данные изменились. Откройте форму заново.");
+}
+export function validateCampaign(c:Mailing,config:Catalog){
+  if(!c.name?.trim()||c.name.length>100||!c.text?.trim()||c.text.length>4000) throw Error("Проверьте название и текст");
+  if(!Number.isInteger(c.min)||!Number.isInteger(c.max)||c.min<1||c.min>c.max||c.max>10080)
+    throw Error("Интервал от 1 до 10080 минут. Минимум должен быть меньше или равен максимуму.");
+  if(!Array.isArray(c.targets)||!Array.isArray(c.muted)||new Set(c.targets).size!==c.targets.length||
+    c.targets.some(id=>!config.chats.some(chat=>chat.id===id))||c.muted.some(id=>!c.targets.includes(id)))
+    throw Error("Проверьте список площадок");
+  if(c.status==="active"&&!destinations(config,c).length) throw Error("Выберите хотя бы один доступный чат");
+}
+function escapeHtml(text:string){
+  return text.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+}
+export async function editPost(text:string,old:Mailing|undefined,image?:string){
+  const previous=old?await material(old.version):undefined;
+  if(!image&&previous?.text===text) return previous.version;
+  const match=image?.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if(image&&!match) throw Error("Выберите JPEG, PNG или WebP");
+  const bytes=match?Buffer.from(match[2],"base64"):previous?.image;
+  const mime=match?.[1]??previous?.mime;
+  if(!bytes||!mime||bytes.length>5*1024*1024||bytes.length<16) throw Error("Нужен баннер до 5 МБ");
+  const valid=mime==="image/jpeg"?bytes.readUInt16BE()===0xffd8:mime==="image/png"?
+    bytes.readUInt32BE()===0x89504e47:bytes.toString("ascii",8,12)==="WEBP";
+  if(!valid) throw Error("Формат баннера не совпадает с содержимым");
+  const html=previous?.text===text?previous.html:escapeHtml(text).replace(/https?:\/\/[^\s<>]+/g,url=>'<a href="'+url+'">'+url+'</a>').replaceAll("\n","<br>");
+  const version=createHash("sha256").update(html).update(bytes).digest("hex");
+  await storePost({version,text,html,mime,image:bytes,bold:previous?.text===text?previous.bold:0});
+  return version;
+}

@@ -13,7 +13,7 @@ export type Entry = {
   at: number | null;
   source: "snapshot" | "confirmed";
   threshold: number;
-  campaign?: 1 | 2;
+  campaign?: number;
   version?: string;
 };
 
@@ -28,15 +28,18 @@ export type ChatReport = {
 };
 
 export type Report = {
+  config?:import("../../../scripts/admin-model.ts").Catalog;
+  pauses?:Record<number,boolean>;
+  queues?:Record<number,{cursor:number;pass:number;nextAt?:number;pausedAt?:number;targets?:string[];checks:Record<string,Check>}>;
   pauseSecond?: boolean;
   pauseAll?: boolean;
   
   dual?: {
-    active: 1 | 2;
-    pending?: 1 | 2;
+    active: number;
+    pending?: number;
     waitReason?: "interval" | "empty";
     pausedAt?: number;
-    versions: Record<1 | 2, string>;
+    versions: Record<number, string>;
     materials: Record<string, { text: string; mime: string }>;
     second: { cursor: number; pass: number; pausedAt?: number };
   };

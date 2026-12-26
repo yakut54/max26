@@ -1,6 +1,11 @@
 import { journalFor, type Campaign, type Check, type Material, type Publication, type State, type Chat, type Rules } from "./scheduler.ts";
 
 export type Queue = {
+  nextAt?:number;
+  interval?:string;
+  lastSent?:number;
+  targets?:string[];
+  sentInPass?:boolean;
   history:Record<string,Publication>;
   checks:Record<string,Check>;
   cursor:number;
@@ -9,6 +14,7 @@ export type Queue = {
 };
 
 export type Dual = {
+  extra?:Record<number,Queue>;
   first:Queue;
   second:Queue;
   active:Campaign;
@@ -24,7 +30,14 @@ export type Dual = {
 };
 
 export function queue(dual:Dual,id:Campaign) {
-  return id===1?dual.first:dual.second;
+  if(id===1) return dual.first;
+  if(id===2) return dual.second;
+  dual.extra??={};
+  return dual.extra[id]??={history:{},checks:{},cursor:0,pass:1};
+}
+
+export function queues(dual:Dual){
+  return [dual.first,dual.second,...Object.values(dual.extra??{})];
 }
 
 export function migrate(state:State, first:Material, second:Material) {
@@ -53,7 +66,7 @@ export function migrate(state:State, first:Material, second:Material) {
   return dual;
 }
 
-type Adapter = {
+export type Adapter = {
   prepare(chat:Chat,id:Campaign):Promise<Omit<Check,"at">>;
   send(chat:Chat,id:Campaign,allowed:()=>boolean):Promise<string>;
   save(state:State):Promise<void>;
@@ -90,13 +103,19 @@ export async function processChat(state:State,rules:Rules,adapter:Adapter,chat:C
     dual.shared[chat.id]={key,threshold:10};
     state.journal!.push({chatId:chat.id,key,threshold,at,source:"confirmed",campaign:id,version:dual.versions[id]});
     q.checks[chat.id]={at,reason:"confirmed",count:0,shared:0,threshold};
-    const other=queue(dual,id===1?2:1).checks[chat.id];
-    if(other){
+    for(const otherQueue of queues(dual)){
+      const other=otherQueue.checks[chat.id];
+      if(!other||otherQueue===q) continue;
       other.shared=0;
       if(other.reason==="ready") other.reason="shared";
     }
     dual.sentInRound=true;
-    dual.nextAt=at+1000*draw(rules.sendIntervalSeconds.min,rules.sendIntervalSeconds.max+1);
+    if(q.interval){
+      q.lastSent=at;
+      q.sentInPass=true;
+      q.nextAt=at+1000*draw(rules.sendIntervalSeconds.min,rules.sendIntervalSeconds.max+1);
+      dual.nextAt=at+60000;
+    }else dual.nextAt=at+1000*draw(rules.sendIntervalSeconds.min,rules.sendIntervalSeconds.max+1);
     dual.waitReason="interval";
     delete state.pending;
     delete dual.pending;

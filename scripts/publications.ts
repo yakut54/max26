@@ -12,6 +12,10 @@ import { history, continuous, countSincePublication, scanHistory, firstPublicati
 import { pinnedLinkRestriction } from "./pinned-rules.ts";
 import { pauseRequested } from "./pause.ts";
 import { assertWritableChat } from "./read-only-sources.ts";
+import { seed, catalog, material, saveCatalog } from "./catalog.ts";
+import { inspect, sameRules, approvedAfterCheck } from "./verify.ts";
+import { scheduleIndependent } from "./independent.ts";
+import { destinations, type Catalog } from "./admin-model.ts";
 
 type Message = {text:string;html:string;image:{data:number[]};version:string;mime:string;filename:string;bold:number};
 type Input = {
@@ -68,13 +72,14 @@ async function run(page: Page, input: Input) {
   let message=input.message;
   const names:string[] = JSON.parse(await readFile("channels.json","utf8"));
   for (const name of names) assertWritableChat(name);
-  const chats = await discover(page,names);
-  if (chats.length !== rules.totalChats) throw Error("Wrong number of chats");
+  const managed=!!process.env.DATABASE_URL&&!!input.second;
+  const chats = managed?[]:await discover(page,names);
+  if (!managed&&chats.length !== rules.totalChats) throw Error("Wrong number of chats");
   const state:State = await readFile(file,"utf8").then(s=>JSON.parse(s)).catch((e:NodeJS.ErrnoException)=>{
     if(e.code!=="ENOENT") throw e;
     return {chats,history:{},cursor:0,nextAt:0};
   });
-  if (state.pending || state.chats.some(c=>!chats.some(x=>x.id===c.id&&x.name===c.name)))
+  if (state.pending || !managed&&state.chats.some(c=>!chats.some(x=>x.id===c.id&&x.name===c.name)))
     throw Error("Unresolved operation or changed list");
   for (const chat of chats) {
     if (!state.chats.some(existing=>existing.id===chat.id)) state.chats.push(chat);
@@ -87,17 +92,60 @@ async function run(page: Page, input: Input) {
     migrate(state,input.message,input.second);
   }
   const main = page.getByRole("main");
+  let settings:Catalog;
+  const load=async()=>{
+    const current=await catalog();
+    if(!current) throw Error("Missing campaign catalog");
+    settings=current;
+    return current;
+  };
+  if(managed){
+    await seed(state,JSON.parse(JSON.stringify(input)));
+    await load();
+    const nav=page.getByRole("navigation");
+    await nav.getByRole("button",{name:"Settings",exact:true}).click();
+    await page.getByText(settings!.account,{exact:true}).waitFor();
+    await nav.getByRole("button",{name:/^All/}).click();
+  }
   const box = main.getByRole("textbox");
   const attachment = main.getByRole("button",{name:"Delete attachment"});
   let previous = new Set<string>();
   async function prepare(chat: Chat, prior?: Publication, campaign:Campaign=1) {
     await check(page);
-    await page.locator("aside").getByRole("heading",{name:chat.name,exact:true}).click();
+    const heading=page.locator("aside").getByRole("heading",{name:chat.name,exact:true});
+    if(managed&&await heading.count()!==1){
+      await page.goto("https://web.max.ru"+chat.id,{waitUntil:"domcontentloaded"});
+    }else await heading.click();
+    if(managed){
+      const destination=settings.chats.find(c=>c.id===chat.id)!;
+      try{
+        await main.getByRole("button",{name:/^Open .+'s profile$/}).first().waitFor();
+        if(new URL(page.url()).pathname!==chat.id) return {reason:"wrong_chat"};
+        let result=await inspect(page,destination);
+        const initial=destination.check.status==="existing";
+        if(!initial&&(!sameRules(destination.check,result)||result.status!==destination.check.status)){
+          await check(page);
+          const retry=await inspect(page,destination);
+          if(!sameRules(retry,result)||retry.status!==result.status) return {reason:"access_unknown"};
+          result=retry;
+        }
+        if(initial||!sameRules(destination.check,result)||result.status!==destination.check.status){
+          destination.approved=approvedAfterCheck(destination,result);
+          if(result.status==="restricted"||result.status==="review"&&!destination.approved)
+            destination.manuallyApproved=false;
+          destination.check=result;
+          await saveCatalog(settings);
+          return {reason:"rules_changed"};
+        }
+      }catch{
+        return {reason:"access_unknown"};
+      }
+    }
     await main.getByRole("button",{name:"Open "+chat.name+"'s profile",exact:true}).waitFor();
     if(new URL(page.url()).pathname!==chat.id) throw Error("Changed chat");
     await box.waitFor();
     if (await attachment.count() || (await box.innerText()).trim()) return {reason:"draft"};
-    if(await pinnedLinkRestriction(main)) return {reason:"pinned_links"};
+    if(/https?:\/\//i.test(message.text)&&await pinnedLinkRestriction(main)) return {reason:"pinned_links"};
     if(!await box.isVisible()) return {reason:"editor"};
     const bottom = main.getByRole("button",{name:/Scroll to.*end/i});
     if (await bottom.isVisible()) await bottom.click();
@@ -180,14 +228,21 @@ async function run(page: Page, input: Input) {
       await page.keyboard.insertText(" ");
     }
     await check(page);
-    if(await pinnedLinkRestriction(main)) throw Error("Pinned link restriction changed");
+    if(managed){
+      const latest=await catalog();
+      const current=latest?.campaigns.find(item=>item.id===state.dual!.pending);
+      if(!latest||current?.status!=="active"||current.version!==message.version||
+        !destinations(latest,current).includes(chat.id)) throw Error("Destination or material changed during preparation");
+    }
+    if(/https?:\/\//i.test(message.text)&&await pinnedLinkRestriction(main)) throw Error("Pinned link restriction changed");
     if(await read()!==message.text || await box.locator("strong,b").count()!==(message.bold??2) ||
-       await box.locator('a[href="'+href+'"]').count()!==1 || await attachment.count()!==1 ||
+       message.text.includes(href)&&await box.locator('a[href="'+href+'"]').count()!==1 || await attachment.count()!==1 ||
        new URL(page.url()).pathname!==chat.id || !allowed()) throw Error("Draft mismatch");
     await main.getByRole("button",{name:"Send message",exact:true}).click({timeout:Math.max(1,Math.min(3000,end-Date.now()))});
     await attachment.waitFor({state:"hidden"});
     await check(page);
-    const row=(await history(page)).find(r=>!previous.has(r.key)&&r.outgoing&&r.advertisement&&r.media&&r.bold===(message.bold??2));
+    const row=(await history(page)).find(r=>!previous.has(r.key)&&r.outgoing&&r.media&&r.bold===(message.bold??2)&&
+      (!message.text.includes(href)||r.advertisement));
     if(!row) throw Error("Unconfirmed send");
     console.log(formatTime(Date.now()),"Confirmed",chat.name);
     return row.key;
@@ -198,7 +253,11 @@ async function run(page: Page, input: Input) {
   }
   const adapter={
     async prepare(chat:Chat,id:Campaign){
-      message=id===1?input.message:input.second!;
+      if(managed){
+        const post=await material(state.dual!.versions[id]);
+        message={...post,image:post.image.toJSON(),filename:"banner."+post.mime.split("/")[1]};
+        state.dual!.materials[post.version]={text:post.text,version:post.version,mime:post.mime};
+      }else message=id===1?input.message:input.second!;
       const result=await prepare(chat,undefined,id);
       return result===true?{reason:"ready",count:25,shared:10,threshold:25}:result;
     },
@@ -207,6 +266,7 @@ async function run(page: Page, input: Input) {
   };
   if(!live){
     const first=process.argv.find(arg=>arg.startsWith("--first-send="));
+    if(managed) throw Error("Use the managed scheduler");
     if(state.dual){
       const id=process.argv.includes("--campaign=2")?2:1;
       const chat=state.chats.find(c=>c.name===first?.slice(13));
@@ -273,7 +333,9 @@ async function run(page: Page, input: Input) {
         await check(page);
       }
     };
-    if(state.dual){
+    if(managed){
+      await scheduleIndependent(state,rules,adapter,end,clock,load);
+    }else if(state.dual){
       await scheduleDual(state,rules,adapter,end,clock);
     }else await schedule(state,rules,{prepare,send,save,pauseRequested},end,clock);
     state.run.status="finished";
