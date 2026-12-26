@@ -6,7 +6,7 @@ import { stableValue } from "./max-ready.ts";
 import { loadAgentPrompt } from "./agent-prompt.ts";
 import {
   fingerprint,
-  listingWindow,
+  defaultMessageLimit,
   messageTime,
   parseTrip,
   selectTrip,
@@ -15,25 +15,15 @@ import {
 } from "./passenger.ts";
 import { formatTime } from "./scheduler.ts";
 
-const sources = [
-  { id: "/-70946073315842", name: "ПОПУТЧИК КРАСНОЯРСК ТЫВА" },
-  { id: "/-70995754060290", name: "Попутчик Красноярск Абакан Минусинск" },
-];
-const sourceFlag = process.argv.find((arg) => arg.startsWith("--source="));
-function getSource() {
-  const selected = sourceFlag
-    ? sources.find((chat) => chat.id === sourceFlag.slice(9))
-    : sources[0];
-  if (!selected) throw Error("Неизвестный источник.");
-  return selected;
-}
-const source = getSource();
+const sourceId = process.argv.find((arg) => arg.startsWith("--source="))?.slice(9)
+  ?? "/-70946073315842";
+const limit = Number(process.argv.find((arg) => arg.startsWith("--limit="))?.slice(8)
+  ?? defaultMessageLimit);
 const recipient = { id: "/577002098", name: "Дмитрий" };
-const scope = [workspace, recipient.id, source.id];
 
 async function openChat(
   context: BrowserContext,
-  chat: typeof source,
+  chat: { id: string; name: string },
   account?: string,
 ) {
   const tabName = "max26-listings-" + chat.id.slice(1);
@@ -123,7 +113,7 @@ async function readMessages(page: Page, incoming: boolean): Promise<Message[]> {
               ),
             };
           }),
-      { incoming, limit: listingWindow },
+      { incoming, limit },
     );
   const now = Date.now();
   return messages
@@ -270,11 +260,13 @@ async function run() {
   const elapsed = () =>
     ((performance.now() - started) / 1000).toFixed(1) + " с";
   if (!loadAgentPrompt()) throw Error("Промпт пуст.");
+  if (!Number.isSafeInteger(limit) || limit < 1)
+    throw Error("Укажите положительное целое число сообщений в --limit.");
   const settings = await catalog();
-  if (
-    !settings?.chats.some((c) => c.id === source.id && c.name === source.name)
-  )
-    throw Error("Источник не найден.");
+  const source = settings?.chats.find((chat) => chat.id === sourceId);
+  if (!settings || !source || source.disabled || source.archived)
+    throw Error("Источник не найден, отключён или находится в архиве.");
+  const scope = [workspace, recipient.id, source.id];
   await db.query(
     await readFile(new URL("./002-forward.sql", import.meta.url), "utf8"),
   );
@@ -310,6 +302,7 @@ async function run() {
         known,
         Date.now(),
         withImage,
+        limit,
       );
       if (!trip && process.argv.includes("--wait")) {
         const last = messages.at(-1)?.key;
@@ -344,13 +337,14 @@ async function run() {
             known,
             Date.now(),
             withImage,
+            limit,
           );
         }
       }
       if (!trip)
         return console.log(
           "За последние " +
-            listingWindow +
+            limit +
             " сообщений новых подходящих заявок нет.",
         );
       console.log(
