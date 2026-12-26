@@ -33,7 +33,7 @@ export type State = {
   checks?: Record<string, Check>;
   visits?: Visit[];
   pass?: number;
-  run?: {status:"running"|"finished"|"stopped"; end:number};
+  run?: {status:"running"|"finished"|"stopped"; end:number; continuous?:true};
 };
 
 export function journalFor(state: State): Entry[] {

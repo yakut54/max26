@@ -4,22 +4,30 @@ import { createServer } from "node:net";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 import { statePath } from "./history.ts";
-import { canRecover, workWindow } from "./recovery.ts";
+import { canRecover, forever, workWindow } from "./recovery.ts";
 import { formatTime, type State } from "./scheduler.ts";
 import { catalog, seed, db } from "./catalog.ts";
 
 const configPath="/profile/max26-worker.json";
 const stopPath="/profile/max26-stop";
-type Config={payload:string; end:number; startHour:number; stopHour:number; failures:number};
+type Config={payload:string; end:number; startHour:number; stopHour:number; failures:number; continuous?:true};
 const exists=(path:string)=>access(path).then(()=>true,()=>false);
 const stopped=async()=>await exists(stopPath)||await exists("/tmp/max26-stop");
 const state=async():Promise<State>=>JSON.parse(await readFile(statePath,"utf8"));
+const decode=(payload:string)=>JSON.parse(Buffer.from(payload,"base64").toString("utf8"));
 async function save(config:Config){
   await writeFile(configPath+".tmp",JSON.stringify(config),{mode:0o600,flush:true});
   await rename(configPath+".tmp",configPath);
 }
+// True for the managed scheduler. Its campaigns carry their own schedules, so it works around the clock
+// instead of the daily window of the account.
+function managedInput(payload:string){
+  if(!process.env.DATABASE_URL) return false;
+  const input=decode(payload);
+  return !!(input.second||input.managed);
+}
 async function managedPayload(payload:string,current:State){
-  const input=JSON.parse(Buffer.from(payload,"base64").toString("utf8"));
+  const input=decode(payload);
   if(!process.env.DATABASE_URL||(!input.second&&!input.managed)) return payload;
   if(input.rules.account!=="Y"||input.rules.messagesBetweenPublications.min!==25||
     input.rules.messagesBetweenPublications.max!==25) throw Error("Invalid rules");
@@ -30,15 +38,18 @@ async function managedPayload(payload:string,current:State){
 async function supervise(config:Config) {
   while(!await stopped()){
     const now=Date.now();
-    const window=workWindow(now,config.startHour,config.stopHour);
-    if(now<window.start){
-      await sleep(Math.min(window.start-now,5000));
-      continue;
-    }
-    if(config.end!==window.end){
-      config.end=window.end;
-      config.failures=0;
-      await save(config);
+    if(!config.continuous){
+      // The legacy scheduler keeps the daily window of the account.
+      const window=workWindow(now,config.startHour,config.stopHour);
+      if(now<window.start){
+        await sleep(Math.min(window.start-now,5000));
+        continue;
+      }
+      if(config.end!==window.end){
+        config.end=window.end;
+        config.failures=0;
+        await save(config);
+      }
     }
     const current=await state();
     if(!canRecover(current,config.end,now)||config.failures>=3) return;
@@ -85,16 +96,20 @@ async function main(){
       if(input.second&&(!input.second.image?.data?.length||!input.second.text||!input.second.version||
         input.message.version===input.second.version||input.rules.messagesBetweenPublications.min!==25||
         input.rules.messagesBetweenPublications.max!==25)) throw Error("Invalid second campaign");
+      const managed=managedInput(payload);
       const {start,end}=workWindow(Date.now(),startHour,stopHour);
-      await save({payload:await managedPayload(payload,current),end,startHour,stopHour,failures:0});
-      console.log("Начало",formatTime(start),"Остановка",formatTime(end));
+      await save({payload:await managedPayload(payload,current),end:managed?forever:end,startHour,stopHour,failures:0,
+        ...(managed?{continuous:true as const}:{})});
+      console.log(managed?"Круглосуточно":"Начало "+formatTime(start)+" Остановка "+formatTime(end));
       return;
     }
     if(await exists(configPath)){
       const config:Config=JSON.parse(await readFile(configPath,"utf8"));
-      const payload=await managedPayload(config.payload,await state());
-      if(payload!==config.payload){
-        config.payload=payload;
+      config.payload=await managedPayload(config.payload,await state());
+      // A scheduler saved before the continuous mode changes to it on its first start.
+      if(!config.continuous&&managedInput(config.payload)){
+        config.continuous=true;
+        config.end=forever;
         await save(config);
       }
       await supervise(config);

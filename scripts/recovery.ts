@@ -1,5 +1,8 @@
 import type { State } from "./scheduler.ts";
 
+// The end of a continuous schedule: the latest moment a Date can represent.
+export const forever=8640000000000000;
+
 export function workWindow(now:number, startHour:number, stopHour:number) {
   if(!Number.isInteger(startHour)||!Number.isInteger(stopHour)||startHour<0||stopHour>23||startHour>=stopHour)
     throw Error("Invalid daily hours");

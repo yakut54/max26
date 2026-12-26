@@ -1,6 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Icon } from "./Icon.tsx";
 import { matchPrefix, moveActive } from "../lib/listbox.ts";
+import { layered, useAnchoredPopover } from "./popover.ts";
 import styles from "./Select.module.css";
 
 export type SelectOption = {value:string; label:string};
@@ -15,9 +16,6 @@ export type SelectProps = {
   disabled?:boolean;
 };
 
-// The open list is shown in the browser top layer, above every card. Browsers without the Popover API
-// get the same list positioned absolutely inside the control.
-const layered=typeof HTMLElement!=="undefined"&&typeof HTMLElement.prototype.showPopover==="function";
 const navigation=["ArrowDown","ArrowUp","Home","End"];
 
 // Custom single-choice list. Focus stays on the trigger, the highlighted option follows aria-activedescendant.
@@ -29,12 +27,11 @@ export function Select({options,value,onChange,label,placeholder="Выберит
   const list=useRef<HTMLDivElement>(null);
   const optionEls=useRef<(HTMLDivElement|null)[]>([]);
   const typed=useRef({text:"",timer:undefined as ReturnType<typeof setTimeout>|undefined});
-  // A keyboard pick or a light dismiss is followed by the trigger click; that click must not reopen the list.
-  const swallowClick=useRef(false);
   const [open,setOpen]=useState(false);
   const selected=Math.max(0,options.findIndex(option=>option.value===value));
   const [active,setActive]=useState(selected);
   const current=options[selected];
+  const popover=useAnchoredPopover(open,trigger,list,root,()=>setOpen(false));
 
   const close=()=>setOpen(false);
   const show=(index:number)=>{ setActive(index); setOpen(true); };
@@ -43,48 +40,6 @@ export function Select({options,value,onChange,label,placeholder="Выберит
     const option=options[index];
     if(option&&option.value!==value) onChange(option.value);
   };
-
-  useLayoutEffect(()=>{
-    const popup=list.current, anchor=trigger.current;
-    if(!layered||!popup||!anchor) return;
-    if(!open){ if(popup.matches(":popover-open")) popup.hidePopover(); return; }
-    const place=()=>{
-      const rect=anchor.getBoundingClientRect();
-      const below=innerHeight-rect.bottom-16, above=rect.top-16;
-      // Open upwards when the list does not fit below the control and there is more room above.
-      const upwards=popup.scrollHeight>below&&above>below;
-      popup.style.minWidth=rect.width+"px";
-      popup.style.maxWidth="calc(100vw - "+Math.max(0,rect.left)+"px - 8px)";
-      popup.style.left=rect.left+"px";
-      popup.style.top=upwards?"auto":rect.bottom+6+"px";
-      popup.style.bottom=upwards?innerHeight-rect.top+6+"px":"auto";
-      popup.style.maxHeight=Math.max(140,upwards?above:below)+"px";
-    };
-    if(!popup.matches(":popover-open")) popup.showPopover();
-    place();
-    addEventListener("resize",place);
-    addEventListener("scroll",place,true);
-    return ()=>{
-      removeEventListener("resize",place);
-      removeEventListener("scroll",place,true);
-    };
-  },[open]);
-
-  useEffect(()=>{
-    const popup=list.current;
-    if(!layered||!popup) return;
-    // Clicking outside or pressing Escape closes the browser popover; mirror that in the component state.
-    const sync=()=>{ if(!popup.matches(":popover-open")) setOpen(false); };
-    popup.addEventListener("toggle",sync);
-    return ()=>popup.removeEventListener("toggle",sync);
-  },[]);
-
-  useEffect(()=>{
-    if(!open||layered) return;
-    const dismiss=(event:PointerEvent)=>{ if(!root.current?.contains(event.target as Node)) setOpen(false); };
-    document.addEventListener("pointerdown",dismiss);
-    return ()=>document.removeEventListener("pointerdown",dismiss);
-  },[open]);
 
   useEffect(()=>{
     if(!open) return;
@@ -98,7 +53,12 @@ export function Select({options,value,onChange,label,placeholder="Выберит
   const onKeyDown=(event:KeyboardEvent<HTMLButtonElement>)=>{
     const count=options.length;
     if(!count) return;
-    if(event.key==="Tab"||open&&event.key==="Escape"){ setOpen(false); return; }
+    if(event.key==="Tab"||open&&event.key==="Escape"){
+      // Escape of an open list belongs to the list alone. The browser light dismiss is cancelled too:
+      // the list is already closed by then, and the dismiss would otherwise close a panel around it.
+      if(open&&event.key==="Escape"){ event.preventDefault(); event.stopPropagation(); }
+      setOpen(false); return;
+    }
     if(navigation.includes(event.key)){
       event.preventDefault();
       const next=moveActive(count,open?active:selected,event.key);
@@ -108,7 +68,7 @@ export function Select({options,value,onChange,label,placeholder="Выберит
     }
     if(event.key==="Enter"||event.key===" "){
       event.preventDefault();
-      swallowClick.current=true;
+      popover.expectClick();
       if(open) choose(active); else show(selected);
       return;
     }
@@ -129,8 +89,8 @@ export function Select({options,value,onChange,label,placeholder="Выберит
       aria-labelledby={label?id+"-label":undefined} aria-label={ariaLabel}
       aria-activedescendant={open?listId+"-"+active:undefined}
       onKeyDown={onKeyDown} onKeyUp={event=>{ if(event.key===" ") event.preventDefault(); }}
-      onPointerDown={()=>{ swallowClick.current=layered&&!!list.current?.matches(":popover-open"); }}
-      onClick={()=>{ if(swallowClick.current){ swallowClick.current=false; return; } if(open) close(); else show(selected); }}>
+      onPointerDown={popover.onTriggerPointerDown}
+      onClick={()=>{ if(popover.takeExpectedClick()) return; if(open) close(); else show(selected); }}>
       <span className={styles.value} data-placeholder={!current||undefined}>{current?.label??placeholder}</span>
       <Icon name="chevron-down" size={16} className={styles.chevron}/>
     </button>

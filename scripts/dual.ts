@@ -76,12 +76,13 @@ export type Adapter = {
 };
 
 export async function processChat(state:State,rules:Rules,adapter:Adapter,chat:Chat,id:Campaign,end:number,
-  now:()=>number,draw:(min:number,max:number)=>number){
+  now:()=>number,draw:(min:number,max:number)=>number,also?:()=>boolean){
   const dual=state.dual;
   const paused=async()=>await adapter.pausedAll?.()||await adapter.paused(id);
   if(!dual||state.pending||now()<dual.nextAt||now()>=end||await paused()) return false;
   const q=queue(dual,id);
-  const allowed=()=>now()<end;
+  // "also" narrows the send window further, for example to the working hours of one campaign.
+  const allowed=()=>now()<end&&(!also||also());
   const result=await adapter.prepare(chat,id);
   if(!allowed()||await paused()) return false;
   q.checks[chat.id]={...result,at:now()};

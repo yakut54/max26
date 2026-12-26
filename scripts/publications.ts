@@ -7,7 +7,7 @@ import { statePath as file } from "./history.ts";
 import { schedule, formatTime, journalFor, restorePublication, updateThresholds, type State, type Chat, type Publication, type Rules, type Campaign } from "./scheduler.ts";
 import { migrate, scheduleDual, processChat, queue } from "./dual.ts";
 import { checkCounts, enoughHistory } from "./dual-count.ts";
-import { workWindow } from "./recovery.ts";
+import { forever, workWindow } from "./recovery.ts";
 import { history, continuous, countSincePublication, scanHistory, firstPublicationCount } from "./chat-history.ts";
 import { pinnedLinkRestriction } from "./pinned-rules.ts";
 import { pauseRequested } from "./pause.ts";
@@ -33,12 +33,17 @@ let stopped = false;
 process.on("SIGTERM",()=>{stopped=true;});
 process.on("SIGINT",()=>{stopped=true;});
 
-async function check(page: Page) {
+// Emergency stop files and a termination request stop the scheduler, also while it is idle.
+async function guard() {
   if (stopped || await access("/tmp/max26-stop").then(()=>true,()=>false) ||
       await access("/profile/max26-stop").then(()=>true,()=>false)) {
     stopped=true;
     throw Error("Emergency stop");
   }
+}
+
+async function check(page: Page) {
+  await guard();
   if (new URL(page.url()).origin !== "https://web.max.ru" ||
       await page.locator('input[type=password],input[type=tel],iframe[src*="captcha" i]').first().isVisible() ||
       await page.getByText(/^(Log in|Sign in|Enter password|Scan QR code|CAPTCHA|Войти|Введите пароль)$/i).first().isVisible() ||
@@ -286,7 +291,7 @@ async function run(page: Page, input: Input) {
       const chat=state.chats.find(c=>c.name===first?.slice(13));
       const q=queue(state.dual,id);
       if(!chat||q.history[chat.id]||state.run?.status!=="running"||q.pausedAt===undefined||
-        Date.now()<window.start||state.run.end!==end||state.pending)
+        Date.now()<(window?.start??0)||state.run.end!==end||state.pending)
         throw Error("Invalid first publication");
       if(!await processChat(state,rules,adapter,chat,id,end,Date.now,randomInt)) throw Error("Not ready");
       await save(state);
@@ -334,7 +339,7 @@ async function run(page: Page, input: Input) {
     }
     return;
   }
-  state.run = {status:"running",end};
+  state.run = {status:"running",end,...(roundTheClock?{continuous:true as const}:{})};
   state.journal = journalFor(state);
   if(!state.dual) updateThresholds(state,rules.messagesBetweenPublications);
   await save(state);
@@ -342,13 +347,17 @@ async function run(page: Page, input: Input) {
     const clock={
       now:Date.now,
       draw:randomInt,
-      wait:async (ms:number)=>{
+      // An idle wait still honours the emergency stop but leaves the MAX page alone.
+      wait:async(ms:number,idle=false)=>{
         await new Promise(resolve=>setTimeout(resolve,Math.min(ms,1000)));
-        await check(page);
+        if(idle) await guard(); else await check(page);
       }
     };
     if(managed){
-      await scheduleIndependent(state,rules,adapter,end,clock,load);
+      if(await scheduleIndependent(state,rules,adapter,end,clock,load)==="restart"){
+        // The run stays open: the worker starts the next process at once.
+        return;
+      }
     }else if(state.dual){
       await scheduleDual(state,rules,adapter,end,clock);
     }else await schedule(state,rules,{prepare,send,save,pauseRequested},end,clock);
@@ -365,9 +374,13 @@ const stdin:Buffer[]=[];
 for await(const chunk of process.stdin) stdin.push(chunk);
 const input:Input=JSON.parse(Buffer.from(Buffer.concat(stdin).toString("ascii"),"base64").toString("utf8"));
 const now=Date.now();
-const window=workWindow(now,input.rules.dailyStartHour,input.rules.dailyStopHour);
-end=Math.min(window.end,Number(process.env.MAX26_DEADLINE??window.end));
-if(live && !(now>=window.start && now<end)) throw Error("Outside publication hours");
+// Managed campaigns follow their own schedules, so the managed scheduler works around the clock.
+const roundTheClock=!!process.env.DATABASE_URL&&!!(input.second||input.managed);
+// The legacy scheduler keeps the daily window of the account.
+const window=roundTheClock?undefined:workWindow(now,input.rules.dailyStartHour,input.rules.dailyStopHour);
+if(window) end=Math.min(window.end,Number(process.env.MAX26_DEADLINE??window.end));
+else end=forever;
+if(live && window && !(now>=window.start && now<end)) throw Error("Outside publication hours");
 const lock=createServer(socket=>socket.destroy());
 lock.listen("\0max26-publications-Y");
 await once(lock,"listening");

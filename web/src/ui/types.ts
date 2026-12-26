@@ -6,4 +6,4 @@ export type ButtonVariant = "primary" | "success" | "secondary" | "ghost" | "pla
 export type ButtonSize = "sm" | "md";
 export type IconName =
   | "search" | "chevron-down" | "close" | "pause" | "play" | "upload"
-  | "arrow-left" | "arrow-right" | "arrow-down" | "check" | "alert" | "info" | "clock" | "minus";
+  | "arrow-left" | "arrow-right" | "arrow-down" | "check" | "alert" | "info" | "clock" | "calendar" | "minus";

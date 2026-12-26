@@ -88,7 +88,8 @@ export function scheduleView(data:Report, now:number):Schedule {
     nextPass:paused?"На паузе":between?stamp(data.nextAt):active&&!data.pending?"После обхода":"—",
     passNote:between?"Старт прохода №"+data.pass:active&&!data.pending?"Пауза 30–60 минут выбирается после последнего чата":"",
     progress:active?"Завершено проходов "+data.completedPasses+" · Проверено "+data.cursor+" из "+data.chats.length:"",
-    stop:active?" · Остановка в "+stamp(data.run?.end??0):""
+    // A continuous run has no stop time to show.
+    stop:active&&!data.run?.continuous?" · Остановка в "+stamp(data.run?.end??0):""
   };
 }
 

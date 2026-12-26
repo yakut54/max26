@@ -18,13 +18,14 @@
 .editor{display:grid;gap:16px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start}
 .preview img{display:block;margin:12px auto;max-height:300px;max-width:100%;border-radius:10px}
 .interval{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr);gap:10px}
+.window{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .target{padding:10px 4px;justify-content:space-between;border-bottom:1px solid var(--color-border)}
 .save{position:sticky;bottom:8px;padding:12px;margin:12px 0}
 @media(max-width:760px){
 .editor{display:block}
 .item,.preview,.form{padding:14px}
 .line img{width:56px;height:56px}
-.interval{gap:6px}
+.interval,.window{gap:6px}
 .interval{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr)}
 .target{align-items:start;flex-direction:column}
 .save{bottom:76px}

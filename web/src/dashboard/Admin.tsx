@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Badge, Banner, Button, Checkbox, ConfirmDialog, Disclosure, FilePicker, Heading, Input, Link, NumberInput, PreviewImage, Select, Textarea } from "../ui/index.ts";
+import { Badge, Banner, Button, Checkbox, ConfirmDialog, DateTimePicker, Disclosure, FilePicker, Heading, Input, Link, NumberInput, PreviewImage, Select, Textarea } from "../ui/index.ts";
 import {
+  crossesMidnight,
   dailyLimit,
+  defaultWindow,
   destinations,
   minutesLabel,
   permitted,
+  scheduleLabel,
   type Catalog,
   type Mailing,
 } from "../../../scripts/admin-model.ts";
@@ -12,6 +15,9 @@ import { stamp } from "../lib/format.ts";
 import styles from "./Admin.module.css";
 
 type Command = (action: string, values: object) => Promise<boolean>;
+// The coming quarter of an hour: the default for a new start or end of a campaign.
+const nextQuarter = () => Math.floor(Date.now() / 900000) * 900000 + 900000;
+const month = 30 * 86400000;
 const empty: Mailing = {
   id: 0,
   name: "",
@@ -19,6 +25,8 @@ const empty: Mailing = {
   version: "",
   min: 1,
   max: 3,
+  start: defaultWindow.start,
+  end: defaultWindow.end,
   targets: [],
   muted: [],
   status: "draft",
@@ -98,7 +106,11 @@ function Editor({
   execute: Command;
   cancel: () => void;
 }) {
-  const [item, setItem] = useState(campaign);
+  const [item, setItem] = useState<Mailing>({
+    ...campaign,
+    start: campaign.start ?? defaultWindow.start,
+    end: campaign.end ?? defaultWindow.end,
+  });
   const [image, setImage] = useState("");
   const [banner, setBanner] = useState<File | null>(null);
   const [removeBanner, setRemoveBanner] = useState(false);
@@ -132,6 +144,10 @@ function Editor({
   };
   const src = banner ? image : item.version && !removeBanner ? "/banner/" + item.version : "";
   const active = item.status === "active";
+  // The daily sending time. Equal bounds mean the whole day.
+  const start = item.start ?? defaultWindow.start;
+  const end = item.end ?? defaultWindow.end;
+  const limited = !(item.start === 0 && item.end === 0);
   const replacing = !!item.version && !!banner;
   const shared = config.campaigns.some(c => c.id !== item.id && c.version === item.version);
   const actionLabel = removeBanner
@@ -209,6 +225,46 @@ function Editor({
           <small>
             Для постоянного интервала укажите одинаковые значения. Отсчёт после
             каждой успешной отправки этой рассылки.
+          </small>
+          <Heading level={3}>Расписание</Heading>
+          <Checkbox checked={item.startsAt !== undefined}
+            onChange={on => update({ startsAt: on ? nextQuarter() : undefined })}>
+            Начать в указанное время
+          </Checkbox>
+          {item.startsAt !== undefined && (
+            <DateTimePicker kind="datetime" label="Начало действия" value={item.startsAt}
+              max={item.endsAt === undefined ? undefined : item.endsAt - 60000}
+              onChange={startsAt => update({ startsAt })} />
+          )}
+          <Checkbox checked={item.endsAt !== undefined}
+            onChange={on => update({ endsAt: on
+              ? (item.startsAt ?? nextQuarter()) + month
+              : undefined })}>
+            Остановить в указанное время
+          </Checkbox>
+          {item.endsAt !== undefined && (
+            <DateTimePicker kind="datetime" label="Окончание действия" value={item.endsAt}
+              min={item.startsAt === undefined ? undefined : item.startsAt + 60000}
+              onChange={endsAt => update({ endsAt })} />
+          )}
+          <Checkbox checked={limited}
+            onChange={on => update(on
+              ? { start: defaultWindow.start, end: defaultWindow.end }
+              : { start: 0, end: 0 })}>
+            Отправлять только в указанное время
+          </Checkbox>
+          {limited && (
+            <div className={styles.window}>
+              <DateTimePicker kind="time" label="С" value={start} exclude={end}
+                onChange={start => update({ start })} />
+              <DateTimePicker kind="time" label="До" value={end} exclude={start}
+                hint={crossesMidnight({ ...item, start, end }) ? "На следующий день" : undefined}
+                onChange={end => update({ end })} />
+            </div>
+          )}
+          <small>
+            Время новосибирское (UTC+7). Без ограничений рассылка отправляет
+            круглосуточно с момента запуска.
           </small>
         </div>
         <div className={styles.preview}>
@@ -331,8 +387,8 @@ export function Mailings({ config }: { config: Catalog }) {
                       <Heading level={3}>{item.name}</Heading>
                       {!item.version && <Badge variant="warning">Добавьте баннер</Badge>}
                       <span>
-                        {minutesLabel(item)} между отправками · {ready} из{" "}
-                        {item.targets.length} чатов
+                        {minutesLabel(item)} между отправками · {scheduleLabel(item)} ·{" "}
+                        {ready} из {item.targets.length} чатов
                       </span>
                     </div>
                     <Badge

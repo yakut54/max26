@@ -31,7 +31,14 @@ import type { Check, ChatReport, Report } from "./report.ts";
 import styles from "./Dashboard.module.css";
 
 import { Mailings, ChatSettings } from "./Admin.tsx";
-import { destinations, minutesLabel, permitted } from "../../../scripts/admin-model.ts";
+import {
+  crossesMidnight,
+  destinations,
+  minutesLabel,
+  permitted,
+  scheduleState,
+  windowLabel,
+} from "../../../scripts/admin-model.ts";
 
 const pages = ["Обзор", "Рассылки", "Чаты", "Журнал"] as const;
 type Page = (typeof pages)[number];
@@ -100,13 +107,25 @@ function CampaignCard({
   const paused = !!data?.pause || !!queue?.pausedAt;
   const frozenAt = report.dual?.pausedAt;
   const end = report.run?.end ?? 0;
-  const showTimer = running && online && !!targets.length && !sending && !needsReview(report);
+  // The schedule of the campaign: its lifetime and its daily sending time.
+  const schedule = item ? scheduleState(item, now) : { open: true as const, reason: undefined, next: undefined };
+  const open = schedule.open;
+  // When the closed sending time opens again: today, tomorrow or a dated moment.
+  const opensAt = schedule.next === undefined ? ""
+    : dayStamp(schedule.next) === dayStamp(now) ? "Сегодня в " + clock(schedule.next)
+    : dayStamp(schedule.next) === dayStamp(now + 86400000) ? "Завтра в " + clock(schedule.next)
+    : stamp(schedule.next);
+  const showTimer = running && online && !!targets.length && !sending && !needsReview(report) && schedule.reason !== "expired";
   const waiting = nextAt > (frozenAt ?? now);
   const timerLabel = paused ? "Отправка приостановлена"
     : locked ? "Общая пауза"
+    : schedule.reason === "not_started" ? "Старт"
+    : schedule.reason === "outside_window" ? "Начало отправок"
     : waiting ? "До возможной отправки" : "Следующая проверка";
   const timerValue = paused ? "После возобновления"
     : locked && !frozenAt ? "Останавливается…"
+    : schedule.next !== undefined && (schedule.reason === "not_started" || schedule.reason === "outside_window")
+      ? (schedule.reason === "not_started" ? stamp(schedule.next) : opensAt)
     : nextAt >= end ? "В следующий рабочий день"
     : waiting ? <Countdown deadline={nextAt} now={now} zero="Сейчас"
         frozen={frozenAt === undefined ? null : Math.max(0, nextAt - frozenAt)} />
@@ -122,7 +141,10 @@ function CampaignCard({
       ? "Останавливается…"
       : data?.pause
         ? "На паузе"
+        : running && schedule.reason === "not_started" ? "Стартует"
+        : schedule.reason === "expired" ? "Срок истёк"
         : !targets.length ? "Нет доступных чатов"
+        : running && online && !open ? "Вне времени отправок"
         : running && online && nextAt>now ? "Ожидает интервала"
         : current && online
           ? "Работает"
@@ -132,11 +154,11 @@ function CampaignCard({
   return (
     <SummaryCard
       title={"Рассылка " + id}
-      subtitle={item?item.name+" · "+minutesLabel(item):labels[id]}
+      subtitle={item?item.name+" · "+minutesLabel(item)+" · "+windowLabel(item)+(crossesMidnight(item)?" · след. день":""):labels[id]}
       image={{ src: "/banner/" + (version ?? id), alt: "Баннер рассылки " + id }}
       status={
         <>
-          <StatusPill tone={!enabled || ["Следующая в очереди","Ожидает интервала","Нет доступных чатов"].includes(status) ? "neutral" :
+          <StatusPill tone={!enabled || ["Следующая в очереди","Ожидает интервала","Нет доступных чатов","Вне времени отправок","Стартует","Срок истёк"].includes(status) ? "neutral" :
             sending ? "info" : locked ? "warning" : view.tone}>{status}</StatusPill>
 
         </>
@@ -184,6 +206,7 @@ function CampaignCard({
         value={<span role="timer" aria-label={"Рассылка " + id + " · " + timerLabel}>{timerValue}</span>}
         note={waiting && !locked && nextAt < end
           ? (paused ? "При возобновлении — не раньше " : "Не раньше ") + clock(nextAt)
+          : !open && !paused && !locked && schedule.next !== undefined ? "Отправки "+windowLabel(item!)+(crossesMidnight(item!)?" следующего дня":"")+" по Новосибирску"
           : undefined}
       />}
     </SummaryCard>
@@ -418,7 +441,10 @@ export function Dashboard() {
               </div>
               <div className={styles.strip}>
                 <span>
-                  Рабочее время <b>06:00–23:00</b>
+                  Время отправок <b>{[...new Set(campaigns.map(id => {
+                    const it = report.config?.campaigns.find(c => c.id === id);
+                    return it ? windowLabel(it) : "06:00–23:00";
+                  }))].join(" · ")}</b>
                 </span>
                 <span>Для отправки нужны 25 и 10 чужих сообщений</span>
               </div>

@@ -21,6 +21,7 @@ export async function apply(op:Operation){
     if(!old&&data.id!==0) throw Error("Рассылка не найдена");
     const id=old?.id??Math.max(0,...config.campaigns.map(c=>c.id))+1;
     const item:Mailing={id,name:data.name.trim(),text:data.text,min:data.min,max:data.max,
+      start:data.start,end:data.end,startsAt:data.startsAt,endsAt:data.endsAt,
       targets:data.targets,muted:data.muted,status:old?.status??"draft",version:""};
     if(op.image===null) item.status="draft";
     validateCampaign(item,config);
