@@ -374,7 +374,11 @@ await once(lock,"listening");
 try {
   const browser=await chromium.connectOverCDP("http://127.0.0.1:9222");
   try {
-    const pages=browser.contexts().flatMap(c=>c.pages()).filter(p=>p.url().startsWith("https://web.max.ru/")&&!new URL(p.url()).searchParams.has("start"));
+    const candidates=browser.contexts().flatMap(c=>c.pages()).filter(p=>p.url().startsWith("https://web.max.ru/")&&!new URL(p.url()).searchParams.has("start"));
+    const pages=[];
+    for(const page of candidates){
+      if(!await page.evaluate(()=>globalThis.window.name.startsWith("max26-listings-"))) pages.push(page);
+    }
     if(pages.length!==1) throw Error("Expected one MAX tab");
     pages[0].setDefaultTimeout(8000);
     await run(pages[0],input);

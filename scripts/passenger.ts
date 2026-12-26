@@ -28,6 +28,19 @@ export function fingerprint(text: string) {
   return digest(text.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, ""));
 }
 
+// MAX can omit the date separator from a virtualized list. Validate the timestamp
+// encoded in the message key against the visible clock before using it.
+export function messageTime(key: string, clock: string, now: number) {
+  if (!/^\d{18}$/.test(key)) return;
+  const time = Number(BigInt(key) >> 16n);
+  if (time > now || now - time > day) return;
+  const value = clock.trim().match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+  if (!value) return;
+  const hour = value[3] ? Number(value[1]) % 12 + (value[3].toUpperCase() === "PM" ? 12 : 0) : Number(value[1]);
+  const local = new Date(time + offset);
+  if (local.getUTCHours() === hour && local.getUTCMinutes() === Number(value[2])) return time;
+}
+
 function travelDate(text: string, message: Message) {
   if (message.at === undefined) return;
   const base = midnight(message.at);
@@ -56,12 +69,15 @@ export function parseTrip(message: Message, now: number): Trip | undefined {
   const direct = text.match(direction) ?? text.match(arrow);
   const route = direct ?? text.match(reversed);
   if (!route || route[1] === route[2]) return;
+  const locations = text.match(new RegExp("(?<![а-я])" + city + "(?![а-я])", "gu")) ?? [];
+  if (new Set(locations.map(location => cities[location])).size !== 2) return;
   const origin = cities[route[direct ? 1 : 2]];
   const destination = cities[route[direct ? 2 : 1]];
   const date = travelDate(text, message);
   if (date === undefined) return;
   const time = text.match(/(?:выезд\s*(?:в|с)?\s*|(?:^|\s)(?:в|с)\s+)(\d{1,2})(?::(\d{2}))?(?:\s*(?:-|до)\s*(\d{1,2})(?::(\d{2}))?)?\s*(?:ч(?:ас(?:а|ов)?)?\.?|(?=\s|$|[!,.]))/u);
   if (!time || !time[2] && !time[3] && !time[0].includes("ч")) return;
+  if (/^\s*\d{1,2}(?::\d{2}|\s*ч)/u.test(text.slice(time.index! + time[0].length))) return;
   const startHour = Number(time[1]), endHour = Number(time[3] ?? time[1]);
   const startMinute = Number(time[2] ?? 0), endMinute = Number(time[4] ?? time[2] ?? 0);
   if (startHour > 23 || endHour > 23 || startMinute > 59 || endMinute > 59) return;
