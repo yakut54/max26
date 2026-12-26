@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Badge, Button, Checkbox, Disclosure, FilePicker, Heading, Input, Link, NumberInput, PreviewImage, Select, Textarea } from "../ui/index.ts";
+import { Badge, Banner, Button, Checkbox, ConfirmDialog, Disclosure, FilePicker, Heading, Input, Link, NumberInput, PreviewImage, Select, Textarea } from "../ui/index.ts";
 import {
   dailyLimit,
   destinations,
@@ -49,7 +49,11 @@ function useAdmin(config: Catalog) {
       const result = await response.json();
       if (!result.ok) throw Error(result.error);
       revision.current++;
-      setNotice(action === "verify" ? "Проверка завершена" : action==="chat"?"Сохранено. Нажмите «Проверить в MAX» у чата.":"Сохранено");
+      if (action === "campaign" && "image" in values && values.image === null) {
+        setNotice("Баннер удалён. Рассылка сохранена в черновиках.");
+      } else {
+        setNotice(action === "verify" ? "Проверка завершена" : action==="chat"?"Сохранено. Нажмите «Проверить в MAX» у чата.":"Сохранено");
+      }
       return true;
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Ошибка сохранения");
@@ -98,6 +102,7 @@ function Editor({
   const [image, setImage] = useState("");
   const [banner, setBanner] = useState<File | null>(null);
   const [removeBanner, setRemoveBanner] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
     setError("");
@@ -126,13 +131,24 @@ function Editor({
     });
   };
   const src = banner ? image : item.version && !removeBanner ? "/banner/" + item.version : "";
+  const active = item.status === "active";
+  const replacing = !!item.version && !!banner;
+  const shared = config.campaigns.some(c => c.id !== item.id && c.version === item.version);
+  const actionLabel = removeBanner
+    ? active ? "Удалить баннер и остановить рассылку" : "Удалить баннер"
+    : "Заменить баннер";
+  const save = async () => {
+    const saved = await execute("campaign", { campaign: item, image: removeBanner ? null : image, revision });
+    if (saved) cancel();
+    return saved;
+  };
   return (
     <form
       onSubmit={async (event) => {
         event.preventDefault();
-        if (error || !src && !removeBanner && !item.id) return;
-        if (await execute("campaign", { campaign: item, image: removeBanner && !banner ? null : image, revision }))
-          cancel();
+        if (error || (!src && (banner || !item.id))) return;
+        if (removeBanner || replacing) setConfirming(true);
+        else await save();
       }}
     >
       <div className={styles.line}>
@@ -165,9 +181,10 @@ function Editor({
           {item.version && !banner && <Button variant="ghost" onClick={() => setRemoveBanner(!removeBanner)}>
             {removeBanner ? "Отменить удаление" : "Удалить текущий баннер"}
           </Button>}
-          {item.version && (removeBanner || banner) && <p role="status">
-            После сохранения прежний баннер исчезнет из журнала. {removeBanner && "Рассылка перейдёт в черновики."}
-          </p>}
+          {removeBanner && <Banner tone="warning">
+            {active ? "После удаления рассылка остановится и перейдёт в черновики." : "Для запуска черновика понадобится новый баннер."}
+          </Banner>}
+          {replacing && <Banner tone="info">После сохранения рассылка будет использовать новый баннер.</Banner>}
           {error && <span role="alert">{error}</span>}
           <Heading level={3}>Интервал между отправками</Heading>
           <div className={styles.interval}>
@@ -251,13 +268,25 @@ function Editor({
           );
         })}
       <div className={styles.save}>
-        <Button variant="primary" type="submit" disabled={!!error || !!banner && !src || !item.id && !src}>
-          {removeBanner ? "Удалить баннер и сохранить черновик" : item.status === "active"
+        <Button variant={removeBanner ? "danger" : "primary"} type="submit" disabled={!!error || (!!banner || !item.id) && !src}>
+          {removeBanner || replacing ? actionLabel : active
             ? "Применить к активной рассылке"
             : "Сохранить черновик"}
         </Button>
         <Button onClick={cancel}>Отмена</Button>
       </div>
+      {confirming && <ConfirmDialog
+        title={removeBanner ? "Удалить баннер?" : "Заменить баннер?"}
+        confirmLabel={actionLabel}
+        onConfirm={save}
+        onCancel={() => setConfirming(false)}
+      >
+        {removeBanner && active && <p>Рассылка «{item.name}» остановится и перейдёт в черновики.</p>}
+        {shared
+          ? <p>Другие рассылки используют этот баннер. Он останется в журнале.</p>
+          : <p>Прежний баннер исчезнет из журнала. Восстановить его в панели нельзя.</p>}
+        {removeBanner && <p>Чтобы запустить рассылку, загрузите новый баннер и нажмите «Запустить».</p>}
+      </ConfirmDialog>}
     </form>
   );
 }

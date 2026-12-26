@@ -55,3 +55,5 @@ export { PreviewImage } from "./PreviewImage.tsx";
 export type { PreviewImageProps } from "./PreviewImage.tsx";
 export { Textarea } from "./Textarea.tsx";
 export type { TextareaProps } from "./Textarea.tsx";
+export { ConfirmDialog } from "./ConfirmDialog.tsx";
+export type { ConfirmDialogProps } from "./ConfirmDialog.tsx";

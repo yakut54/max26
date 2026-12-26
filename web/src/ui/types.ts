@@ -2,7 +2,7 @@
 export type BadgeVariant = "success" | "info" | "warning" | "danger" | "neutral";
 export type StatusTone = BadgeVariant;
 export type Tone = "success" | "info" | "warning" | "danger";
-export type ButtonVariant = "primary" | "success" | "secondary" | "ghost" | "plain";
+export type ButtonVariant = "primary" | "success" | "secondary" | "ghost" | "plain" | "danger";
 export type ButtonSize = "sm" | "md";
 export type IconName =
   | "search" | "chevron-down" | "close" | "pause" | "play" | "upload"

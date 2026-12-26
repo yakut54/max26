@@ -9,6 +9,8 @@
 .primary:hover:not(:disabled){background:var(--color-brand-hover)}
 .success{background:var(--color-success);color:#fff}
 .success:hover:not(:disabled){background:var(--color-success-hover)}
+.danger{background:var(--color-danger-text);color:var(--color-surface)}
+.danger:hover:not(:disabled){background:#841b31}
 .secondary{background:var(--color-surface);border-color:var(--color-border-strong);color:var(--color-text);box-shadow:var(--shadow-card)}
 .secondary:hover:not(:disabled){border-color:#aab9cb;background:var(--color-surface-sunken)}
 .ghost{background:transparent;color:var(--color-text-muted)}
