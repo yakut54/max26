@@ -1,6 +1,7 @@
 import { processChat, queue, queues, type Adapter } from "./dual.ts";
 import { dailyLimit, destinations, type Catalog } from "./admin-model.ts";
 import type { Rules, State } from "./scheduler.ts";
+import { needsDailyCheck } from "./verify.ts";
 
 type Clock={now:()=>number;wait:(ms:number)=>Promise<unknown>;draw:(min:number,max:number)=>number};
 
@@ -90,7 +91,7 @@ export async function scheduleIndependent(state:State,rules:Rules,adapter:Adapte
       paused:async(id:number)=>await adapter.paused(id)||(await load()).revision!==revision,
       prepare:async(target,id)=>{
         const destination=config.chats.find(c=>c.id===target.id)!;
-        if(dailyLimit(destination.check)){
+        if(!needsDailyCheck(destination.check,clock.now())&&dailyLimit(destination.check)){
           const last=state.journal?.findLast(entry=>entry.chatId===target.id);
           if(last&&(last.at===null||clock.now()-last.at<86400000)) return {reason:"daily_limit"};
         }

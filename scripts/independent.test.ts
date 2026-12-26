@@ -5,7 +5,8 @@ import { checkCounts } from "./dual-count.ts";
 import { syncQueues,scheduleIndependent } from "./independent.ts";
 import { validateCampaign } from "./catalog.ts";
 import { destinations,type Catalog,type Mailing } from "./admin-model.ts";
-import { approvedAfterCheck, maxUrl,rulesFor, sameRules } from "./verify.ts";
+import { approvedAfterCheck, maxUrl,rulesFor, sameRules, needsDailyCheck, applyVerification } from "./verify.ts";
+import { stableValue, LoadingTimeout } from "./max-ready.ts";
 import type { State } from "./scheduler.ts";
 
 const rules={sendIntervalSeconds:{min:60,max:180},iterationIntervalMinutes:{min:30,max:60},
@@ -77,9 +78,29 @@ test("third campaign shares the 10 gap without counting other campaigns as incom
 test("a daily placement limit applies across all mailings",async()=>{
   const {config,run,sent,dual}=fixture();
   config.chats[0].check.description="Пост раз в сутки!";
+  config.chats[0].check.at=1;
   await run(120000);
   assert.deepEqual(sent,[[1,0]]);
   assert.equal(dual.second.checks["/-1"].reason,"daily_limit");
+});
+test("daily rules are shared across visits and expire at Novosibirsk midnight",()=>{
+  const check=fixture().config.chats[0].check;
+  const midnight=Date.parse("2026-12-27T00:00:00+07:00");
+  assert.ok(needsDailyCheck(check,midnight-1));
+  check.at=midnight-3600000;
+  assert.equal(needsDailyCheck(check,midnight-1),false);
+  assert.ok(needsDailyCheck(check,midnight));
+  check.at=midnight+6*3600000;
+  assert.equal(needsDailyCheck(check,midnight+16*3600000),false);
+});
+test("daily refresh keeps approval for unchanged rules and records the new check time",()=>{
+  const chat=fixture().config.chats[0];
+  chat.check={...chat.check,status:"review",description:"Пост раз в сутки",incomplete:false};
+  applyVerification(chat,{...chat.check,at:12345});
+  assert.ok(chat.approved);
+  assert.equal(chat.check.at,12345);
+  applyVerification(chat,{...chat.check,at:23456,status:"restricted"});
+  assert.equal(chat.approved,false);
 });
 test("invalid ranges, duplicate targets and unavailable active mailings fail validation",()=>{
   const {item,config}=fixture();
@@ -116,4 +137,11 @@ test("manual approval survives incomplete previews and formatting but respects n
   assert.equal(approvedAfterCheck(chat,{...chat.check,status:"denied"}),false);
   assert.equal(approvedAfterCheck(chat,{...chat.check,status:"restricted"}),false);
   assert.equal(approvedAfterCheck(chat,{...chat.check,pins:["Только с разрешения"]}),false);
+});
+test("loading must settle before a decision and a timeout cannot count as success",async()=>{
+  const samples=[undefined,"partial","complete","complete"];
+  let reads=0;
+  const result=await stableValue(async()=>samples[Math.min(reads++,3)],30,2000);
+  assert.equal(result,"complete");
+  await assert.rejects(stableValue(async()=>undefined,30,100),LoadingTimeout);
 });

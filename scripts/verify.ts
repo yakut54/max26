@@ -2,6 +2,7 @@ import { chromium, type Page } from "playwright";
 import type { Destination, Verification } from "./admin-model.ts";
 import { prohibitsLinks } from "./pinned-rules.ts";
 import { assertWritableChat } from "./read-only-sources.ts";
+import { waitForChat, waitForContent, LoadingTimeout } from "./max-ready.ts";
 
 export function maxUrl(input:string){
   const url=new URL(input);
@@ -40,6 +41,18 @@ export function approvedAfterCheck(chat:Destination,check:Verification){
   return sameRules(chat.check,check);
 }
 
+const localDate=new Intl.DateTimeFormat("ru-RU",{timeZone:"Asia/Novosibirsk"});
+export function needsDailyCheck(check:Verification,now:number){
+  return !check.at||localDate.format(check.at)!==localDate.format(now);
+}
+
+export function applyVerification(chat:Destination,check:Verification){
+  chat.approved=approvedAfterCheck(chat,check);
+  if(check.status==="restricted"||check.status==="review"&&!chat.approved)
+    chat.manuallyApproved=false;
+  chat.check=check;
+}
+
 export async function readRules(page:Page,expectPin=false){
   const main=page.getByRole("main");
   const profile=main.getByRole("button",{name:/^Open .+'s profile$/}).first();
@@ -50,27 +63,28 @@ export async function readRules(page:Page,expectPin=false){
   const back=page.getByRole("button",{name:"Go back",exact:true}).last();
   let description="";
   try{
-    await page.locator(".page.absolute").last().waitFor({timeout:2500});
+    const panel=page.locator(".page.absolute").last();
+    await panel.waitFor({timeout:5000});
+    await waitForContent(panel,"profile");
     const field=page.getByText(/^(Description|Описание)$/).last().locator("..").locator("p");
-    await field.waitFor({timeout:700}).catch(()=>{});
     description=(await field.allTextContents()).join("\n").trim();
   }finally{
     await back.click();
     await profile.waitFor();
   }
-  await pin.waitFor({timeout:expectPin?2500:550}).catch(()=>{});
+  await waitForContent(main,"chat",expectPin);
   if(await pin.isVisible()){
     const bar=pin.locator("..");
     const total=Number(await bar.locator("[data-total]").first().getAttribute("data-total",{timeout:1000}).catch(()=>1));
     incomplete=total>20;
     for(let i=0;i<Math.min(total||1,20);i++){
+      await waitForContent(bar,"pin");
       const preview=await bar.locator(".preview").first().textContent({timeout:1200})??"";
       const normalized=preview.trim().replace(/\s+/g," ");
       if(!normalized||/^(Photo|Image|Video|Фото|Видео)$|…$|\.\.\.$/i.test(normalized)) incomplete=true;
       if(normalized) pins.push(normalized);
       if(total<=1) break;
       await pin.click();
-      await page.waitForTimeout(350);
     }
     if(new Set(pins).size!==total) incomplete=true;
   }
@@ -89,8 +103,9 @@ export async function inspect(page:Page,chat:Destination){
   const actual=(await profile.getAttribute("aria-label"))?.slice(5,-10);
   const box=main.getByRole("textbox");
   const upload=main.getByRole("button",{name:"Upload file",exact:true});
+  await waitForChat(page,chat.id,chat.check.pins.length>0);
   const info=await readRules(page,chat.check.pins.length>0);
-  await Promise.all([box.waitFor({timeout:2500}),upload.waitFor({timeout:2500})]).catch(()=>{});
+  await upload.waitFor({timeout:5000});
   let status:Verification["status"]=rulesFor(info.description,info.pins,info.incomplete);
   let reason=status==="restricted"?"Найден запрет на рекламу или ссылки":
     status==="review"?"Проверьте правила и подтвердите разрешение":"Публикация доступна";
@@ -109,8 +124,8 @@ export async function verify(chat:Destination,account:string):Promise<Destinatio
   const browser=await chromium.connectOverCDP("http://127.0.0.1:9222");
   const page=await browser.contexts()[0].newPage();
   page.setDefaultTimeout(5000);
-  const result={...chat,approved:false};
-  const fail=(status:Verification["status"],reason:string)=>({...result,
+  const result={...chat};
+  const fail=(status:Verification["status"],reason:string)=>({...result,approved:false,
     check:{at:Date.now(),status,reason,description:"",pins:[],incomplete:true}});
   try{
     await page.goto("https://web.max.ru/",{waitUntil:"domcontentloaded",timeout:15000});
@@ -138,13 +153,13 @@ export async function verify(chat:Destination,account:string):Promise<Destinatio
     const id=new URL(page.url()).pathname;
     if(!/^\/-\d+$/.test(id)||chat.id.startsWith("/-")&&chat.id!==id) return fail("unknown","Не удалось подтвердить ID");
     result.id=id;
-    result.check=await inspect(page,chat);
-    assertWritableChat(result.check.actual??chat.name,id);
-    result.approved=approvedAfterCheck(chat,result.check);
-    if(result.check.status==="restricted"||result.check.status==="review"&&!result.approved)
-      result.manuallyApproved=false;
+    const check=await inspect(page,result);
+    assertWritableChat(check.actual??chat.name,id);
+    applyVerification(result,check);
     return result;
-  }catch{
+  }catch(error){
+    if(error instanceof LoadingTimeout||error instanceof Error&&error.name==="TimeoutError")
+      throw Error("MAX ещё загружает чат. Предыдущее подтверждение сохранено. Повторите проверку.");
     return fail("unknown","Не удалось подтвердить доступ. Проверьте вход в MAX и ссылку.");
   }finally{
     await page.close().catch(()=>{});

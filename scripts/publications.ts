@@ -13,7 +13,8 @@ import { pinnedLinkRestriction } from "./pinned-rules.ts";
 import { pauseRequested } from "./pause.ts";
 import { assertWritableChat } from "./read-only-sources.ts";
 import { seed, catalog, material, saveCatalog } from "./catalog.ts";
-import { inspect, sameRules, approvedAfterCheck } from "./verify.ts";
+import { inspect, needsDailyCheck, applyVerification } from "./verify.ts";
+import { waitForChat, LoadingTimeout } from "./max-ready.ts";
 import { scheduleIndependent } from "./independent.ts";
 import { destinations, type Catalog } from "./admin-model.ts";
 
@@ -121,21 +122,12 @@ async function run(page: Page, input: Input) {
       try{
         await main.getByRole("button",{name:/^Open .+'s profile$/}).first().waitFor();
         if(new URL(page.url()).pathname!==chat.id) return {reason:"wrong_chat"};
-        let result=await inspect(page,destination);
-        const initial=destination.check.status==="existing";
-        if(!initial&&(!sameRules(destination.check,result)||result.status!==destination.check.status)){
-          await check(page);
-          const retry=await inspect(page,destination);
-          if(!sameRules(retry,result)||retry.status!==result.status) return {reason:"access_unknown"};
-          result=retry;
-        }
-        if(initial||!sameRules(destination.check,result)||result.status!==destination.check.status){
-          destination.approved=approvedAfterCheck(destination,result);
-          if(result.status==="restricted"||result.status==="review"&&!destination.approved)
-            destination.manuallyApproved=false;
-          destination.check=result;
+        if(needsDailyCheck(destination.check,Date.now())){
+          const result=await inspect(page,destination);
+          applyVerification(destination,result);
           await saveCatalog(settings);
-          return {reason:"rules_changed"};
+          // The scheduler reloads the new revision before continuing.
+          return {reason:"rules_checked"};
         }
       }catch{
         return {reason:"access_unknown"};
@@ -145,11 +137,19 @@ async function run(page: Page, input: Input) {
     if(new URL(page.url()).pathname!==chat.id) throw Error("Changed chat");
     await box.waitFor();
     if (await attachment.count() || (await box.innerText()).trim()) return {reason:"draft"};
-    if(/https?:\/\//i.test(message.text)&&await pinnedLinkRestriction(main)) return {reason:"pinned_links"};
+    if(!managed&&/https?:\/\//i.test(message.text)&&await pinnedLinkRestriction(main)) return {reason:"pinned_links"};
     if(!await box.isVisible()) return {reason:"editor"};
     const bottom = main.getByRole("button",{name:/Scroll to.*end/i});
     if (await bottom.isVisible()) await bottom.click();
     await bottom.waitFor({state:"hidden"});
+    if(managed){
+      try{
+        await waitForChat(page,chat.id);
+      }catch(error){
+        if(error instanceof LoadingTimeout||error instanceof errors.TimeoutError) return {reason:"access_unknown"};
+        throw error;
+      }
+    }
     const rows = await history(page);
     if(state.dual){
       const dual=state.dual;
@@ -229,12 +229,14 @@ async function run(page: Page, input: Input) {
     }
     await check(page);
     if(managed){
+      await waitForChat(page,chat.id);
+      await check(page);
       const latest=await catalog();
       const current=latest?.campaigns.find(item=>item.id===state.dual!.pending);
       if(!latest||current?.status!=="active"||current.version!==message.version||
         !destinations(latest,current).includes(chat.id)) throw Error("Destination or material changed during preparation");
     }
-    if(/https?:\/\//i.test(message.text)&&await pinnedLinkRestriction(main)) throw Error("Pinned link restriction changed");
+    if(!managed&&/https?:\/\//i.test(message.text)&&await pinnedLinkRestriction(main)) throw Error("Pinned link restriction changed");
     if(await read()!==message.text || await box.locator("strong,b").count()!==(message.bold??2) ||
        message.text.includes(href)&&await box.locator('a[href="'+href+'"]').count()!==1 || await attachment.count()!==1 ||
        new URL(page.url()).pathname!==chat.id || !allowed()) throw Error("Draft mismatch");
