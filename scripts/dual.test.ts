@@ -1,0 +1,163 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { migrate, scheduleDual, processChat } from "./dual.ts";
+import { checkCounts } from "./dual-count.ts";
+import { report } from "./history.ts";
+import type { State, Campaign } from "./scheduler.ts";
+
+const rules={
+  sendIntervalSeconds:{min:60,max:180},
+  iterationIntervalMinutes:{min:30,max:60},
+  messagesBetweenPublications:{min:25,max:25}
+};
+const first={version:"a",text:"first",mime:"image/webp"};
+const second={version:"b",text:"second",mime:"image/jpeg"};
+const state=():State=>({
+  chats:Array.from({length:19},(_,i)=>({id:String(i),name:"chat "+i})),
+  history:{},cursor:0,nextAt:0
+});
+const row=(key:string,own=false)=>({key,incoming:!own,outgoing:own,advertisement:own});
+const incoming=(from:number,n:number)=>Array.from({length:n},(_,i)=>row(String(from+i)));
+
+test("migration retains the original history and never resets the second queue on restart",()=>{
+  const original=state();
+  original.history["1"]={key:"a",threshold:25};
+  original.cursor=9;
+  const dual=migrate(original,first,second);
+  assert.equal(dual.first.cursor,9);
+  assert.equal(dual.shared["1"].key,"a");
+  assert.equal(original.journal?.length,1);
+  dual.second.cursor=8;
+  const restored:State=JSON.parse(JSON.stringify(original));
+  assert.equal(migrate(restored,first,second).second.cursor,8);
+  assert.equal(report(restored).chats[1].entries.length,1);
+});
+
+test("both counters skip our posts and a second post does not reset the first counter",()=>{
+  const s=state();
+  s.history["1"]={key:"a",threshold:25};
+  const dual=migrate(s,first,second);
+  const before=[row("a",true),...incoming(0,10)];
+  const check=checkCounts(dual,"1",1,before,100);
+  assert.equal(check.count,10);
+  assert.equal(check.shared,10);
+  dual.second.history["1"]={key:"b",threshold:25};
+  dual.shared["1"]={key:"b",threshold:10};
+  const after=[...before,row("b",true),...incoming(10,15)];
+  assert.equal(checkCounts(dual,"1",1,after,200).reason,"ready");
+  assert.equal(dual.second.checks["1"].count,15);
+  assert.equal(checkCounts(dual,"1",1,after,300).count,25);
+  assert.equal(dual.second.checks["1"].count,15);
+});
+
+test("first send still requires ten foreign posts after the other campaign",()=>{
+  const s=state();
+  s.history["1"]={key:"a",threshold:25};
+  const dual=migrate(s,first,second);
+  const rows=[...incoming(0,25),row("a",true),...incoming(25,9)];
+  assert.equal(checkCounts(dual,"1",2,rows,100).reason,"shared");
+  assert.equal(checkCounts(dual,"1",2,[...rows,row("34")],200).reason,"ready");
+  assert.equal(checkCounts(dual,"1",1,[...rows,row("unknown",true)],300).reason,"newer_publication");
+});
+
+test("a gap preserves proven counts without crediting an unconnected fragment",()=>{
+  const s=state();
+  s.history["1"]={key:"a",threshold:25};
+  const dual=migrate(s,first,second);
+  checkCounts(dual,"1",1,[row("a",true),...incoming(0,7)],100);
+  const result=checkCounts(dual,"1",1,incoming(50,25),200,"overlap");
+  assert.equal(result.count,7);
+  assert.equal(result.shared,7);
+  assert.equal(result.reason,"threshold");
+});
+
+function simulation(){
+  let now=0;
+  const s=state();
+  const dual=migrate(s,first,second);
+  const visits:string[]=[];
+  const sent:number[]=[];
+  const paused=new Set<Campaign>();
+  const clock={now:()=>now,wait:async(ms:number)=>{now+=ms},draw:(min:number)=>min};
+  const adapter={
+    async prepare(chat:State["chats"][number],id:Campaign){
+      visits.push(id+"-"+chat.id);
+      return {reason:"threshold"};
+    },
+    async send(){sent.push(now);return String(now)},
+    async save(){},
+    async paused(id:Campaign){return paused.has(id)}
+  };
+  return {s,dual,visits,sent,paused,clock,adapter};
+}
+
+test("19 checks per campaign then a five minute wait only on an empty round",async()=>{
+  const {s,dual,visits,clock,adapter}=simulation();
+  await scheduleDual(s,rules,adapter,300000,clock);
+  assert.equal(visits.length,38);
+  assert.deepEqual(visits.slice(18,21),["1-18","2-0","2-1"]);
+  assert.equal(dual.nextAt,300000);
+  assert.equal(dual.waitReason,"empty");
+  await scheduleDual(s,rules,adapter,300001,clock);
+  assert.equal(visits[38],"1-0");
+});
+
+test("a shared send interval applies across the boundary between campaigns",async()=>{
+  const {s,dual,sent,clock,adapter}=simulation();
+  dual.first.cursor=18;
+  adapter.prepare=async()=>({reason:"ready",count:25,shared:10});
+  await scheduleDual(s,rules,adapter,60001,clock);
+  assert.deepEqual(sent,[0,60000]);
+  assert.deepEqual(s.journal?.map(entry=>entry.campaign),[1,2]);
+  assert.equal(s.journal?.[1].version,"b");
+});
+
+test("independent pauses preserve the cursor and both paused queues do no work",async()=>{
+  const {s,dual,visits,paused,clock,adapter}=simulation();
+  dual.first.cursor=5;
+  paused.add(1);
+  await scheduleDual(s,rules,adapter,1000,clock);
+  assert.equal(visits.length,19);
+  assert.equal(dual.first.cursor,5);
+  paused.add(2);
+  await scheduleDual(s,rules,adapter,301000,clock);
+  assert.equal(visits.length,19);
+  paused.delete(1);
+  await scheduleDual(s,rules,adapter,302000,clock);
+  assert.equal(visits[19],"1-5");
+});
+
+test("an uncertain send blocks both campaigns across restart",async()=>{
+  const {s,dual,clock,adapter}=simulation();
+  adapter.prepare=async()=>({reason:"ready",count:25,shared:10});
+  adapter.send=async()=>{throw Error("unknown")};
+  await assert.rejects(scheduleDual(s,rules,adapter,1000,clock));
+  assert.equal(s.pending,"0");
+  assert.equal(dual.pending,1);
+  await assert.rejects(scheduleDual(JSON.parse(JSON.stringify(s)),rules,adapter,1000,clock));
+})
+
+test("manual first publication cannot bypass shared threshold or deadline",async()=>{
+  const {s,adapter,clock,sent}=simulation();
+  adapter.prepare=async()=>({reason:"shared",count:25,shared:9});
+  const send=()=>processChat(s,rules,adapter,s.chats[0],2,1000,clock.now,clock.draw);
+  await send();
+  assert.deepEqual(sent,[]);
+  adapter.prepare=async()=>({reason:"ready",count:25,shared:10});
+  await clock.wait(1000);
+  assert.equal(await send(),false);
+  assert.deepEqual(sent,[]);
+});
+
+test("a pause during a check cannot send or advance that campaign",async()=>{
+  const {s,dual,adapter,clock,sent,paused}=simulation();
+  adapter.prepare=async()=>{
+    paused.add(1);
+    paused.add(2);
+    return {reason:"ready",count:25,shared:10};
+  };
+  await scheduleDual(s,rules,adapter,1000,clock);
+  assert.deepEqual(sent,[]);
+  assert.equal(dual.first.cursor,0);
+  assert.equal(dual.second.cursor,0);
+});

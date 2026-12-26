@@ -4,16 +4,20 @@ import { createServer } from "node:net";
 import { once } from "node:events";
 import { randomInt } from "node:crypto";
 import { statePath as file } from "./history.ts";
-import { schedule, formatTime, journalFor, restorePublication, updateThresholds, type State, type Chat, type Publication, type Rules } from "./scheduler.ts";
+import { schedule, formatTime, journalFor, restorePublication, updateThresholds, type State, type Chat, type Publication, type Rules, type Campaign } from "./scheduler.ts";
+import { migrate, scheduleDual, processChat, queue } from "./dual.ts";
+import { checkCounts, enoughHistory } from "./dual-count.ts";
 import { workWindow } from "./recovery.ts";
 import { history, continuous, countSincePublication, scanHistory, firstPublicationCount } from "./chat-history.ts";
 import { pinnedLinkRestriction } from "./pinned-rules.ts";
 import { pauseRequested } from "./pause.ts";
 import { assertWritableChat } from "./read-only-sources.ts";
 
+type Message = {text:string;html:string;image:{data:number[]};version:string;mime:string;filename:string;bold:number};
 type Input = {
   rules: Rules & { dailyStartHour:number; dailyStopHour:number; totalChats:number };
-  message: {text: string; html: string; image: {data: number[]}};
+  message: Message;
+  second?: Message;
 };
 const href = "https://max.ru/channel_gruzidogruzipereezdKrai";
 const live = process.argv.includes("--live");
@@ -60,7 +64,8 @@ async function discover(page: Page, names: string[]): Promise<Chat[]> {
 }
 
 async function run(page: Page, input: Input) {
-  const {rules,message} = input;
+  const {rules} = input;
+  let message=input.message;
   const names:string[] = JSON.parse(await readFile("channels.json","utf8"));
   for (const name of names) assertWritableChat(name);
   const chats = await discover(page,names);
@@ -74,11 +79,18 @@ async function run(page: Page, input: Input) {
   for (const chat of chats) {
     if (!state.chats.some(existing=>existing.id===chat.id)) state.chats.push(chat);
   }
+  if(state.dual&&!input.second) throw Error("Dual configuration required");
+  if(input.second){
+    if(!input.message.version||!input.second.version||input.message.version===input.second.version||
+      rules.messagesBetweenPublications.min!==25||rules.messagesBetweenPublications.max!==25)
+      throw Error("Invalid dual configuration");
+    migrate(state,input.message,input.second);
+  }
   const main = page.getByRole("main");
   const box = main.getByRole("textbox");
   const attachment = main.getByRole("button",{name:"Delete attachment"});
   let previous = new Set<string>();
-  async function prepare(chat: Chat, prior?: Publication) {
+  async function prepare(chat: Chat, prior?: Publication, campaign:Campaign=1) {
     await check(page);
     await page.locator("aside").getByRole("heading",{name:chat.name,exact:true}).click();
     await main.getByRole("button",{name:"Open "+chat.name+"'s profile",exact:true}).waitFor();
@@ -91,6 +103,20 @@ async function run(page: Page, input: Input) {
     if (await bottom.isVisible()) await bottom.click();
     await bottom.waitFor({state:"hidden"});
     const rows = await history(page);
+    if(state.dual){
+      const dual=state.dual;
+      if(!continuous(rows)){
+        const priorCheck=queue(dual,campaign).checks[chat.id];
+        return {reason:"incomplete",count:priorCheck?.count,shared:priorCheck?.shared,gap:"unavailable" as const};
+      }
+      const scan=await scanHistory(page,rows,()=>check(page),current=>enoughHistory(dual,chat.id,current),false);
+      const result=checkCounts(dual,chat.id,campaign,scan.rows,Date.now(),scan.gap);
+      if(result.reason!=="ready") return result;
+      const latest=await history(page);
+      if(!continuous(latest)||latest.at(-1)?.key!==rows.at(-1)?.key) return {...result,reason:"incomplete"};
+      previous=new Set(latest.map(row=>row.key));
+      return true;
+    }
     if(!continuous(rows)) return {reason:"incomplete",count:prior?.counter ? prior.counter.baseline+prior.counter.keys.length : state.checks?.[chat.id]?.count,gap:"unavailable" as const};
     previous = new Set(rows.map(r=>r.key));
     if(!prior) {
@@ -120,11 +146,11 @@ async function run(page: Page, input: Input) {
   async function send(chat: Chat, allowed:()=>boolean) {
     assertWritableChat(chat.name, chat.id, new URL(page.url()).pathname);
     await box.focus();
-    await box.evaluate((e,data)=>{
+    await box.evaluate((e,material)=>{
       const d=new DataTransfer();
-      d.items.add(new File([new Uint8Array(data)],"image.webp",{type:"image/webp"}));
+      d.items.add(new File([new Uint8Array(material.image.data)],material.filename??"image.webp",{type:material.mime??"image/webp"}));
       e.dispatchEvent(new ClipboardEvent("paste",{clipboardData:d,bubbles:true,cancelable:true}));
-    },message.image.data);
+    },message);
     await attachment.waitFor();
     await box.evaluate((e,m)=>{
       const d=new DataTransfer();
@@ -155,13 +181,13 @@ async function run(page: Page, input: Input) {
     }
     await check(page);
     if(await pinnedLinkRestriction(main)) throw Error("Pinned link restriction changed");
-    if(await read()!==message.text || await box.locator("strong").count()!==2 ||
+    if(await read()!==message.text || await box.locator("strong,b").count()!==(message.bold??2) ||
        await box.locator('a[href="'+href+'"]').count()!==1 || await attachment.count()!==1 ||
        new URL(page.url()).pathname!==chat.id || !allowed()) throw Error("Draft mismatch");
     await main.getByRole("button",{name:"Send message",exact:true}).click({timeout:Math.max(1,Math.min(3000,end-Date.now()))});
     await attachment.waitFor({state:"hidden"});
     await check(page);
-    const row=(await history(page)).find(r=>!previous.has(r.key)&&r.outgoing&&r.advertisement&&r.media&&r.bold===2);
+    const row=(await history(page)).find(r=>!previous.has(r.key)&&r.outgoing&&r.advertisement&&r.media&&r.bold===(message.bold??2));
     if(!row) throw Error("Unconfirmed send");
     console.log(formatTime(Date.now()),"Confirmed",chat.name);
     return row.key;
@@ -170,8 +196,29 @@ async function run(page: Page, input: Input) {
     await writeFile(file+".tmp",JSON.stringify(state),{mode:0o600,flush:true});
     await rename(file+".tmp",file);
   }
+  const adapter={
+    async prepare(chat:Chat,id:Campaign){
+      message=id===1?input.message:input.second!;
+      const result=await prepare(chat,undefined,id);
+      return result===true?{reason:"ready",count:25,shared:10,threshold:25}:result;
+    },
+    send:(chat:Chat,_id:Campaign,allowed:()=>boolean)=>send(chat,allowed),
+    save,paused:pauseRequested
+  };
   if(!live){
     const first=process.argv.find(arg=>arg.startsWith("--first-send="));
+    if(state.dual){
+      const id=process.argv.includes("--campaign=2")?2:1;
+      const chat=state.chats.find(c=>c.name===first?.slice(13));
+      const q=queue(state.dual,id);
+      if(!chat||q.history[chat.id]||state.run?.status!=="running"||q.pausedAt===undefined||
+        Date.now()<window.start||state.run.end!==end||state.pending)
+        throw Error("Invalid first publication");
+      if(!await processChat(state,rules,adapter,chat,id,end,Date.now,randomInt)) throw Error("Not ready");
+      await save(state);
+      if(!q.history[chat.id]) throw Error("Threshold not reached");
+      return;
+    }
     if(first){
       const chat=state.chats.find(c=>c.name===first.slice(13));
       if(!chat||state.history[chat.id]||state.pending||state.run?.status!=="running"||
@@ -215,17 +262,20 @@ async function run(page: Page, input: Input) {
   }
   state.run = {status:"running",end};
   state.journal = journalFor(state);
-  updateThresholds(state,rules.messagesBetweenPublications);
+  if(!state.dual) updateThresholds(state,rules.messagesBetweenPublications);
   await save(state);
   try {
-    await schedule(state,rules,{prepare,send,save,pauseRequested},end,{
+    const clock={
       now:Date.now,
       draw:randomInt,
-      wait:async ms=>{
+      wait:async (ms:number)=>{
         await new Promise(resolve=>setTimeout(resolve,Math.min(ms,1000)));
         await check(page);
       }
-    });
+    };
+    if(state.dual){
+      await scheduleDual(state,rules,adapter,end,clock);
+    }else await schedule(state,rules,{prepare,send,save,pauseRequested},end,clock);
     state.run.status="finished";
   } catch (error) {
     if(!(error instanceof errors.TimeoutError) || state.pending || stopped) state.run.status="stopped";

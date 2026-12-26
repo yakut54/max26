@@ -76,17 +76,18 @@ const server = createServer(async (req,res)=>{
   res.setHeader("Cache-Control","no-store");
   if (req.headers.host !== host+":"+port) {
     res.writeHead(403).end();
-  } else if(req.method==="POST" && (req.url==="/pause"||req.url==="/resume")){
+  } else if(req.method==="POST" && /^\/(pause|resume)(\/2)?$/.test(req.url??"")){
+    const [,action,campaign]=req.url!.split("/");
     if(req.headers.origin!==address||req.headers["x-max26-control"]!=="1"){
       return res.writeHead(403).end();
     }
-    if(changing||!online||!latest||req.url==="/resume"&&latest.pending){
+    if(changing||!online||!latest||campaign==="2"&&!latest.dual||action==="resume"&&latest.pending){
       return res.writeHead(409).end();
     }
     changing=true;
     try {
-      await execute("docker",["compose","exec","-T","browser","node","scripts/pause.ts",req.url.slice(1)],{timeout:10000,windowsHide:true});
-      if(req.url==="/resume") await execute("docker",["compose","exec","-d","-T","browser","node","scripts/worker.ts"],{timeout:10000,windowsHide:true});
+      await execute("docker",["compose","exec","-T","browser","node","scripts/pause.ts",action,campaign??"1"],{timeout:10000,windowsHide:true});
+      if(action==="resume"&&!latest.workerOnline) await execute("docker",["compose","exec","-d","-T","browser","node","scripts/worker.ts"],{timeout:10000,windowsHide:true});
       res.writeHead(204).end();
     } catch {
       res.writeHead(503).end();
@@ -101,6 +102,18 @@ const server = createServer(async (req,res)=>{
     clients.add(res);
     res.on("close",()=>clients.delete(res));
     publish();
+  } else if(req.url==="/banner/1"||req.url==="/banner/2"){
+    const first=req.url==="/banner/1";
+    const image=await readFile(first?"message/image.webp":"message/price.jpeg").catch(()=>null);
+    if(!image) return res.writeHead(404).end();
+    res.writeHead(200,{"Content-Type":first?"image/webp":"image/jpeg"}).end(image);
+  } else if(/^\/banner\/[a-f0-9]{64}$/.test(req.url??"")){
+    const version=req.url!.slice(8);
+    const material=latest?.dual?.materials[version];
+    if(!material) return res.writeHead(404).end();
+    const image=await readFile("message/archive/"+version).catch(()=>null);
+    if(!image) return res.writeHead(404).end();
+    res.writeHead(200,{"Content-Type":material.mime}).end(image);
   } else {
     // Only fingerprinted files of the web build are reachable: the name cannot contain a path separator or query.
     const name=/^\/assets\/([\w.-]+)$/.exec(req.url??"")?.[1];

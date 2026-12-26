@@ -19,8 +19,8 @@ export async function history(page: Page) {
     incoming:e.querySelector("[data-bubbles-variant]")?.getAttribute("data-bubbles-variant")==="incoming",
     outgoing:e.querySelector("[data-bubbles-variant]")?.getAttribute("data-bubbles-variant")==="outgoing",
     advertisement:!!e.querySelector('a[href="'+href+'"]') || !!e.textContent?.includes("Рекламный баннер БЕСПЛАТНО"),
-    media:!!e.querySelector('img:not([alt="😉"])'),
-    bold:e.querySelectorAll("b").length,
+    media:!!e.querySelector('button.tile, img:not([alt="😉"])'),
+    bold:e.querySelectorAll("b,strong").length,
     minute:dated?(()=>{
       const stamps=Array.from(e.querySelectorAll('[data-message-double-click-ignore] span[role="button"]'))
         .map(x=>x.textContent?.trim().match(/^(\d{1,2}):(\d{2}) (AM|PM)$/)).filter(m=>m!==null);
@@ -107,7 +107,7 @@ export function firstPublicationCount(rows:Rows) {
   return rows.filter(row=>row.incoming&&!row.outgoing).length;
 }
 
-export async function scanHistory(page:Page, initial:Rows, check:()=>Promise<void>, enough:(rows:Rows)=>boolean) {
+export async function scanHistory(page:Page, initial:Rows, check:()=>Promise<void>, enough:(rows:Rows)=>boolean,stopAtAdvertisement=true) {
   const bottom=page.getByRole("main").getByRole("button",{name:/Scroll to.*end/i});
   const rows=page.locator(selector);
   const path=new URL(page.url()).pathname;
@@ -118,7 +118,7 @@ export async function scanHistory(page:Page, initial:Rows, check:()=>Promise<voi
     for(let step=0;step<=80;step++){
       await check();
       if(new URL(page.url()).pathname!==path) throw Error("Changed chat");
-      if(current.some(r=>r.outgoing&&r.advertisement)||enough(current)) return finish();
+      if(stopAtAdvertisement&&current.some(r=>r.outgoing&&r.advertisement)||enough(current)) return finish();
       if(step===80) return finish("limit");
       const first=current[0].key;
       await rows.first().hover();

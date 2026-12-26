@@ -71,6 +71,10 @@ async function main(){
       const {dailyStartHour:startHour,dailyStopHour:stopHour}=input.rules;
       const current=await state();
       if(current.pending||current.run?.status==="stopped") throw Error("Unconfirmed publication or stopped run");
+      if(current.dual&&!input.second) throw Error("Dual configuration required");
+      if(input.second&&(!input.second.image?.data?.length||!input.second.text||!input.second.version||
+        input.message.version===input.second.version||input.rules.messagesBetweenPublications.min!==25||
+        input.rules.messagesBetweenPublications.max!==25)) throw Error("Invalid second campaign");
       const {start,end}=workWindow(Date.now(),startHour,stopHour);
       await save({payload,end,startHour,stopHour,failures:0});
       console.log("Начало",formatTime(start),"Остановка",formatTime(end));
