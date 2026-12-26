@@ -13,6 +13,7 @@ export type Dual = {
   second:Queue;
   active:Campaign;
   pending?:Campaign;
+  pausedAt?:number;
   sentInRound:boolean;
   completed:Campaign[];
   nextAt:number;
@@ -57,23 +58,25 @@ type Adapter = {
   send(chat:Chat,id:Campaign,allowed:()=>boolean):Promise<string>;
   save(state:State):Promise<void>;
   paused(id:Campaign):Promise<boolean>;
+  pausedAll?():Promise<boolean>;
 };
 
 export async function processChat(state:State,rules:Rules,adapter:Adapter,chat:Chat,id:Campaign,end:number,
   now:()=>number,draw:(min:number,max:number)=>number){
   const dual=state.dual;
-  if(!dual||state.pending||now()<dual.nextAt||now()>=end||await adapter.paused(id)) return false;
+  const paused=async()=>await adapter.pausedAll?.()||await adapter.paused(id);
+  if(!dual||state.pending||now()<dual.nextAt||now()>=end||await paused()) return false;
   const q=queue(dual,id);
   const allowed=()=>now()<end;
   const result=await adapter.prepare(chat,id);
-  if(!allowed()||await adapter.paused(id)) return false;
+  if(!allowed()||await paused()) return false;
   q.checks[chat.id]={...result,at:now()};
   if(result.reason==="ready"){
     if(result.count!==25||result.shared!==10) throw Error("Unverified counters");
     state.pending=chat.id;
     dual.pending=id;
     await adapter.save(state);
-    if(!allowed()||await adapter.paused(id)){
+    if(!allowed()||await paused()){
       delete state.pending;
       delete dual.pending;
       await adapter.save(state);
@@ -109,6 +112,19 @@ export async function scheduleDual(state:State,rules:Rules,adapter:Adapter,end:n
   const allowed=()=>clock.now()<end;
   const ids=[1,2] as const;
   while(allowed()){
+    if(await adapter.pausedAll?.()){
+      if(dual.pausedAt===undefined){
+        dual.pausedAt=clock.now();
+        await adapter.save(state);
+      }
+      await clock.wait(Math.max(0,Math.min(1000,end-clock.now())));
+      continue;
+    }
+    if(dual.pausedAt!==undefined){
+      dual.nextAt=clock.now()+Math.max(0,dual.nextAt-dual.pausedAt);
+      delete dual.pausedAt;
+      await adapter.save(state);
+    }
     const active:Campaign[]=[];
     let changed=false;
     for(const id of ids){

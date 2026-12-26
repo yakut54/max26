@@ -13,6 +13,8 @@
 .main h1{font-size:28px}
 .main small{color:var(--color-text-muted);font-size:13px}
 .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.global{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.global span{color:var(--color-text-muted)}
 .list,.last,.strip{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-card);box-shadow:var(--shadow-card)}
 .cell,.chatName{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 .strip,.last,.alert{margin:16px 0;padding:16px 20px;flex-wrap:wrap;width:100%}
@@ -43,6 +45,8 @@
 .header nav button{padding:12px 8px;flex:1;text-align:center}
 .title{margin:20px 0 14px}.main h1{font-size:23px}
 .cards{grid-template-columns:1fr;gap:14px}
+.global button{width:100%}
+.global>span:empty{display:none}
 .strip,.last{gap:8px;padding:14px}.last{align-items:start;flex-direction:column}.last span{margin:0}
 .columns{display:none}.list{display:grid;gap:12px;background:none;box-shadow:none;border:0}
 .chat,.entry,.entry+.entry{background:white;border:1px solid var(--color-border);border-radius:14px}

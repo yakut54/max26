@@ -1,11 +1,10 @@
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { statePath } from "./history.ts";
-import type { State } from "./scheduler.ts";
+import type { Campaign, State } from "./scheduler.ts";
+type Scope=Campaign|"all";
+const pausePath=(id:Scope)=>id===1?"/profile/max26-pause.json":"/profile/max26-pause-"+id+".json";
 
-import type { Campaign } from "./scheduler.ts";
-const pausePath=(id:Campaign)=>id===1?"/profile/max26-pause.json":"/profile/max26-pause-2.json";
-
-export async function pauseRequested(id:Campaign=1):Promise<boolean> {
+export async function pauseRequested(id:Scope=1):Promise<boolean> {
   const text=await readFile(pausePath(id),"utf8").catch((error:NodeJS.ErrnoException)=>{
     if(error.code==="ENOENT") return "false";
     throw error;
@@ -15,10 +14,11 @@ export async function pauseRequested(id:Campaign=1):Promise<boolean> {
   return paused;
 }
 
-async function change(action:string,id:Campaign) {
+async function change(action:string,id:Scope) {
   if(action!=="pause"&&action!=="resume") throw Error("Unknown action");
   const state:State=JSON.parse(await readFile(statePath,"utf8"));
-  if(id===2&&!state.dual) throw Error("Second campaign inactive");
+  if(id!==1&&!state.dual) throw Error("Dual mode inactive");
+  if(id!=="all"&&await pauseRequested("all")) throw Error("Global pause is active");
   const path=pausePath(id);
   if(action==="resume"&&(state.pending||state.run?.status==="stopped")) throw Error("Review required");
   const temporary=path+"."+process.pid;
@@ -26,4 +26,8 @@ async function change(action:string,id:Campaign) {
   await rename(temporary,path);
 }
 
-if(process.argv[1]?.endsWith("/pause.ts")) await change(process.argv[2],process.argv[3]==="2"?2:1);
+if(process.argv[1]?.endsWith("/pause.ts")){
+  const scope=process.argv[3]??"1";
+  if(!["1","2","all"].includes(scope)) throw Error("Invalid scope");
+  await change(process.argv[2],scope==="all"?"all":scope==="2"?2:1);
+}

@@ -6,7 +6,7 @@ import type { Report } from "./report.ts";
 const now=Date.parse("2026-12-25T09:00:00+07:00");
 const running:Report={cursor:0,completedPasses:0,nextAt:0,chats:[],run:{status:"running",end:now+3600000}};
 const pausedAt=Date.parse("2026-12-25T08:18:13+07:00");
-const pauseButton={action:"pause",label:"Пауза",icon:"pause",loading:false};
+const pauseButton={action:"pause",label:"Приостановить",icon:"pause",loading:false};
 const resumeButton={action:"resume",label:"Продолжить",icon:"play",loading:false};
 
 test("control offers nothing when acting would be unsafe or impossible",()=>{
@@ -18,10 +18,10 @@ test("control offers nothing when acting would be unsafe or impossible",()=>{
   const stopped=deriveControl({...running,run:{status:"stopped",end:1}},null,now);
   assert.equal(stopped.button,null);
   assert.equal(stopped.text,"Планировщик остановлен");
-  const pending=deriveControl({...running,pending:"1"},null,now);
+  const pending=deriveControl({...running,pending:"1",workerOnline:false},null,now);
   assert.equal(pending.button,null);
   assert.equal(pending.tone,"danger");
-  assert.equal(schedulerLabel({...running,pending:"1"},now),"Нужна сверка");
+  assert.equal(schedulerLabel({...running,pending:"1",workerOnline:false},now),"Нужна сверка");
 });
 
 test("a running schedule offers pause and a frozen pause offers resume",()=>{
@@ -42,8 +42,15 @@ test("a requested command is shown as in progress until the feed confirms it",()
     const view=deriveControl(running,action,now);
     assert.equal(view.tone,"info");
     assert.deepEqual(view.button,{...(action==="pause"?pauseButton:resumeButton),loading:true});
-    assert.equal(deriveControl({...running,pending:"1"},action,now).button,null);
+    assert.equal(deriveControl({...running,pending:"1",workerOnline:false},action,now).button,null);
   }
+});
+
+test("a live send allows pause and becomes a warning only after interruption",()=>{
+  const sending={...running,pending:"1",workerOnline:true};
+  assert.deepEqual(deriveControl(sending,null,now).button,pauseButton);
+  assert.equal(schedulerLabel(sending,now),"Отправляем…");
+  assert.equal(schedulerLabel({...sending,run:{status:"stopped",end:now}},now),"Нужна сверка");
 });
 
 test("a finished schedule is reported as finished while pause stays available for the next run",()=>{

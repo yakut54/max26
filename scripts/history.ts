@@ -14,7 +14,7 @@ export function report(state: State) {
   const checks=first.checks;
   return {
     dual:dual&&{
-      active:dual.active,pending:dual.pending,waitReason:dual.waitReason,
+      active:dual.active,pending:dual.pending,waitReason:dual.waitReason,pausedAt:dual.pausedAt,
       materials:dual.materials,versions:dual.versions,
       second:{cursor:dual.second.cursor,pass:dual.second.pass,pausedAt:dual.second.pausedAt}
     },
@@ -48,14 +48,15 @@ async function follow() {
     });
     const pause=await pauseRequested();
     const pauseSecond=await pauseRequested(2);
-    const version=raw+pause+pauseSecond;
+    const pauseAll=await pauseRequested("all");
+    const version=raw+pause+pauseSecond+pauseAll;
     if (version !== previous || Date.now()-lastUpdate >= 5000) {
       const workerOnline = await new Promise<boolean>(resolve => {
         const socket = connect("\0max26-worker-Y");
         socket.once("connect",()=>{ socket.destroy(); resolve(true); });
         socket.once("error",()=>resolve(false));
       });
-      console.log(raw ? JSON.stringify({...report(JSON.parse(raw)),pause,pauseSecond,workerOnline}) : "null");
+      console.log(raw ? JSON.stringify({...report(JSON.parse(raw)),pause,pauseSecond,pauseAll,workerOnline}) : "null");
       previous = version;
       lastUpdate = Date.now();
     }

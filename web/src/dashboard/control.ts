@@ -11,27 +11,32 @@ export type Control = {
 };
 
 const actions = {
-  pause:{action:"pause", label:"Пауза", icon:"pause"},
+  pause:{action:"pause", label:"Приостановить", icon:"pause"},
   resume:{action:"resume", label:"Продолжить", icon:"play"}
 } as const;
 
 export const isPaused = (data:Report) => data.pausedAt!=null||data.pause===true;
 export const isActive = (data:Report, now:number) => data.workerOnline!==false&&data.run?.status==="running"&&data.run.end>now;
 
+export const needsReview = (data:Report) =>
+  !!data.pending && (data.workerOnline===false || data.run?.status!=="running");
+
 export const schedulerLabel = (data:Report, now:number) =>
-  data.pending?"Нужна сверка":data.run?.status==="stopped"?"Остановлен":isPaused(data)?"Пауза":data.workerOnline===false?"Остановлен":isActive(data,now)?"Работает":"Завершён";
+  needsReview(data)?"Нужна сверка":data.run?.status==="stopped"?"Остановлен":
+  data.pauseAll||isPaused(data)?"Пауза":data.workerOnline===false?"Остановлен":
+  data.pending?"Отправляем…":isActive(data,now)?"Работает":"Завершён";
 
 // The pause flag stays set between runs, so the button is offered even when the schedule is over.
 export function deriveControl(data:Report|null, requested:Action|null, now:number):Control {
   if(!data) return {tone:"neutral", text:"Нет связи с планировщиком", button:null, hint:null};
   const {pausedAt}=data;
-  const stopped=data.run?.status==="stopped", pending=!!data.pending;
+  const stopped=data.run?.status==="stopped", pending=needsReview(data);
   const paused=data.pause===true, frozen=pausedAt!=null;
   const blocked=stopped||pending;
   if(requested) return {tone:"info", text:requested==="pause"?"Ставим паузу…":"Возобновляем…",
     button:blocked?null:{...actions[requested],loading:true}, hint:"Ждём подтверждения от планировщика."};
-  if(stopped) return {tone:"neutral", text:"Планировщик остановлен", button:null, hint:"Управление недоступно. Требуется ручная сверка."};
   if(pending) return {tone:"danger", text:"Нужна сверка", button:null, hint:"Отправка не подтверждена. Проверьте чат вручную."};
+  if(stopped) return {tone:"neutral", text:"Планировщик остановлен", button:null, hint:"Управление недоступно. Требуется ручная сверка."};
   if(data.workerOnline===false&&!paused) return {tone:"warning",text:"Планировщик остановлен",
     button:{...actions.resume,loading:false},hint:"Продолжить с сохранённого места."};
   if(paused) return {tone:"warning", text:frozen?"На паузе с "+clock(pausedAt)+" (Нск)":"Пауза запрошена",

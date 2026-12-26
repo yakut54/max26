@@ -76,12 +76,13 @@ const server = createServer(async (req,res)=>{
   res.setHeader("Cache-Control","no-store");
   if (req.headers.host !== host+":"+port) {
     res.writeHead(403).end();
-  } else if(req.method==="POST" && /^\/(pause|resume)(\/2)?$/.test(req.url??"")){
+  } else if(req.method==="POST" && /^\/(pause|resume)(\/(2|all))?$/.test(req.url??"")){
     const [,action,campaign]=req.url!.split("/");
     if(req.headers.origin!==address||req.headers["x-max26-control"]!=="1"){
       return res.writeHead(403).end();
     }
-    if(changing||!online||!latest||campaign==="2"&&!latest.dual||action==="resume"&&latest.pending){
+    if(changing||!online||!latest||campaign&&!latest.dual||action==="resume"&&latest.pending||
+      campaign!=="all"&&latest.pauseAll){
       return res.writeHead(409).end();
     }
     changing=true;

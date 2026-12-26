@@ -161,3 +161,25 @@ test("a pause during a check cannot send or advance that campaign",async()=>{
   assert.equal(dual.first.cursor,0);
   assert.equal(dual.second.cursor,0);
 });
+
+test("global pause finishes an in-flight send and preserves individual settings and remaining delay",async()=>{
+  const {s,dual,adapter,clock,paused,sent}=simulation();
+  paused.add(2);
+  let all=false;
+  const controls={...adapter,pausedAll:async()=>all,
+    prepare:async()=>({reason:"ready",count:25,shared:10}),
+    async send(){all=true;return adapter.send()}};
+  await scheduleDual(s,rules,controls,10000,clock);
+  assert.equal(dual.pausedAt,0);
+  assert.equal(dual.first.cursor,1);
+  assert.equal(dual.second.cursor,0);
+  assert.equal(dual.second.pausedAt,0);
+  assert.equal(s.pending,undefined);
+  assert.deepEqual(sent,[0]);
+  const restored=JSON.parse(JSON.stringify(s));
+  all=false;
+  await scheduleDual(restored,rules,controls,70001,clock);
+  assert.deepEqual(sent,[0,70000]);
+  assert.equal(restored.dual.first.cursor,2);
+  assert.equal(restored.dual.second.cursor,0);
+});

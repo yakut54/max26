@@ -13,7 +13,7 @@ import {
 } from "../ui/index.ts";
 import { useNow } from "../lib/hooks.ts";
 import { clock, dayStamp, stamp } from "../lib/format.ts";
-import { deriveControl } from "./control.ts";
+import { deriveControl, needsReview } from "./control.ts";
 import { useControl, useReport } from "./hooks.ts";
 import {
   buildRecords,
@@ -35,11 +35,13 @@ function CampaignCard({
   report,
   online,
   now,
+  locked,
 }: {
   id: 1 | 2;
   report: Report;
   online: boolean;
   now: number;
+  locked: boolean;
 }) {
   const second = id === 2;
   const enabled = !second || !!report.dual;
@@ -55,13 +57,14 @@ function CampaignCard({
   const control = useControl(data, id);
   const view = deriveControl(data, control.requested, now);
   const button = view.button;
+  const sending = online && report.pending && !needsReview(report) && (report.dual?.pending ?? 1) === id;
   const running =
     enabled &&
     report.run?.status === "running" &&
     report.run.end > now &&
     report.workerOnline !== false;
   const current =
-    running &&
+    running && !locked &&
     !data?.pause &&
     !queue?.pausedAt &&
     (report.dual?.active ?? 1) === id;
@@ -75,6 +78,10 @@ function CampaignCard({
   const cursor = queue?.cursor ?? 0;
   const status = !enabled
     ? "Подготовлена"
+    : sending
+      ? "Отправляем…"
+    : locked && !data?.pause
+      ? report.dual?.pausedAt != null ? "На общей паузе" : "Останавливается…"
     : data?.pause && !queue?.pausedAt && running
       ? "Останавливается…"
       : data?.pause
@@ -82,14 +89,22 @@ function CampaignCard({
         : current && online
           ? "Работает"
           : running && online && !queue?.pausedAt
-            ? "Ждёт своей очереди"
+            ? "Следующая в очереди"
             : view.text;
   return (
     <SummaryCard
       title={"Рассылка " + id}
       subtitle={labels[id]}
       image={{ src: "/banner/" + (version ?? id), alt: "Баннер рассылки " + id }}
-      status={<StatusPill tone={enabled ? view.tone : "neutral"}>{status}</StatusPill>}
+      status={
+        <>
+          <StatusPill tone={!enabled || status === "Следующая в очереди" ? "neutral" :
+            sending ? "info" : locked ? "warning" : view.tone}>{status}</StatusPill>
+          {status === "Следующая в очереди" && report.dual && (
+            <small>Начнёт автоматически после рассылки {report.dual.active}</small>
+          )}
+        </>
+      }
       metrics={[
         { label: "Отправлено сегодня", value: sent.length },
         {
@@ -99,9 +114,10 @@ function CampaignCard({
         },
       ]}
       detail={{
-        label: "Следующий чат",
-        value: enabled ? report.chats[cursor]?.name : "—",
-        note: current && online &&
+        label: sending ? "Отправляем в" : "Следующий чат",
+        value: sending ? report.chats.find(chat => chat.id === report.pending)?.name :
+          enabled ? report.chats[cursor]?.name : "—",
+        note: !sending && current && online &&
           (report.nextAt > now ? "Проверка в " + clock(report.nextAt) : "Проверка чата"),
       }}
       actions={
@@ -111,6 +127,7 @@ function CampaignCard({
               variant={button.action === "pause" ? "secondary" : "success"}
               icon={<Icon name={button.icon} />}
               loading={button.loading}
+              disabled={locked || (button.action === "resume" && !!report.pending)}
               aria-label={button.label + " · Рассылка " + id}
               onClick={() => control.run(button.action)}
             >
@@ -192,7 +209,7 @@ function ChatRow({
   open: () => void;
 }) {
   const shared = report.dual ? chat.shared : undefined;
-  const pending = report.pending === chat.id;
+  const pending = needsReview(report) && report.pending === chat.id;
   return (
     <div className={styles.chat}>
       <button className={styles.chatName} onClick={open}>
@@ -223,6 +240,10 @@ export function Dashboard() {
   const now = useNow();
   const { report } = feed;
   const online = feed.online && !feed.lost;
+  const globalControl = useControl(report && online ? {...report, pause:report.pauseAll} : null, "all");
+  const locked = !!(globalControl.requested || report?.pauseAll || report?.dual?.pausedAt != null);
+  const stopping = !!(report?.pauseAll && report.dual?.pausedAt == null && report.run?.status === "running");
+  const globalAction = report?.pauseAll ? "resume" : "pause";
   const [page, setPage] = useState<Page>("Обзор");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
@@ -257,7 +278,7 @@ export function Dashboard() {
       if (!normalize(chat.name).includes(normalize(query))) return false;
       if (filter === "review")
         return (
-          chat.id === report.pending ||
+          (needsReview(report) && chat.id === report.pending) ||
           review(chat.check) ||
           review(chat.second)
         );
@@ -275,7 +296,7 @@ export function Dashboard() {
     report.nextAt < report.run.end &&
     online &&
     report.workerOnline !== false &&
-    !(report.pause && (!report.dual || report.pauseSecond));
+    !locked && !report.pending && !(report.pause && (!report.dual || report.pauseSecond));
   return (
     <main className={styles.main}>
       <header className={styles.header}>
@@ -309,7 +330,7 @@ export function Dashboard() {
         <p>Ожидаем данные планировщика…</p>
       ) : (
         <>
-          {report.pending && (
+          {needsReview(report) && (
             <button
               className={styles.alert}
               onClick={() => navigate("Журнал", report.pending)}
@@ -321,6 +342,27 @@ export function Dashboard() {
           )}
           {page === "Обзор" && (
             <>
+              {report.dual && (
+                <div className={styles.global}>
+                  <span role="status">
+                    {globalControl.error ?? (stopping || globalControl.requested === "pause"
+                      ? "Останавливаем обе рассылки…"
+                      : globalControl.requested === "resume" || (!report.pauseAll && locked)
+                        ? "Возобновляем…"
+                        : report.pauseAll ? "Общая пауза" : "")}
+                  </span>
+                  <Button
+                    variant={report.pauseAll ? "success" : "primary"}
+                    icon={<Icon name={report.pauseAll ? "play" : "pause"} />}
+                    disabled={!online || stopping || needsReview(report) || report.run?.status === "stopped" ||
+                      (!report.pauseAll && locked) || (report.pauseAll && !!report.pending)}
+                    loading={!!globalControl.requested}
+                    onClick={() => globalControl.run(globalAction)}
+                  >
+                    {report.pauseAll ? "Снять общую паузу" : "Приостановить обе"}
+                  </Button>
+                </div>
+              )}
               <div className={styles.cards}>
                 {campaigns.map((id) => (
                   <CampaignCard
@@ -329,6 +371,7 @@ export function Dashboard() {
                     report={report}
                     online={online}
                     now={now}
+                    locked={locked}
                   />
                 ))}
               </div>

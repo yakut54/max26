@@ -20,7 +20,7 @@ export function useReport():Feed {
   return feed;
 }
 
-export function useControl(data:Report|null,campaign:1|2=1) {
+export function useControl(data:Report|null,campaign:1|2|"all"=1) {
   const [requested,setRequested]=useState<Action|null>(null);
   const [error,setError]=useState<string|null>(null);
   // The feed confirms the command as soon as the pause flag matches the request.
@@ -31,7 +31,7 @@ export function useControl(data:Report|null,campaign:1|2=1) {
     setRequested(action);
     setError(null);
     try{
-      const response=await fetch("/"+action+(campaign===2?"/2":""),{method:"POST",headers:{"X-Max26-Control":"1"},signal:AbortSignal.timeout(12000)});
+      const response=await fetch("/"+action+(campaign===1?"":"/"+campaign),{method:"POST",headers:{"X-Max26-Control":"1"},signal:AbortSignal.timeout(12000)});
       if(!response.ok) throw Error("Rejected");
     }catch{
       setRequested(null);

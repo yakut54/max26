@@ -203,7 +203,7 @@ async function run(page: Page, input: Input) {
       return result===true?{reason:"ready",count:25,shared:10,threshold:25}:result;
     },
     send:(chat:Chat,_id:Campaign,allowed:()=>boolean)=>send(chat,allowed),
-    save,paused:pauseRequested
+    save,paused:pauseRequested,pausedAll:()=>pauseRequested("all")
   };
   if(!live){
     const first=process.argv.find(arg=>arg.startsWith("--first-send="));
