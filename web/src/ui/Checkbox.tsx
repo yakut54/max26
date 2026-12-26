@@ -1,0 +1,17 @@
+import type { InputHTMLAttributes, ReactNode } from "react";
+import { Icon } from "./Icon.tsx";
+import styles from "./Checkbox.module.css";
+
+export type CheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type"|"onChange"|"children"> & {
+  children: ReactNode;
+  onChange: (checked: boolean) => void;
+};
+
+export function Checkbox({ children, onChange, ...props }: CheckboxProps) {
+  return <label className={styles.label}>
+    <input {...props} type="checkbox" className={styles.input}
+      onChange={event => onChange(event.currentTarget.checked)} />
+    <span className={styles.box}><Icon name="check" size={15} /></span>
+    {children}
+  </label>;
+}

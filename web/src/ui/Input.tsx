@@ -1,4 +1,5 @@
-import { useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { type InputHTMLAttributes, type ReactNode } from "react";
+import { Field } from "./Field.tsx";
 import { Icon } from "./Icon.tsx";
 import styles from "./Input.module.css";
 
@@ -13,10 +14,7 @@ export type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>,"value"|"onC
 };
 
 export function Input({value,onChange,label,icon,clearable=false,className,id,type,...rest}:InputProps) {
-  const autoId=useId();
-  const inputId=id??autoId;
-  return <>
-    {label&&<label className={styles.label} htmlFor={inputId}>{label}</label>}
+  return <Field label={label} id={id}>{inputId=>
     <span className={[styles.field,className].filter(Boolean).join(" ")}>
       {icon&&<span className={styles.icon}>{icon}</span>}
       <input {...rest} id={inputId} type={type} className={styles.input} value={value} onChange={event=>onChange?.(event.target.value)}/>
@@ -24,5 +22,5 @@ export function Input({value,onChange,label,icon,clearable=false,className,id,ty
         <Icon name="close" size={14}/>
       </button>}
     </span>
-  </>;
+  }</Field>;
 }

@@ -3,6 +3,9 @@ import {
   Badge,
   Button,
   Countdown,
+  Disclosure,
+  Heading,
+  PreviewImage,
   Icon,
   Input,
   Link,
@@ -232,13 +235,13 @@ function ChatRow({
   const pending = needsReview(report) && report.pending === chat.id;
   return (
     <div className={styles.chat}>
-      <button className={styles.chatName} onClick={open}>
+      <Button variant="plain" className={styles.chatName} onClick={open}>
         {chat.name}
         <small>
           {pending ? "Нужна сверка" : "История · " + chat.entries.length}{" "}
           <Icon name="arrow-right" size={13} />
         </small>
-      </button>
+      </Button>
       <div>
         <small>После нашего поста</small>
         <b>{shared == null ? "—" : shared + "/10"}</b>
@@ -327,13 +330,13 @@ export function Dashboard() {
         </strong>
         <nav aria-label="Разделы">
           {pages.map((name) => (
-            <button
+            <Button variant="plain"
               key={name}
               aria-current={page === name ? "page" : undefined}
               onClick={() => navigate(name)}
             >
               {name}
-            </button>
+            </Button>
           ))}
         </nav>
         <StatusPill tone={online ? "success" : "warning"}>
@@ -345,7 +348,7 @@ export function Dashboard() {
         </StatusPill>
       </header>
       <div className={styles.title}>
-        <h1>{page}</h1>
+        <Heading level={1}>{page}</Heading>
         <small>Новосибирск · UTC+7</small>
       </div>
       {!report ? (
@@ -353,20 +356,20 @@ export function Dashboard() {
       ) : (
         <>
           {needsReview(report) && (
-            <button
+            <Button variant="plain"
               className={styles.alert}
               onClick={() => navigate("Журнал", report.pending)}
             >
               Нужна сверка ·{" "}
               {report.chats.find((chat) => chat.id === report.pending)?.name} ·
               Открыть журнал
-            </button>
+            </Button>
           )}
           {page === "Обзор" && (
             <>
-              {unavailable>0&&<button className={styles.alert} onClick={()=>{setManage(true);navigate("Чаты")}}>
+              {unavailable>0&&<Button variant="plain" className={styles.alert} onClick={()=>{setManage(true);navigate("Чаты")}}>
                 Требуют проверки в MAX · {unavailable}. Открыть управление чатами
-              </button>}
+              </Button>}
               {report.dual && (
                 <div className={styles.global}>
                   <span role="status">
@@ -421,7 +424,7 @@ export function Dashboard() {
                 )}
               </div>
               {latest && (
-                <button
+                <Button variant="plain"
                   className={styles.last}
                   onClick={() => navigate("Журнал", latest.id)}
                 >
@@ -430,7 +433,7 @@ export function Dashboard() {
                   </small>
                   <b>{latest.name}</b>
                   <span>{stamp(latest.at)}</span>
-                </button>
+                </Button>
               )}
             </>
           )}
@@ -513,12 +516,12 @@ export function Dashboard() {
                     })),
                   ]}
                 />
-                <input
+                <Input
                   type="date"
                   aria-label="Дата отправки"
                   value={date}
-                  onChange={(event) => {
-                    setDate(event.target.value);
+                  onChange={(value) => {
+                    setDate(value);
                     setNumber(1);
                   }}
                 />
@@ -529,11 +532,10 @@ export function Dashboard() {
                   const material =
                     record.version && report.dual?.materials[record.version];
                   return (
-                    <details
-                      key={journal.start + index}
+                    <Disclosure
+                      key={record.ref ?? journal.start + index}
                       className={styles.entry}
-                    >
-                      <summary>
+                     title={<>
                         <b>{record.name}</b>
                         <span>Рассылка {record.campaign ?? 1}</span>
                         <span>{stamp(record.at)}</span>
@@ -547,10 +549,11 @@ export function Dashboard() {
                           rel="noreferrer"
                           onClick={event=>event.stopPropagation()}
                         >Открыть пост</Link>}
-                      </summary>
+                      </>}>
+
                       {material ? (
                         <div className={styles.material}>
-                          <img
+                          <PreviewImage
                             src={"/banner/" + record.version}
                             alt="Баннер публикации"
                           />
@@ -559,7 +562,7 @@ export function Dashboard() {
                       ) : (
                         <p>Для этой записи текст и баннер не сохранены.</p>
                       )}
-                    </details>
+                    </Disclosure>
                   );
                 })}
                 {!matches.length && <p>По выбранным условиям отправок нет.</p>}

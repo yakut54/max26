@@ -1,0 +1,2 @@
+.summary{cursor:pointer}
+.summary:focus-visible{outline:none;box-shadow:var(--ring);border-radius:var(--radius-control)}

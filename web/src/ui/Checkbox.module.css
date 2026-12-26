@@ -1,0 +1,6 @@
+.label{position:relative;display:flex;align-items:center;gap:12px;min-height:34px;cursor:pointer;overflow-wrap:anywhere}
+.input{position:absolute;opacity:0;width:20px;height:20px;margin:0;cursor:inherit}
+.box{display:grid;place-items:center;flex:none;width:20px;height:20px;border:1px solid var(--color-border-strong);border-radius:6px;color:transparent;background:var(--color-surface)}
+.input:checked+.box{background:var(--color-brand);border-color:var(--color-brand);color:var(--color-surface)}
+.input:focus-visible+.box{box-shadow:var(--ring)}
+.label:has(:disabled){opacity:.55;cursor:default}

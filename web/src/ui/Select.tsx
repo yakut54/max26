@@ -126,7 +126,7 @@ export function Select({options,value,onChange,label,placeholder="Выберит
     {label&&<label className={styles.label} id={id+"-label"} htmlFor={id}>{label}</label>}
     <button ref={trigger} id={id} type="button" role="combobox" className={styles.trigger} disabled={disabled}
       aria-haspopup="listbox" aria-expanded={open} aria-controls={listId}
-      aria-labelledby={label?id+" "+id+"-label":undefined} aria-label={ariaLabel}
+      aria-labelledby={label?id+"-label":undefined} aria-label={ariaLabel}
       aria-activedescendant={open?listId+"-"+active:undefined}
       onKeyDown={onKeyDown} onKeyUp={event=>{ if(event.key===" ") event.preventDefault(); }}
       onPointerDown={()=>{ swallowClick.current=layered&&!!list.current?.matches(":popover-open"); }}

@@ -1,8 +1,6 @@
 .panel fieldset{padding:0;margin:0;border:none;min-width:0}
-.panel h2,.panel h3{margin:0;color:var(--color-heading);overflow-wrap:anywhere}
-.panel h2{font-size:21px}
-.panel h3{font-size:17px}
-.panel a,.panel summary{color:var(--color-brand);font-weight:600;cursor:pointer}
+.panel h2,.panel h3{overflow-wrap:anywhere}
+.panel summary{color:var(--color-brand);font-weight:600}
 .panel p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
 .panel details{padding:14px 0}
 .notice{position:sticky;top:8px;padding:12px 16px;z-index:2;background:var(--color-bar);border-radius:12px;margin-bottom:12px;color:white}
@@ -15,24 +13,19 @@
 .line>div,.grow{flex:1;min-width:160px}
 .item,.form,.preview,.save{padding:20px;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-card);box-shadow:var(--shadow-card)}
 .item,.form,.preview{margin:14px 0}
-.form,.form label{display:grid;gap:8px;min-width:0;font-weight:600}
-.form{gap:16px}
-.form input,.form textarea,.form select{width:100%;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid var(--color-border-strong);font:inherit;font-weight:400;color:inherit;background:white}
-.form textarea{resize:vertical;line-height:1.5}
+.form{display:grid;min-width:0;gap:16px}
 .form small{font-weight:400}
 .editor{display:grid;gap:16px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start}
 .preview img{display:block;margin:12px auto;max-height:300px;max-width:100%;border-radius:10px}
-.interval{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:10px}
+.interval{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr);gap:10px}
 .target{padding:10px 4px;justify-content:space-between;border-bottom:1px solid var(--color-border)}
-.target label{display:flex;align-items:center;gap:12px;cursor:pointer;overflow-wrap:anywhere}
-.target input{width:18px;height:18px;flex:none;accent-color:var(--color-brand)}
 .save{position:sticky;bottom:8px;padding:12px;margin:12px 0}
 @media(max-width:760px){
 .editor{display:block}
 .item,.preview,.form{padding:14px}
 .line img{width:56px;height:56px}
 .interval{gap:6px}
-.interval select{padding:10px 4px}
+.interval{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr)}
 .target{align-items:start;flex-direction:column}
 .save{bottom:76px}
 }

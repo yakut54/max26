@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Badge, Button, Input } from "../ui/index.ts";
+import { Badge, Button, Checkbox, Disclosure, FilePicker, Heading, Input, Link, NumberInput, PreviewImage, Select, Textarea } from "../ui/index.ts";
 import {
   dailyLimit,
   destinations,
@@ -96,7 +96,18 @@ function Editor({
 }) {
   const [item, setItem] = useState(campaign);
   const [image, setImage] = useState("");
+  const [banner, setBanner] = useState<File | null>(null);
   const [error, setError] = useState("");
+  useEffect(() => {
+    setError("");
+    setImage("");
+    if (!banner) return;
+    const reader = new FileReader();
+    reader.onload = () => setImage(String(reader.result));
+    reader.onerror = () => setError("Не удалось прочитать баннер. Выберите другой файл.");
+    reader.readAsDataURL(banner);
+    return () => reader.abort();
+  }, [banner]);
   const [revision] = useState(config.revision);
   const [hours, setHours] = useState(
     item.min % 60 === 0 && item.max % 60 === 0,
@@ -113,7 +124,7 @@ function Editor({
       muted: item.muted.filter((key) => key !== id),
     });
   };
-  const src = image || (item.version ? "/banner/" + item.version : "");
+  const src = banner ? image : item.version ? "/banner/" + item.version : "";
   return (
     <form
       onSubmit={async (event) => {
@@ -124,99 +135,52 @@ function Editor({
       }}
     >
       <div className={styles.line}>
-        <h2>{item.id ? "Редактирование рассылки" : "Новая рассылка"}</h2>
+        <Heading level={2}>{item.id ? "Редактирование рассылки" : "Новая рассылка"}</Heading>
         <Button onClick={cancel}>Отмена</Button>
       </div>
       <div className={styles.editor}>
         <div className={styles.form}>
-          <label>
-            Название
-            <input
-              required
-              maxLength={100}
-              value={item.name}
-              onChange={(e) => update({ name: e.target.value })}
-            />
-          </label>
-          <label>
-            Текст публикации
-            <textarea
-              required
-              maxLength={4000}
-              rows={9}
-              value={item.text}
-              onChange={(e) => update({ text: e.target.value })}
-            />
-          </label>
-          <label>
-            Баннер · JPEG, PNG или WebP до 5 МБ
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              required={!item.version}
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                setError("Проверяем файл…");
-                try {
-                  if (file.size > 5242880) throw Error();
-                  const bitmap = await createImageBitmap(file);
-                  bitmap.close();
-                  const reader = new FileReader();
-                  reader.onload = () => {
-                    setImage(String(reader.result));
-                    setError("");
-                  };
-                  reader.readAsDataURL(file);
-                } catch {
-                  setError("Выберите изображение до 5 МБ");
-                }
+          <Input label="Название" required maxLength={100} value={item.name}
+            onChange={name => update({ name })} />
+          <Textarea label="Текст публикации" required maxLength={4000} rows={9} value={item.text}
+            onChange={text => update({ text })} />
+          <FilePicker
+            label="Баннер"
+            hint="JPEG, PNG или WebP до 5 МБ"
+            accept="image/jpeg,image/png,image/webp"
+            maxBytes={5 * 1024 * 1024}
+            required={!item.version}
+            emptyText={item.version ? "Используется текущий баннер" : undefined}
+            onChange={setBanner}
+            validate={async file => {
+              try {
+                const bitmap = await createImageBitmap(file);
+                bitmap.close();
+              } catch {
+                return "Изображение повреждено. Выберите другой баннер.";
+              }
+            }}
+          />
+          {error && <span role="alert">{error}</span>}
+          <Heading level={3}>Интервал между отправками</Heading>
+          <div className={styles.interval}>
+            <NumberInput label="От" required min={1} max={10080 / unit}
+              value={item.min / unit || ""}
+              onChange={value => update({ min: Number(value) * unit })} />
+            <NumberInput label="До" required min={Math.max(1, item.min / unit)} max={10080 / unit}
+              value={item.max / unit || ""}
+              onChange={value => update({ max: Number(value) * unit })} />
+            <Select label="Единица" value={hours ? "h" : "m"}
+              options={[{value:"m",label:"Минуты"},{value:"h",label:"Часы"}]}
+              onChange={value => {
+                const toHours = value === "h";
+                if (toHours) update({
+                  min: Math.ceil(item.min / 60) * 60,
+                  max: Math.ceil(item.max / 60) * 60,
+                });
+                setHours(toHours);
               }}
             />
-          </label>
-          {error && <span role="alert">{error}</span>}
-          <h3>Интервал между отправками</h3>
-          <div className={styles.interval}>
-            <label>
-              От
-              <input
-                type="number"
-                required
-                min={1}
-                max={10080 / unit}
-                value={item.min / unit || ""}
-                onChange={(e) => update({ min: Number(e.target.value) * unit })}
-              />
-            </label>
-            <label>
-              До
-              <input
-                type="number"
-                required
-                min={Math.max(1, item.min / unit)}
-                max={10080 / unit}
-                value={item.max / unit || ""}
-                onChange={(e) => update({ max: Number(e.target.value) * unit })}
-              />
-            </label>
-            <label>
-              Единица
-              <select
-                value={hours ? "h" : "m"}
-                onChange={(e) => {
-                  const toHours = e.target.value === "h";
-                  if (toHours)
-                    update({
-                      min: Math.ceil(item.min / 60) * 60,
-                      max: Math.ceil(item.max / 60) * 60,
-                    });
-                  setHours(toHours);
-                }}
-              >
-                <option value="m">Минуты</option>
-                <option value="h">Часы</option>
-              </select>
-            </label>
           </div>
           <small>
             Для постоянного интервала укажите одинаковые значения. Отсчёт после
@@ -224,15 +188,15 @@ function Editor({
           </small>
         </div>
         <div className={styles.preview}>
-          <h3>Предпросмотр</h3>
-          {src && <img src={src} alt="Баннер" />}
+          <Heading level={3}>Предпросмотр</Heading>
+          {src && <PreviewImage src={src} alt="Баннер" />}
           <p>{item.text}</p>
         </div>
       </div>
       <div className={styles.line}>
-        <h3>
+        <Heading level={3}>
           Доступно {ready} из {item.targets.length} выбранных
-        </h3>
+        </Heading>
         <Button
           onClick={() =>
             update({
@@ -254,15 +218,10 @@ function Editor({
           const muted = item.muted.includes(chat.id);
           return (
             <div key={chat.id} className={styles.target}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={selected}
-                  disabled={!selected && !permitted(chat)}
-                  onChange={(e) => choose(chat.id, e.target.checked)}
-                />
+              <Checkbox checked={selected} disabled={!selected && !permitted(chat)}
+                onChange={checked => choose(chat.id, checked)}>
                 {chat.name}
-              </label>
+              </Checkbox>
               {!permitted(chat) ? (
                 <Badge variant="warning">Недоступен</Badge>
               ) : (
@@ -285,7 +244,7 @@ function Editor({
           );
         })}
       <div className={styles.save}>
-        <Button variant="primary" type="submit" disabled={!!error}>
+        <Button variant="primary" type="submit" disabled={!!error || !src}>
           {item.status === "active"
             ? "Применить к активной рассылке"
             : "Сохранить черновик"}
@@ -331,9 +290,9 @@ export function Mailings({ config }: { config: Catalog }) {
               return (
                 <article key={item.id} className={styles.item}>
                   <div className={styles.line}>
-                    <img src={"/banner/" + item.version} alt={item.name} />
+                    <PreviewImage src={"/banner/" + item.version} alt={item.name} />
                     <div className={styles.grow}>
-                      <h3>{item.name}</h3>
+                      <Heading level={3}>{item.name}</Heading>
                       <span>
                         {minutesLabel(item)} между отправками · {ready} из{" "}
                         {item.targets.length} чатов
@@ -345,10 +304,9 @@ export function Mailings({ config }: { config: Catalog }) {
                       {statuses[item.status]}
                     </Badge>
                   </div>
-                  <details>
-                    <summary>Текст публикации</summary>
+                  <Disclosure title="Текст публикации">
                     <p>{item.text}</p>
-                  </details>
+                  </Disclosure>
                   <div className={styles.line}>
                     {archive ? (
                       <Button
@@ -435,13 +393,13 @@ export function ChatSettings({ config }: { config: Catalog }) {
         <Button onClick={() => {setArchive(!archive);setReview(false)}}>
           {archive ? "К площадкам" : "Архив"}
         </Button>
-        <a
+        <Link
           href="http://127.0.0.1:6080/vnc.html?autoconnect=true"
           target="_blank"
           rel="noreferrer"
         >
           Открыть MAX · QR-вход
-        </a>
+        </Link>
       </div>
       {edit && (
         <form
@@ -457,25 +415,10 @@ export function ChatSettings({ config }: { config: Catalog }) {
               setEdit(undefined);
           }}
         >
-          <label>
-            Название в MAX
-            <input
-              required
-              maxLength={150}
-              value={edit.name}
-              onChange={(e) => setEdit({ ...edit, name: e.target.value })}
-            />
-          </label>
-          <label>
-            Ссылка MAX
-            <input
-              required
-              type="url"
-              placeholder="https://web.max.ru/-…"
-              value={edit.url}
-              onChange={(e) => setEdit({ ...edit, url: e.target.value })}
-            />
-          </label>
+          <Input label="Название в MAX" required maxLength={150} value={edit.name}
+            onChange={name => setEdit({ ...edit, name })} />
+          <Input label="Ссылка MAX" required type="url" placeholder="https://web.max.ru/-…" value={edit.url}
+            onChange={url => setEdit({ ...edit, url })} />
           <div className={styles.line}>
             <Button type="submit" variant="primary">
               Сохранить
@@ -492,7 +435,7 @@ export function ChatSettings({ config }: { config: Catalog }) {
         return (
           <article key={chat.id} className={styles.item}>
             <div className={styles.line}>
-              <h3 className={styles.grow}>{chat.name}</h3>
+              <Heading level={3} className={styles.grow}>{chat.name}</Heading>
               <Badge
                 variant={
                   chat.disabled
@@ -518,9 +461,9 @@ export function ChatSettings({ config }: { config: Catalog }) {
               </Badge>
             </div>
             <div className={styles.line}>
-              <a href={chat.url} target="_blank" rel="noreferrer">
+              <Link href={chat.url} target="_blank" rel="noreferrer">
                 Открыть в MAX
-              </a>
+              </Link>
               <small>
                 {check.at
                   ? stamp(check.at) + " · Новосибирск"
@@ -530,8 +473,7 @@ export function ChatSettings({ config }: { config: Catalog }) {
                 <b>В MAX — {check.actual}</b>
               )}
             </div>
-            <details>
-              <summary>Описание и закрепы · {check.pins.length}</summary>
+            <Disclosure title={<>Описание и закрепы · {check.pins.length}</>}>
               {dailyLimit(check)&&<p>Лимит на все рассылки вместе — один пост за 24 часа.</p>}
               <p>{check.description || "Описание недоступно"}</p>
               {check.pins.map((pin, index) => (
@@ -545,7 +487,7 @@ export function ChatSettings({ config }: { config: Catalog }) {
                   {chat.approved ? "Разрешение подтверждено" : check.reason}
                 </p>
               )}
-            </details>
+            </Disclosure>
             <div className={styles.line}>
               {archive ? (
                 <Button onClick={() => action("archiveChat")}>

@@ -10,6 +10,7 @@ const shapes:Record<IconName,ReactNode> = {
   "arrow-left":<path d="M19 12H5m7 7-7-7 7-7"/>,
   "arrow-right":<path d="M5 12h14m-7-7 7 7-7 7"/>,
   "arrow-down":<path d="M12 5v14m-7-7 7 7 7-7"/>,
+  "upload":<path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/>,
   "check":<path d="m5 12.5 4.5 4.5L19 7.5"/>,
   "alert":<><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></>,
   "info":<><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5h.01"/></>,

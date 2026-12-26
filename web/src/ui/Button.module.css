@@ -13,3 +13,4 @@
 .secondary:hover:not(:disabled){border-color:#aab9cb;background:var(--color-surface-sunken)}
 .ghost{background:transparent;color:var(--color-text-muted)}
 .ghost:hover:not(:disabled){background:var(--color-neutral-soft);color:var(--color-text)}
+.plain{height:auto;display:flex;justify-content:flex-start;padding:0;background:transparent;border:0;color:inherit;font:inherit;white-space:normal;text-align:left}

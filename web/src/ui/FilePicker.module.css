@@ -1,0 +1,39 @@
+.zone {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 18px 12px;
+  border: 2px dashed var(--color-border-strong);
+  border-radius: var(--radius-tile);
+  background: var(--color-surface-sunken);
+  text-align: center;
+  transition: background var(--transition), border-color var(--transition);
+}
+.input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.icon { color: var(--color-brand); margin-bottom: 4px; }
+.action { color: var(--color-brand-text); font-weight: 600; }
+.instructions, .hint, .name { color: var(--color-text-muted); font-size: 13px; }
+.hint { margin-top: 5px; }
+.zone:hover, .zone[data-dragging="true"] {
+  border-color: var(--color-brand);
+  background: var(--color-brand-softer);
+}
+.zone[data-dragging="true"] { border-style: solid; background: var(--color-brand-soft); }
+.zone[data-invalid="true"] { border-color: var(--color-danger); }
+.zone:focus-within { border-color: var(--color-brand); box-shadow: var(--ring); }
+.zone:has(:disabled) { opacity: .55; cursor: default; }
+.input:disabled { cursor: default; }
+.status { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin-top: 6px; }
+.name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.error { width: 100%; color: var(--color-danger-text); font-size: 14px; }
+@media (pointer: coarse) {
+  .instructions { display: none; }
+}
