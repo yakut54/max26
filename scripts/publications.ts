@@ -6,7 +6,7 @@ import { randomInt } from "node:crypto";
 import { statePath as file } from "./history.ts";
 import { schedule, formatTime, journalFor, restorePublication, updateThresholds, type State, type Chat, type Publication, type Rules } from "./scheduler.ts";
 import { workWindow } from "./recovery.ts";
-import { history, continuous, countSincePublication } from "./chat-history.ts";
+import { history, continuous, countSincePublication, scanHistory, firstPublicationCount } from "./chat-history.ts";
 import { pinnedLinkRestriction } from "./pinned-rules.ts";
 import { pauseRequested } from "./pause.ts";
 import { assertWritableChat } from "./read-only-sources.ts";
@@ -94,8 +94,17 @@ async function run(page: Page, input: Input) {
     if(!continuous(rows)) return {reason:"incomplete",count:prior?.counter ? prior.counter.baseline+prior.counter.keys.length : state.checks?.[chat.id]?.count,gap:"unavailable" as const};
     previous = new Set(rows.map(r=>r.key));
     if(!prior) {
-      const last = rows.findLast(r=>r.outgoing&&r.advertisement);
-      if(!last) return {reason:"incomplete"};
+      const threshold=rules.messagesBetweenPublications.max;
+      const scan=await scanHistory(page,rows,()=>check(page),current=>firstPublicationCount(current)>=threshold);
+      const last = scan.rows.findLast(r=>r.outgoing&&r.advertisement);
+      if(!last) {
+        const count=firstPublicationCount(scan.rows);
+        if(count<threshold) return {reason:"threshold",count,threshold};
+        const latest=await history(page);
+        if(!continuous(latest)||latest.at(-1)?.key!==rows.at(-1)?.key) return {reason:"incomplete"};
+        previous=new Set(latest.map(r=>r.key));
+        return true;
+      }
       restorePublication(state,chat.id,last.key,rules.messagesBetweenPublications);
       return {reason:"previous"};
     }
@@ -165,12 +174,12 @@ async function run(page: Page, input: Input) {
     const target=process.argv.find(arg=>arg.startsWith("--refresh-check="));
     if(target||process.argv.includes("--refresh-counts")){
       const targets=target?state.chats.filter(c=>c.name===target.slice(16)):state.chats;
-      if(!targets.length||targets.some(c=>!state.history[c.id])||state.pending) throw Error("Invalid target");
+      if(!targets.length||state.pending) throw Error("Invalid target");
       state.checks??={};
       for(const chat of targets){
         const prior=state.history[chat.id];
         const result=await prepare(chat,prior);
-        state.checks[chat.id]={at:Date.now(),...(result===true?{reason:"ready",count:prior.threshold}:result)};
+        state.checks[chat.id]={at:Date.now(),...(result===true?{reason:"ready",count:prior?.threshold??rules.messagesBetweenPublications.max,threshold:prior?.threshold??rules.messagesBetweenPublications.max}:result)};
         await save(state);
         console.log(chat.name,state.checks[chat.id]);
       }

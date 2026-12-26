@@ -103,20 +103,22 @@ export function accumulate(rows:Rows, prior:Publication, observedAt:number, conf
   return counter;
 }
 
-export async function countSincePublication(page:Page, initial:Rows, prior:Publication, check:()=>Promise<void>, confirmedAt?:number|null,previousCheck?:Check) {
+export function firstPublicationCount(rows:Rows) {
+  return rows.filter(row=>row.incoming&&!row.advertisement).length;
+}
+
+export async function scanHistory(page:Page, initial:Rows, check:()=>Promise<void>, enough:(rows:Rows)=>boolean) {
   const bottom=page.getByRole("main").getByRole("button",{name:/Scroll to.*end/i});
   const rows=page.locator(selector);
   const path=new URL(page.url()).pathname;
   let current=initial;
   let stalled=0;
-  const observedAt=Date.now();
-  const finish=(gap?:Counter["gap"])=>accumulate(current,prior,observedAt,confirmedAt,previousCheck,gap);
+  const finish=(gap?:Counter["gap"])=>({rows:current,gap});
   try {
     for(let step=0;step<=80;step++){
       await check();
       if(new URL(page.url()).pathname!==path) throw Error("Changed chat");
-      if(current.some(r=>r.outgoing&&r.advertisement||r.key===prior.counter?.anchor) ||
-         reachedThreshold(current,prior,confirmedAt)) return finish();
+      if(current.some(r=>r.outgoing&&r.advertisement)||enough(current)) return finish();
       if(step===80) return finish("limit");
       const first=current[0].key;
       await rows.first().hover();
@@ -141,4 +143,12 @@ export async function countSincePublication(page:Page, initial:Rows, prior:Publi
       await bottom.waitFor({state:"hidden"});
     }
   }
+  return finish("limit");
+}
+
+export async function countSincePublication(page:Page, initial:Rows, prior:Publication, check:()=>Promise<void>, confirmedAt?:number|null,previousCheck?:Check) {
+  const observedAt=Date.now();
+  const {rows,gap}=await scanHistory(page,initial,check,current=>
+    current.some(r=>r.key===prior.counter?.anchor)||reachedThreshold(current,prior,confirmedAt));
+  return accumulate(rows,prior,observedAt,confirmedAt,previousCheck,gap);
 }

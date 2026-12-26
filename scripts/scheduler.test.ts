@@ -2,9 +2,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { schedule, countAfter, restorePublication, updateThresholds, type State } from "./scheduler.ts";
 import { report } from "./history.ts";
-import { continuous, prepend, reachedThreshold, accumulate } from "./chat-history.ts";
+import { continuous, prepend, reachedThreshold, accumulate, firstPublicationCount } from "./chat-history.ts";
 import { canRecover, workWindow } from "./recovery.ts";
 import { prohibitsLinks } from "./pinned-rules.ts";
+
+test("first publication counts incoming messages excluding our advertisements",()=>{
+  const rows=Array.from({length:25},(_,index)=>({
+    key:String(index),index,incoming:true,outgoing:false,advertisement:false,media:false,bold:0,minute:undefined
+  }));
+  assert.equal(firstPublicationCount(rows),25);
+  rows[0].advertisement=true;
+  rows[1].incoming=false;
+  assert.equal(firstPublicationCount(rows),23);
+});
 
 test("only restrictions on links count in pinned text",()=>{
   assert.equal(prohibitsLinks("ПАРФЮМ ЗАПРЕЩЕНО 🚫"),false);

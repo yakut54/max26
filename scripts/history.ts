@@ -19,7 +19,7 @@ export function report(state: State) {
     pending: state.pending,
     pausedAt: state.pausedAt,
     chats: state.chats.map(({id,name}) => ({
-      id, name, threshold:state.history[id]?.threshold, check:state.checks?.[id],
+      id, name, threshold:state.history[id]?.threshold??state.checks?.[id]?.threshold, check:state.checks?.[id],
       entries:journal.filter(entry => entry.chatId===id).map(({at,source,threshold})=>({at,source,threshold}))
     }))
   };

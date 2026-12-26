@@ -17,7 +17,7 @@ export type Counter = {
 };
 export type Publication = { key: string; threshold: number; counter?:Counter };
 export type Entry = Pick<Publication,"key"|"threshold"> & { chatId:string; at:number|null; source:"snapshot"|"confirmed" };
-export type Check = {at:number; reason:string; count?:number; gap?:Counter["gap"]};
+export type Check = {at:number; reason:string; count?:number; threshold?:number; gap?:Counter["gap"]};
 export type Visit = Check & {chatId:string; pass:number};
 export type State = {
   chats: Chat[];
