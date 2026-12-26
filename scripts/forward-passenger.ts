@@ -95,8 +95,11 @@ async function readMessages(page: Page, incoming: boolean): Promise<Message[]> {
             const body = el
               .querySelector("[data-message-markup]")
               ?.cloneNode(true) as HTMLElement | undefined;
-            for (const node of body?.querySelectorAll<HTMLElement>("[data-lexical-emoji], img") ?? []) {
-              const emoji = node.dataset.lexicalEmoji ||
+            for (const node of body?.querySelectorAll<HTMLElement>(
+              "[data-lexical-emoji], img",
+            ) ?? []) {
+              const emoji =
+                node.dataset.lexicalEmoji ||
                 (node instanceof HTMLImageElement ? node.alt : "");
               node.replaceWith(emoji);
             }
@@ -346,7 +349,9 @@ async function run() {
       }
       if (!trip)
         return console.log(
-          "За последние " + listingWindow + " сообщений новых подходящих заявок нет.",
+          "За последние " +
+            listingWindow +
+            " сообщений новых подходящих заявок нет.",
         );
       console.log(
         trip.route,
