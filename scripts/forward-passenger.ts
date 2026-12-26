@@ -6,6 +6,7 @@ import { stableValue } from "./max-ready.ts";
 import { loadAgentPrompt } from "./agent-prompt.ts";
 import {
   fingerprint,
+  listingWindow,
   messageTime,
   parseTrip,
   selectTrip,
@@ -86,18 +87,18 @@ async function readMessages(page: Page, incoming: boolean): Promise<Message[]> {
   const messages = await page
     .locator("main [data-window-chat-key]")
     .evaluateAll(
-      (elements, incoming) =>
+      (elements, { incoming, limit }) =>
         elements
           .filter((el) => el.querySelector("[data-bubbles-variant]"))
-          .slice(incoming ? -10 : 0)
+          .slice(incoming ? -limit : 0)
           .map((el) => {
             const body = el
               .querySelector("[data-message-markup]")
               ?.cloneNode(true) as HTMLElement | undefined;
-            for (const img of body?.querySelectorAll("img") ?? []) {
-              img.replaceWith(
-                document.createTextNode(img.dataset.lexicalEmoji ?? img.alt),
-              );
+            for (const node of body?.querySelectorAll<HTMLElement>("[data-lexical-emoji], img") ?? []) {
+              const emoji = node.dataset.lexicalEmoji ||
+                (node instanceof HTMLImageElement ? node.alt : "");
+              node.replaceWith(emoji);
             }
             for (const line of body?.querySelectorAll("br") ?? [])
               line.replaceWith("\n");
@@ -119,7 +120,7 @@ async function readMessages(page: Page, incoming: boolean): Promise<Message[]> {
               ),
             };
           }),
-      incoming,
+      { incoming, limit: listingWindow },
     );
   const now = Date.now();
   return messages
@@ -345,7 +346,7 @@ async function run() {
       }
       if (!trip)
         return console.log(
-          "За последние 10 сообщений новых подходящих заявок нет.",
+          "За последние " + listingWindow + " сообщений новых подходящих заявок нет.",
         );
       console.log(
         trip.route,

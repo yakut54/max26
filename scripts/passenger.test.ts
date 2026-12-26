@@ -28,13 +28,14 @@ test("do not silently choose the first city or time from an ambiguous listing", 
   assert.equal(parseTrip({ ...message, text: "Завтра нужны пассажиры из Кызыла в Абакан. Выезд 14ч 18ч" }, now), undefined);
 });
 
-test("the latest ten messages are checked for repeated trips and different drivers", () => {
+test("the latest twenty messages are checked for repeated trips and different drivers", () => {
   const trip = parseTrip(message, now)!;
   const copy = { ...message, key: "2", text: "Завтра 27-го в 06:00 нужны пассажиры из Кызыла в Абакан" };
   assert.ok(isRepeat(parseTrip(copy, now)!, trip));
   const other = { ...message, key: "3", text: "Завтра 27-го в 17-18 часов нужны пассажиры из Красноярска в Кызыл" };
   assert.equal(selectTrip([other, copy], [trip], now)?.key, "3");
-  assert.equal(selectTrip([other, ...Array(10).fill(copy)], [trip], now), undefined);
+  assert.equal(selectTrip([other, ...Array(19).fill(copy)], [trip], now)?.key, "3");
+  assert.equal(selectTrip([other, ...Array(20).fill(copy)], [trip], now), undefined);
   const first = parseTrip({ ...message, text: message.text + " 8 000 123 4567" }, now)!;
   const second = parseTrip({ ...copy, text: copy.text + " +7 000 123 4567" }, now)!;
   assert.ok(isRepeat(first, second));

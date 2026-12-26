@@ -122,8 +122,10 @@ export function isRepeat(trip: Trip, previous: Trip) {
   return trip.start <= previous.end && previous.start <= trip.end;
 }
 
+export const listingWindow = 20;
+
 export function selectTrip(messages: Message[], previous: Trip[], now: number, requireImage = false) {
-  for (const message of messages.slice(-10).reverse()) {
+  for (const message of messages.slice(-listingWindow).reverse()) {
     if (requireImage && !message.images?.length) continue;
     const trip = parseTrip(message, now);
     if (trip && !previous.some(item => isRepeat(trip, item))) return trip;
