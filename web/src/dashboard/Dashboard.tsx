@@ -171,6 +171,7 @@ function CampaignCard({
 }
 
 const reasons: Record<string, string> = {
+  material_unavailable:"Баннер недоступен",
   daily_limit:"Не чаще раза в сутки",
   wrong_chat:"Проверьте адрес чата",
   access_unknown:"Не удалось проверить доступ",
@@ -553,10 +554,9 @@ export function Dashboard() {
 
                       {material ? (
                         <div className={styles.material}>
-                          <PreviewImage
-                            src={"/banner/" + record.version}
-                            alt="Баннер публикации"
-                          />
+                          {report.config && !report.config.campaigns.some(c=>c.version===record.version)
+                            ? <small>Баннер удалён</small>
+                            : <PreviewImage src={"/banner/" + record.version} alt="Баннер публикации" />}
                           <p>{material.text}</p>
                         </div>
                       ) : (

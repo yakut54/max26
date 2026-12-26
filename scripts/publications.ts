@@ -21,6 +21,7 @@ import { destinations, type Catalog } from "./admin-model.ts";
 
 type Message = {text:string;html:string;image:{data:number[]};version:string;mime:string;filename:string;bold:number};
 type Input = {
+  managed?:boolean;
   rules: Rules & { dailyStartHour:number; dailyStopHour:number; totalChats:number };
   message: Message;
   second?: Message;
@@ -74,7 +75,7 @@ async function run(page: Page, input: Input) {
   let message=input.message;
   const names:string[] = JSON.parse(await readFile("channels.json","utf8"));
   for (const name of names) assertWritableChat(name);
-  const managed=!!process.env.DATABASE_URL&&!!input.second;
+  const managed=!!process.env.DATABASE_URL&&!!(input.second||input.managed);
   const chats = managed?[]:await discover(page,names);
   if (!managed&&chats.length !== rules.totalChats) throw Error("Wrong number of chats");
   const state:State = await readFile(file,"utf8").then(s=>JSON.parse(s)).catch((e:NodeJS.ErrnoException)=>{
@@ -86,7 +87,7 @@ async function run(page: Page, input: Input) {
   for (const chat of chats) {
     if (!state.chats.some(existing=>existing.id===chat.id)) state.chats.push(chat);
   }
-  if(state.dual&&!input.second) throw Error("Dual configuration required");
+  if(state.dual&&!input.second&&!managed) throw Error("Dual configuration required");
   if(input.second){
     if(!input.message.version||!input.second.version||input.message.version===input.second.version||
       rules.messagesBetweenPublications.min!==25||rules.messagesBetweenPublications.max!==25)
@@ -102,8 +103,13 @@ async function run(page: Page, input: Input) {
     return current;
   };
   if(managed){
-    await seed(state,JSON.parse(JSON.stringify(input)));
-    await load();
+    if(input.second) await seed(state,JSON.parse(JSON.stringify(input)));
+    const config=await load();
+    if(!state.dual){
+      const [first,second]=config.campaigns;
+      if(!first||!second) throw Error("Missing initial campaigns");
+      migrate(state,{...first,mime:""},{...second,mime:""});
+    }
     const nav=page.getByRole("navigation");
     await nav.getByRole("button",{name:"Settings",exact:true}).click();
     await page.getByText(settings!.account,{exact:true}).waitFor();
@@ -257,7 +263,11 @@ async function run(page: Page, input: Input) {
   const adapter={
     async prepare(chat:Chat,id:Campaign){
       if(managed){
-        const post=await material(state.dual!.versions[id]);
+        const post=await material(state.dual!.versions[id]).catch(error=>{
+          if(error.message==="Материал не найден") return undefined;
+          throw error;
+        });
+        if(!post) return {reason:"material_unavailable"};
         message={...post,image:post.image.toJSON(),filename:"banner."+post.mime.split("/")[1]};
         state.dual!.materials[post.version]={text:post.text,version:post.version,mime:post.mime};
       }else message=id===1?input.message:input.second!;

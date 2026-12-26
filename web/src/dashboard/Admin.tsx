@@ -97,6 +97,7 @@ function Editor({
   const [item, setItem] = useState(campaign);
   const [image, setImage] = useState("");
   const [banner, setBanner] = useState<File | null>(null);
+  const [removeBanner, setRemoveBanner] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
     setError("");
@@ -124,13 +125,13 @@ function Editor({
       muted: item.muted.filter((key) => key !== id),
     });
   };
-  const src = banner ? image : item.version ? "/banner/" + item.version : "";
+  const src = banner ? image : item.version && !removeBanner ? "/banner/" + item.version : "";
   return (
     <form
       onSubmit={async (event) => {
         event.preventDefault();
-        if (error || !src) return;
-        if (await execute("campaign", { campaign: item, image, revision }))
+        if (error || !src && !removeBanner && !item.id) return;
+        if (await execute("campaign", { campaign: item, image: removeBanner && !banner ? null : image, revision }))
           cancel();
       }}
     >
@@ -149,9 +150,9 @@ function Editor({
             hint="JPEG, PNG или WebP до 5 МБ"
             accept="image/jpeg,image/png,image/webp"
             maxBytes={5 * 1024 * 1024}
-            required={!item.version}
-            emptyText={item.version ? "Используется текущий баннер" : undefined}
-            onChange={setBanner}
+            required={!item.id}
+            emptyText={item.version && !removeBanner ? "Используется текущий баннер" : undefined}
+            onChange={file => {setBanner(file); setRemoveBanner(false)}}
             validate={async file => {
               try {
                 const bitmap = await createImageBitmap(file);
@@ -161,6 +162,12 @@ function Editor({
               }
             }}
           />
+          {item.version && !banner && <Button variant="ghost" onClick={() => setRemoveBanner(!removeBanner)}>
+            {removeBanner ? "Отменить удаление" : "Удалить текущий баннер"}
+          </Button>}
+          {item.version && (removeBanner || banner) && <p role="status">
+            После сохранения прежний баннер исчезнет из журнала. {removeBanner && "Рассылка перейдёт в черновики."}
+          </p>}
           {error && <span role="alert">{error}</span>}
           <Heading level={3}>Интервал между отправками</Heading>
           <div className={styles.interval}>
@@ -244,8 +251,8 @@ function Editor({
           );
         })}
       <div className={styles.save}>
-        <Button variant="primary" type="submit" disabled={!!error || !src}>
-          {item.status === "active"
+        <Button variant="primary" type="submit" disabled={!!error || !!banner && !src || !item.id && !src}>
+          {removeBanner ? "Удалить баннер и сохранить черновик" : item.status === "active"
             ? "Применить к активной рассылке"
             : "Сохранить черновик"}
         </Button>
@@ -290,9 +297,10 @@ export function Mailings({ config }: { config: Catalog }) {
               return (
                 <article key={item.id} className={styles.item}>
                   <div className={styles.line}>
-                    <PreviewImage src={"/banner/" + item.version} alt={item.name} />
+                    {item.version && <PreviewImage src={"/banner/" + item.version} alt={item.name} />}
                     <div className={styles.grow}>
                       <Heading level={3}>{item.name}</Heading>
+                      {!item.version && <Badge variant="warning">Добавьте баннер</Badge>}
                       <span>
                         {minutesLabel(item)} между отправками · {ready} из{" "}
                         {item.targets.length} чатов
@@ -324,7 +332,7 @@ export function Mailings({ config }: { config: Catalog }) {
                         {item.status === "draft" && (
                           <Button
                             variant="success"
-                            disabled={!ready}
+                            disabled={!ready || !item.version}
                             onClick={() =>
                               admin.execute("activate", { campaign: item })
                             }

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { catalog, db, editPost, material, saveCatalog, validateCampaign } from "./catalog.ts";
+import { catalog, db, saveCampaign, material, saveCatalog, validateCampaign } from "./catalog.ts";
 import type { Destination, Mailing } from "./admin-model.ts";
 import { maxUrl, verify } from "./verify.ts";
 import { assertWritableChat } from "./read-only-sources.ts";
@@ -10,7 +10,7 @@ type Operation={
   action:string;
   campaign:Mailing;
   chat:Destination;
-  image?:string;
+  image?:string|null;
 };
 export async function apply(op:Operation){
   const config=await catalog();
@@ -22,16 +22,17 @@ export async function apply(op:Operation){
     const id=old?.id??Math.max(0,...config.campaigns.map(c=>c.id))+1;
     const item:Mailing={id,name:data.name.trim(),text:data.text,min:data.min,max:data.max,
       targets:data.targets,muted:data.muted,status:old?.status??"draft",version:""};
+    if(op.image===null) item.status="draft";
     validateCampaign(item,config);
     if(config.campaigns.some(c=>c.id!==id&&c.status!=="archived"&&c.name.toLowerCase()===item.name.toLowerCase()))
       throw Error("Название уже используется");
-    item.version=await editPost(item.text,old,op.image);
-    if(old) Object.assign(old,item);
-    else config.campaigns.push(item);
+    await saveCampaign(config,item,old,op.image);
+    return;
   }else if(["archive","activate","restore"].includes(op.action)){
     const campaign=config.campaigns.find(c=>c.id===op.campaign.id);
     if(!campaign) throw Error("Рассылка не найдена");
     if(op.action==="activate"&&campaign.status!=="draft") throw Error("Сначала восстановите черновик");
+    if(op.action==="activate"&&!campaign.version) throw Error("Добавьте баннер перед запуском");
     campaign.status=op.action==="activate"?"active":op.action==="restore"?"draft":"archived";
     validateCampaign(campaign,config);
   }else{

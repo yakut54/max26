@@ -6,6 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { statePath } from "./history.ts";
 import { canRecover, workWindow } from "./recovery.ts";
 import { formatTime, type State } from "./scheduler.ts";
+import { catalog, seed, db } from "./catalog.ts";
 
 const configPath="/profile/max26-worker.json";
 const stopPath="/profile/max26-stop";
@@ -16,6 +17,15 @@ const state=async():Promise<State>=>JSON.parse(await readFile(statePath,"utf8"))
 async function save(config:Config){
   await writeFile(configPath+".tmp",JSON.stringify(config),{mode:0o600,flush:true});
   await rename(configPath+".tmp",configPath);
+}
+async function managedPayload(payload:string,current:State){
+  const input=JSON.parse(Buffer.from(payload,"base64").toString("utf8"));
+  if(!process.env.DATABASE_URL||(!input.second&&!input.managed)) return payload;
+  if(input.rules.account!=="Y"||input.rules.messagesBetweenPublications.min!==25||
+    input.rules.messagesBetweenPublications.max!==25) throw Error("Invalid rules");
+  if(input.second) await seed(current,input);
+  if(!(await catalog())) throw Error("Missing campaign catalog");
+  return Buffer.from(JSON.stringify({rules:input.rules,managed:true})).toString("base64");
 }
 async function supervise(config:Config) {
   while(!await stopped()){
@@ -67,20 +77,28 @@ async function main(){
       for await(const chunk of process.stdin) chunks.push(chunk);
       const payload=Buffer.concat(chunks).toString("ascii").trim();
       const input=JSON.parse(Buffer.from(payload,"base64").toString("utf8"));
-      if(input.rules.account!=="Y"||!input.message.image.data.length) throw Error("Invalid payload");
+      if(input.rules.account!=="Y"||!input.managed&&!input.message?.image?.data?.length) throw Error("Invalid payload");
       const {dailyStartHour:startHour,dailyStopHour:stopHour}=input.rules;
       const current=await state();
       if(current.pending||current.run?.status==="stopped") throw Error("Unconfirmed publication or stopped run");
-      if(current.dual&&!input.second) throw Error("Dual configuration required");
+      if(current.dual&&!input.second&&!input.managed) throw Error("Dual configuration required");
       if(input.second&&(!input.second.image?.data?.length||!input.second.text||!input.second.version||
         input.message.version===input.second.version||input.rules.messagesBetweenPublications.min!==25||
         input.rules.messagesBetweenPublications.max!==25)) throw Error("Invalid second campaign");
       const {start,end}=workWindow(Date.now(),startHour,stopHour);
-      await save({payload,end,startHour,stopHour,failures:0});
+      await save({payload:await managedPayload(payload,current),end,startHour,stopHour,failures:0});
       console.log("Начало",formatTime(start),"Остановка",formatTime(end));
       return;
     }
-    if(await exists(configPath)) await supervise(JSON.parse(await readFile(configPath,"utf8")));
-  } finally {lock.close()}
+    if(await exists(configPath)){
+      const config:Config=JSON.parse(await readFile(configPath,"utf8"));
+      const payload=await managedPayload(config.payload,await state());
+      if(payload!==config.payload){
+        config.payload=payload;
+        await save(config);
+      }
+      await supervise(config);
+    }
+  } finally {lock.close();await db.end()}
 }
 main().catch(()=>{console.error(formatTime(Date.now()),"Автозапуск остановлен");process.exitCode=1});

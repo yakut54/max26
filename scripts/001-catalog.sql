@@ -10,9 +10,10 @@ CREATE TABLE IF NOT EXISTS max26_material (
   html text NOT NULL,
   mime text NOT NULL,
   bold integer NOT NULL,
-  image bytea NOT NULL,
+  image bytea,
   PRIMARY KEY (workspace, version)
 );
+ALTER TABLE max26_material ALTER COLUMN image DROP NOT NULL;
 CREATE TABLE IF NOT EXISTS max26_post_link (
   workspace text NOT NULL,
   ref text NOT NULL,

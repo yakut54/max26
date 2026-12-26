@@ -8,13 +8,13 @@ import type { State } from "./scheduler.ts";
 export const workspace=process.env.MAX26_WORKSPACE??"max26-Y";
 export const db=new pg.Pool({connectionString:process.env.DATABASE_URL,max:3,connectionTimeoutMillis:5000});
 type Post={text:string;html:string;image:Buffer;mime:string;version:string;bold:number};
-export async function material(version:string):Promise<Post>{
-  const result=await db.query("SELECT caption AS text,html,image,mime,version,bold FROM max26_material WHERE workspace=$1 AND version=$2",[workspace,version]);
+export async function material(version:string,client:pg.Pool|pg.PoolClient=db):Promise<Post>{
+  const result=await client.query("SELECT caption AS text,html,image,mime,version,bold FROM max26_material WHERE workspace=$1 AND version=$2 AND image IS NOT NULL",[workspace,version]);
   if(!result.rows.length) throw Error("Материал не найден");
   return result.rows[0];
 }
-async function storePost(post:Post){
-  await db.query("INSERT INTO max26_material(workspace,version,caption,html,mime,bold,image) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING",
+async function storePost(post:Post,client:pg.Pool|pg.PoolClient=db){
+  await client.query("INSERT INTO max26_material(workspace,version,caption,html,mime,bold,image) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (workspace,version) DO UPDATE SET image=EXCLUDED.image WHERE max26_material.image IS NULL",
     [workspace,post.version,post.text,post.html,post.mime,post.bold,post.image]);
 }
 export async function seed(state:State,input:{message:Post;second:Post;rules:{account:string}}){
@@ -38,8 +38,8 @@ export async function catalog():Promise<Catalog|undefined>{
   const row=result.rows[0];
   return row?{...row.settings,revision:row.revision}:undefined;
 }
-export async function saveCatalog({revision,...settings}:Catalog){
-  const result=await db.query("UPDATE max26_catalog SET settings=$1,revision=revision+1 WHERE workspace=$2 AND revision=$3",
+export async function saveCatalog({revision,...settings}:Catalog,client:pg.Pool|pg.PoolClient=db){
+  const result=await client.query("UPDATE max26_catalog SET settings=$1,revision=revision+1 WHERE workspace=$2 AND revision=$3",
     [settings,workspace,revision]);
   if(!result.rowCount) throw Error("Данные изменились. Откройте форму заново.");
 }
@@ -55,8 +55,10 @@ export function validateCampaign(c:Mailing,config:Catalog){
 function escapeHtml(text:string){
   return text.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
 }
-export async function editPost(text:string,old:Mailing|undefined,image?:string){
-  const previous=old?await material(old.version):undefined;
+async function editPost(client:pg.PoolClient,text:string,old:Mailing|undefined,image?:string){
+  const previous=old?.version?await material(old.version,client):old?.captionVersion?
+    (await client.query("SELECT caption AS text,html,bold FROM max26_material WHERE workspace=$1 AND version=$2",
+      [workspace,old.captionVersion])).rows[0]:undefined;
   if(!image&&previous?.text===text) return previous.version;
   const match=image?.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
   if(image&&!match) throw Error("Выберите JPEG, PNG или WebP");
@@ -68,6 +70,37 @@ export async function editPost(text:string,old:Mailing|undefined,image?:string){
   if(!valid) throw Error("Формат баннера не совпадает с содержимым");
   const html=previous?.text===text?previous.html:escapeHtml(text).replace(/https?:\/\/[^\s<>]+/g,url=>'<a href="'+url+'">'+url+'</a>').replaceAll("\n","<br>");
   const version=createHash("sha256").update(html).update(bytes).digest("hex");
-  await storePost({version,text,html,mime,image:bytes,bold:previous?.text===text?previous.bold:0});
+  await storePost({version,text,html,mime,image:bytes,bold:previous?.text===text?previous.bold:0},client);
   return version;
+}
+
+export async function saveCampaign(config:Catalog,item:Mailing,old:Mailing|undefined,image?:string|null){
+  const client=await db.connect();
+  try{
+    await client.query("BEGIN");
+    const locked=await client.query("SELECT revision FROM max26_catalog WHERE workspace=$1 FOR UPDATE",[workspace]);
+    if(locked.rows[0]?.revision!==config.revision) throw Error("Данные изменились. Откройте форму заново.");
+    if(image===null){
+      if(!old?.version) throw Error("Баннер уже удалён");
+      item.status="draft";
+      item.version="";
+      item.captionVersion=old.version;
+    }else if(old&&!old.version&&!image){
+      item.version="";
+      item.captionVersion=old.captionVersion;
+    }else{
+      item.version=await editPost(client,item.text,old,image);
+    }
+    if(old) Object.assign(old,item,{captionVersion:item.captionVersion});
+    else config.campaigns.push(item);
+    await saveCatalog(config,client);
+    const retained=config.campaigns.map(c=>c.version).filter(Boolean);
+    await client.query("UPDATE max26_material SET image=NULL WHERE workspace=$1 AND image IS NOT NULL AND NOT (version=ANY($2::text[]))",[workspace,retained]);
+    await client.query("COMMIT");
+  }catch(error){
+    await client.query("ROLLBACK");
+    throw error;
+  }finally{
+    client.release();
+  }
 }

@@ -22,6 +22,7 @@ export type Mailing={
   id:number;
   name:string;
   version:string;
+  captionVersion?:string;
   text:string;
   min:number;
   max:number;
