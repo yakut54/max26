@@ -29,10 +29,18 @@ export async function captureLink(page:Page,entry:Pick<Entry,"chatId"|"key">){
   });
   let url="";
   try{
-    await bubble.click({button:"right",timeout:2500});
+    // A long caption can place the action button above the viewport when the bubble is centered.
+    const bounds=await bubble.boundingBox({timeout:2500});
+    if(!bounds) return;
+    await bubble.click({button:"right",timeout:2500,position:{
+      x:Math.min(85,bounds.width/2),y:Math.min(90,bounds.height/2)
+    }});
     const actions=row.getByRole("button",{name:"Message actions",exact:true});
     await copy.or(actions).first().waitFor({timeout:2000});
-    if(!await copy.isVisible()) await actions.click({timeout:2000});
+    if(!await copy.isVisible()){
+      await actions.click({timeout:2000});
+      if(!await copy.isVisible()&&await actions.isVisible()) await actions.click({timeout:2000});
+    }
     await copy.click({timeout:2500});
   }finally{
     url=await page.evaluate(()=>(window as Window & {restoreCopy?:()=>string}).restoreCopy?.()??"");
