@@ -1,6 +1,7 @@
 .git
 node_modules
 message
+images/
 .env
 .env.*
 !.env.example
