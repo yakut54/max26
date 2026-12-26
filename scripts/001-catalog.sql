@@ -13,3 +13,9 @@ CREATE TABLE IF NOT EXISTS max26_material (
   image bytea NOT NULL,
   PRIMARY KEY (workspace, version)
 );
+CREATE TABLE IF NOT EXISTS max26_post_link (
+  workspace text NOT NULL,
+  ref text NOT NULL,
+  url text NOT NULL,
+  PRIMARY KEY (workspace, ref)
+);

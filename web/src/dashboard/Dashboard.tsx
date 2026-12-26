@@ -5,6 +5,7 @@ import {
   Countdown,
   Icon,
   Input,
+  Link,
   Pagination,
   Progress,
   Select,
@@ -539,6 +540,13 @@ export function Dashboard() {
                         <Badge variant="success">
                           {sourceLabel(record.source)}
                         </Badge>
+                        {record.ref&&<Link
+                          className={styles.postLink}
+                          href={record.postUrl??"/post/"+record.ref}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={event=>event.stopPropagation()}
+                        >Открыть пост</Link>}
                       </summary>
                       {material ? (
                         <div className={styles.material}>

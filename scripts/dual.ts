@@ -72,6 +72,7 @@ export type Adapter = {
   save(state:State):Promise<void>;
   paused(id:Campaign):Promise<boolean>;
   pausedAll?():Promise<boolean>;
+  afterConfirm?(chat:Chat,key:string):Promise<void>;
 };
 
 export async function processChat(state:State,rules:Rules,adapter:Adapter,chat:Chat,id:Campaign,end:number,
@@ -119,6 +120,10 @@ export async function processChat(state:State,rules:Rules,adapter:Adapter,chat:C
     dual.waitReason="interval";
     delete state.pending;
     delete dual.pending;
+    if(adapter.afterConfirm){
+      await adapter.save(state);
+      await adapter.afterConfirm(chat,key).catch(()=>{});
+    }
   }
   return true;
 }

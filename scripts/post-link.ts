@@ -1,0 +1,85 @@
+import { postRef, validPostUrl } from "./post-ref.ts";
+import { chromium, type Page } from "playwright";
+import { readFile } from "node:fs/promises";
+import type { Entry, State } from "./scheduler.ts";
+import { journalFor } from "./scheduler.ts";
+import { db, workspace } from "./catalog.ts";
+import { statePath } from "./history.ts";
+
+export async function captureLink(page:Page,entry:Pick<Entry,"chatId"|"key">){
+  const ref=postRef(entry);
+  if(!ref||new URL(page.url()).pathname!==entry.chatId) return;
+  const row=page.locator('main [data-window-chat-key="'+entry.key+'"]');
+  const bubble=row.locator('[data-bubbles-variant="outgoing"]');
+  if(await bubble.count()!==1) return;
+  const copy=page.getByText(/^(Copy message link|Скопировать ссылку на сообщение)$/i);
+  // Capture only the link from the MAX menu, leaving the host clipboard untouched.
+  await page.evaluate(()=>{
+    const clipboard=navigator.clipboard;
+    const previous=Object.getOwnPropertyDescriptor(clipboard,"writeText");
+    const target=window as Window & {restoreCopy?:()=>string};
+    let value="";
+    Object.defineProperty(clipboard,"writeText",{configurable:true,value:async(text:string)=>{value=text}});
+    target.restoreCopy=()=>{
+      if(previous) Object.defineProperty(clipboard,"writeText",previous);
+      else Reflect.deleteProperty(clipboard,"writeText");
+      delete target.restoreCopy;
+      return value;
+    };
+  });
+  let url="";
+  try{
+    await bubble.click({button:"right",timeout:2500});
+    const actions=row.getByRole("button",{name:"Message actions",exact:true});
+    await copy.or(actions).first().waitFor({timeout:2000});
+    if(!await copy.isVisible()) await actions.click({timeout:2000});
+    await copy.click({timeout:2500});
+  }finally{
+    url=await page.evaluate(()=>(window as Window & {restoreCopy?:()=>string}).restoreCopy?.()??"");
+    await page.keyboard.press("Escape").catch(()=>{});
+  }
+  if(!validPostUrl(url,entry.chatId)) return;
+  await db.query("INSERT INTO max26_post_link(workspace,ref,url) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[workspace,ref,url]);
+  return url;
+}
+
+async function lookup(ref:string){
+  const state:State=JSON.parse(await readFile(statePath,"utf8"));
+  const entry=journalFor(state).find(item=>postRef(item)===ref);
+  if(!entry) return;
+  const saved=await db.query("SELECT url FROM max26_post_link WHERE workspace=$1 AND ref=$2",[workspace,ref]);
+  if(saved.rows[0]&&validPostUrl(saved.rows[0].url,entry.chatId)) return saved.rows[0].url;
+  const browser=await chromium.connectOverCDP("http://127.0.0.1:9222");
+  const page=await browser.contexts()[0].newPage();
+  page.setDefaultTimeout(5000);
+  try{
+    await page.goto("https://web.max.ru"+entry.chatId,{waitUntil:"domcontentloaded",timeout:12000});
+    const rows=page.locator("main [data-window-chat-key]");
+    await rows.first().waitFor();
+    for(let step=0;step<60;step++){
+      if(new URL(page.url()).pathname!==entry.chatId) return;
+      const keys=await rows.evaluateAll(items=>items.map(item=>item.getAttribute("data-window-chat-key")));
+      if(keys.includes(entry.key)) return await captureLink(page,entry);
+      const first=keys[0];
+      if(!first||Number(first)>Number(entry.key)) return;
+      await rows.first().hover();
+      await page.mouse.wheel(0,-500);
+      const moved=await page.waitForFunction(key=>document.querySelector("main [data-window-chat-key]")?.getAttribute("data-window-chat-key")!==key,first,{timeout:1500}).then(()=>true,()=>false);
+      if(!moved) return;
+    }
+  }finally{
+    await page.close().catch(()=>{});
+    await browser.close();
+  }
+}
+
+if(import.meta.main){
+  try{
+    const url=await lookup(process.argv[2]);
+    if(url) console.log(url);
+  }catch{
+    process.exitCode=1;
+  }finally{
+    await db.end();
+  }
+}

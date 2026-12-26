@@ -4,13 +4,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { journalFor, type State } from "./scheduler.ts";
 // Static import: a dynamic one would deadlock on the pause.ts <-> history.ts cycle.
 import { pauseRequested } from "./pause.ts";
-import { catalog } from "./catalog.ts";
+import { catalog, db, workspace } from "./catalog.ts";
+import { postRef, validPostUrl } from "./post-ref.ts";
 import { queue, queues } from "./dual.ts";
 import type { Catalog } from "./admin-model.ts";
 
 export const statePath = "/profile/max26-publications-Y.json";
 
-export function report(state: State,config?:Catalog) {
+export function report(state: State,config?:Catalog,links=new Map<string,string>()) {
   const journal = journalFor(state);
   const dual=state.dual;
   const first=dual?.first??state;
@@ -39,7 +40,12 @@ export function report(state: State,config?:Catalog) {
       second:dual?.second.checks[id],
       shared:dual?.shared[id]?queues(dual).map(q=>q.checks[id]).filter(c=>c?.shared!==undefined)
         .sort((a,b)=>b.at-a.at)[0]?.shared:undefined,
-      entries:journal.filter(entry => entry.chatId===id).map(({at,source,threshold,campaign,version})=>({at,source,threshold,campaign,version}))
+      entries:journal.filter(entry => entry.chatId===id).map(entry=>{
+        const {at,source,threshold,campaign,version}=entry;
+        const ref=postRef(entry);
+        const url=ref&&links.get(ref);
+        return {at,source,threshold,campaign,version,ref,postUrl:url&&validPostUrl(url,id)?url:undefined};
+      })
     }))
   };
 }
@@ -67,7 +73,12 @@ async function follow() {
         socket.once("connect",()=>{ socket.destroy(); resolve(true); });
         socket.once("error",()=>resolve(false));
       });
-      console.log(raw ? JSON.stringify({...report(JSON.parse(raw),config),pauses,pause,pauseSecond,pauseAll,workerOnline}) : "null");
+      const links=new Map<string,string>();
+      if(config){
+        const result=await db.query("SELECT ref,url FROM max26_post_link WHERE workspace=$1",[workspace]);
+        for(const row of result.rows) links.set(row.ref,row.url);
+      }
+      console.log(raw ? JSON.stringify({...report(JSON.parse(raw),config,links),pauses,pause,pauseSecond,pauseAll,workerOnline}) : "null");
       previous = version;
       lastUpdate = Date.now();
     }

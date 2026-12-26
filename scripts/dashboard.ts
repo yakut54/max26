@@ -120,6 +120,19 @@ const server = createServer(async (req,res)=>{
   } else if (req.url==="/") {
     if(!await asset(res,"index.html",assetTypes[".html"]!,"no-store"))
       res.writeHead(503,{"Content-Type":"text/plain"}).end("Web build not found. Run: npm run build:web");
+  } else if(/^\/post\/[a-f0-9]{64}$/.test(req.url??"")){
+    const ref=req.url!.slice(6);
+    const chat=latest?.chats.find(item=>item.entries.some(entry=>entry.ref===ref));
+    if(!chat) return res.writeHead(404).end();
+    const entry=chat.entries.find(item=>item.ref===ref)!;
+    const url=entry.postUrl??await execute("docker",["compose","exec","-T","browser","node","scripts/post-link.ts",ref],
+      {windowsHide:true,timeout:60000,maxBuffer:4096}).then(result=>result.stdout.trim(),()=>"");
+    const prefix="https://max.ru/c"+chat.id+"/";
+    if(url.startsWith(prefix)&&/^[A-Za-z0-9_-]+$/.test(url.slice(prefix.length))){
+      return res.writeHead(302,{Location:url,"Referrer-Policy":"no-referrer"}).end();
+    }
+    res.writeHead(404,{"Content-Type":"text/plain; charset=utf-8"}).end(
+      "MAX не вернул ссылку на этот пост. Проверьте доступ к чату и повторите попытку.");
   } else if(req.url==="/events") {
     res.writeHead(200,{"Content-Type":"text/event-stream; charset=utf-8"});
     clients.add(res);

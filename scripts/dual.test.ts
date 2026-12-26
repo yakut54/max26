@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { migrate, scheduleDual, processChat } from "./dual.ts";
 import { checkCounts } from "./dual-count.ts";
 import { report } from "./history.ts";
+import { postRef, validPostUrl } from "./post-ref.ts";
 import type { State, Campaign } from "./scheduler.ts";
 
 const rules={
@@ -125,6 +126,30 @@ test("independent pauses preserve the cursor and both paused queues do no work",
   paused.delete(1);
   await scheduleDual(s,rules,adapter,302000,clock);
   assert.equal(visits[19],"1-5");
+});
+test("post links belong to a single journal entry and never expose the raw key",()=>{
+  const s=state();
+  const entry={chatId:"/-123",key:"-1798267989479",threshold:25,at:123,source:"confirmed" as const};
+  s.chats=[{id:entry.chatId,name:"chat"}];
+  s.journal=[entry];
+  const ref=postRef(entry)!;
+  const url="https://max.ru/c/-123/abc_def";
+  assert.equal(validPostUrl(url,entry.chatId),true);
+  assert.equal(validPostUrl(url,"/-124"),false);
+  assert.equal(validPostUrl(url+"/other",entry.chatId),false);
+  assert.equal(postRef({...entry,key:"bad"}),undefined);
+  const result=report(s,undefined,new Map([[ref,url]])).chats[0].entries[0];
+  assert.equal(result.postUrl,url);
+  assert.equal(result.ref,ref);
+  assert.equal("key" in result,false);
+});
+test("failure to copy a link cannot repeat an already confirmed send",async()=>{
+  const {s,adapter,clock,sent}=simulation();
+  adapter.prepare=async()=>({reason:"ready",count:25,shared:10});
+  await scheduleDual(s,rules,{...adapter,afterConfirm:async()=>{throw Error("Unavailable")}},1000,clock);
+  assert.equal(sent.length,1);
+  assert.equal(s.journal?.length,1);
+  assert.equal(s.pending,undefined);
 });
 
 test("an uncertain send blocks both campaigns across restart",async()=>{

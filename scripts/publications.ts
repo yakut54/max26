@@ -15,6 +15,7 @@ import { assertWritableChat } from "./read-only-sources.ts";
 import { seed, catalog, material, saveCatalog } from "./catalog.ts";
 import { inspect, needsDailyCheck, applyVerification } from "./verify.ts";
 import { waitForChat, LoadingTimeout } from "./max-ready.ts";
+import { captureLink } from "./post-link.ts";
 import { scheduleIndependent } from "./independent.ts";
 import { destinations, type Catalog } from "./admin-model.ts";
 
@@ -264,6 +265,7 @@ async function run(page: Page, input: Input) {
       return result===true?{reason:"ready",count:25,shared:10,threshold:25}:result;
     },
     send:(chat:Chat,_id:Campaign,allowed:()=>boolean)=>send(chat,allowed),
+    afterConfirm:managed?async(chat:Chat,key:string)=>{await captureLink(page,{chatId:chat.id,key})}:undefined,
     save,paused:pauseRequested,pausedAll:()=>pauseRequested("all")
   };
   if(!live){

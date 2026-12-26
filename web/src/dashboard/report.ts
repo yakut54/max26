@@ -10,6 +10,8 @@ export type Check = {
 };
 
 export type Entry = {
+  ref?:string;
+  postUrl?:string;
   at: number | null;
   source: "snapshot" | "confirmed";
   threshold: number;

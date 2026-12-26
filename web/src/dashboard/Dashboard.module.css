@@ -32,7 +32,8 @@
 .chatName small{display:flex;align-items:center;gap:4px;font-weight:400}
 .chat>div>small{display:none}
 .cell small{font-size:12px}
-.entry summary{grid-template-columns:1.5fr .8fr 1fr .8fr;cursor:pointer}
+.entry summary{grid-template-columns:1.5fr .8fr 1fr .8fr auto;cursor:pointer}
+.postLink{white-space:nowrap;padding:8px 0}
 .entry summary:hover{background:var(--color-row-hover)}
 .entry summary b{overflow-wrap:anywhere}
 .material{display:flex;gap:20px;padding:16px 20px;align-items:flex-start}
@@ -61,6 +62,7 @@
 .chat>div:first-of-type{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;border-block:1px solid var(--color-border);padding:8px 0}
 .chat>div:first-of-type small{margin:0}
 .entry summary{grid-template-columns:1fr auto;gap:8px}.entry summary span:last-child{grid-column:1/-1}
+.entry summary .postLink{justify-self:end}
 .material{flex-direction:column;padding:14px}.material img{width:100%;max-width:260px}
 .tools>div{min-width:100%}
 }
