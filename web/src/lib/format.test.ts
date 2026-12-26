@@ -18,6 +18,8 @@ test("timestamps follow Novosibirsk time",()=>{
 
 test("countdown rounds up to whole seconds and never goes negative",()=>{
   assert.equal(formatCountdown(742000,"Проверка чата"),"12 мин 22 сек");
+  assert.equal(formatCountdown(7200000,"Сейчас"),"2 ч 00 мин 00 сек");
+  assert.equal(formatCountdown(3661000,"Сейчас"),"1 ч 01 мин 01 сек");
   assert.equal(formatCountdown(1000,"Проверка чата"),"0 мин 01 сек");
   assert.equal(formatCountdown(0,"Проверка чата"),"Проверка чата");
   assert.equal(formatCountdown(-5000,"Проверка чата"),"Проверка чата");

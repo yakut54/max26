@@ -10,5 +10,9 @@ export const clock = (value:number) => timeOfDay.format(value);
 
 export function formatCountdown(ms:number, zero:string) {
   const seconds=Math.max(0,Math.ceil(ms/1000));
+  if(seconds>=3600){
+    const minutes=String(Math.floor(seconds/60)%60).padStart(2,"0");
+    return Math.floor(seconds/3600)+" ч "+minutes+" мин "+String(seconds%60).padStart(2,"0")+" сек";
+  }
   return seconds ? Math.floor(seconds/60)+" мин "+String(seconds%60).padStart(2,"0")+" сек" : zero;
 }

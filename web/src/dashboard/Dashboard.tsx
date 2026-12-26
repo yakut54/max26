@@ -13,6 +13,7 @@ import {
   Progress,
   Select,
   StatusPill,
+  StatCard,
   SummaryCard,
 } from "../ui/index.ts";
 import { useNow } from "../lib/hooks.ts";
@@ -96,6 +97,21 @@ function CampaignCard({
   );
   const version = item?.version??report.dual?.versions[id];
   const cursor = queue?.cursor ?? 0;
+  const paused = !!data?.pause || !!queue?.pausedAt;
+  const frozenAt = report.dual?.pausedAt;
+  const end = report.run?.end ?? 0;
+  const showTimer = running && online && !!targets.length && !sending && !needsReview(report);
+  const waiting = nextAt > (frozenAt ?? now);
+  const timerLabel = paused ? "Отправка приостановлена"
+    : locked ? "Общая пауза"
+    : waiting ? "До возможной отправки" : "Следующая проверка";
+  const timerValue = paused ? "После возобновления"
+    : locked && !frozenAt ? "Останавливается…"
+    : nextAt >= end ? "В следующий рабочий день"
+    : waiting ? <Countdown deadline={nextAt} now={now} zero="Сейчас"
+        frozen={frozenAt === undefined ? null : Math.max(0, nextAt - frozenAt)} />
+    : locked ? "После возобновления"
+    : current ? "Проверяем чат" : "В очереди";
   const status = !enabled
     ? "Подготовлена"
     : sending
@@ -137,8 +153,6 @@ function CampaignCard({
         label: sending ? "Отправляем в" : "Следующий чат",
         value: sending ? report.chats.find(chat => chat.id === report.pending)?.name :
           enabled ? report.chats.find(c=>c.id===targets[cursor])?.name??"—" : "—",
-        note: !sending && running && online && !locked && !data?.pause && !!targets.length &&
-          (nextAt > now ? "Не раньше " + (nextAt>=report.run!.end?stamp(nextAt):clock(nextAt)) : current?"Проверка чата":"Ожидает свободного окна"),
       }}
       actions={
         <>
@@ -165,6 +179,12 @@ function CampaignCard({
         value={cursor}
         max={targets.length}
         aria-label={"Проверено чатов в рассылке " + id}
+      />}
+      {showTimer && <StatCard tone="soft" label={timerLabel}
+        value={<span role="timer" aria-label={"Рассылка " + id + " · " + timerLabel}>{timerValue}</span>}
+        note={waiting && !locked && nextAt < end
+          ? (paused ? "При возобновлении — не раньше " : "Не раньше ") + clock(nextAt)
+          : undefined}
       />}
     </SummaryCard>
   );
@@ -314,15 +334,6 @@ export function Dashboard() {
         );
       return true;
     }) ?? [];
-  const deadline=report?.config?Math.min(...campaigns.filter(id=>!report.pauses?.[id]&&targetIds(report,id).length)
-    .map(id=>Math.max(report.nextAt,report.queues?.[id]?.nextAt??0))):report?.nextAt??0;
-  const waiting =
-    report?.run?.status === "running" &&
-    deadline > now &&
-    deadline < report.run.end &&
-    online &&
-    report.workerOnline !== false &&
-    !locked && !report.pending && !(!report.config && report.pause && (!report.dual || report.pauseSecond));
   return (
     <main className={styles.main}>
       <header className={styles.header}>
@@ -409,20 +420,7 @@ export function Dashboard() {
                 <span>
                   Рабочее время <b>06:00–23:00</b>
                 </span>
-                {waiting && (
-                  <span>
-                    {report.dual?.waitReason === "empty"
-                      ? "Пауза после пустого круга"
-                      : "До следующей проверки"}{" "}
-                    <b>
-                      <Countdown
-                        now={now}
-                        deadline={deadline}
-                        zero="Сейчас"
-                      />
-                    </b>
-                  </span>
-                )}
+                <span>Для отправки нужны 25 и 10 чужих сообщений</span>
               </div>
               {latest && (
                 <Button variant="plain"
