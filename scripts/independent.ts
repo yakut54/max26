@@ -5,7 +5,7 @@ import {
   sendingAllowed,
   type Catalog,
 } from "./admin-model.ts";
-import type { Rules, State } from "./scheduler.ts";
+import { nextPassAt, type Rules, type State } from "./scheduler.ts";
 import { needsDailyCheck } from "./verify.ts";
 
 type Clock = {
@@ -172,8 +172,7 @@ export async function scheduleIndependent(
     if (q.cursor >= q.targets!.length) {
       q.cursor = 0;
       q.pass++;
-      if (!q.sentInPass) q.nextAt = clock.now() + 300000;
-      q.sentInPass = false;
+      q.nextAt = nextPassAt(clock.now(), q.nextAt);
     }
     await adapter.save(state);
   }

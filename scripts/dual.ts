@@ -1,11 +1,10 @@
-import { journalFor, type Campaign, type Check, type Material, type Publication, type State, type Chat, type Rules } from "./scheduler.ts";
+import { journalFor, nextPassAt, type Campaign, type Check, type Material, type Publication, type State, type Chat, type Rules } from "./scheduler.ts";
 
 export type Queue = {
   nextAt?:number;
   interval?:string;
   lastSent?:number;
   targets?:string[];
-  sentInPass?:boolean;
   history:Record<string,Publication>;
   checks:Record<string,Check>;
   cursor:number;
@@ -114,7 +113,6 @@ export async function processChat(state:State,rules:Rules,adapter:Adapter,chat:C
     dual.sentInRound=true;
     if(q.interval){
       q.lastSent=at;
-      q.sentInPass=true;
       q.nextAt=at+1000*draw(rules.sendIntervalSeconds.min,rules.sendIntervalSeconds.max+1);
       dual.nextAt=at+60000;
     }else dual.nextAt=at+1000*draw(rules.sendIntervalSeconds.min,rules.sendIntervalSeconds.max+1);
@@ -183,10 +181,8 @@ export async function scheduleDual(state:State,rules:Rules,adapter:Adapter,end:n
       const next=active.find(candidate=>!dual.completed.includes(candidate));
       if(next) dual.active=next;
       else{
-        if(!dual.sentInRound){
-          dual.nextAt=clock.now()+300000;
-          dual.waitReason="empty";
-        }
+        dual.nextAt=nextPassAt(clock.now(),dual.nextAt);
+        dual.waitReason=dual.sentInRound?"interval":"empty";
         dual.sentInRound=false;
         dual.completed=[];
         dual.active=active[0];

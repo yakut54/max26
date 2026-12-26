@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { schedule, countAfter, restorePublication, updateThresholds, type State } from "./scheduler.ts";
+import { schedule, nextPassAt, countAfter, restorePublication, updateThresholds, type State } from "./scheduler.ts";
 import { report } from "./history.ts";
 import { continuous, prepend, reachedThreshold, accumulate, firstPublicationCount } from "./chat-history.ts";
 import { canRecover, workWindow } from "./recovery.ts";
@@ -30,7 +30,6 @@ test("only restrictions on links count in pinned text",()=>{
 
 const rules = {
   sendIntervalSeconds: {min:60,max:180},
-  iterationIntervalMinutes: {min:30,max:60},
   messagesBetweenPublications: {min:25,max:30}
 };
 const initial = (): State => ({chats:[{id:"1",name:"A"},{id:"2",name:"A"}],history:{},cursor:0,nextAt:0});
@@ -41,6 +40,15 @@ test("restoring any chat preserves its threshold and does not duplicate history"
   assert.equal(state.history["2"].threshold,38);
   assert.equal(state.journal?.length,1);
   assert.equal(state.history["1"],undefined);
+});
+test("the pause uses the local completion time and preserves a longer send interval",()=>{
+  const midnight=Date.parse("2026-12-27T00:00:00+07:00");
+  const morning=midnight+6*3600000;
+  assert.equal(nextPassAt(midnight-1),midnight-1+900000);
+  assert.equal(nextPassAt(midnight),midnight+1800000);
+  assert.equal(nextPassAt(morning-1),morning-1+1800000);
+  assert.equal(nextPassAt(morning),morning+900000);
+  assert.equal(nextPassAt(midnight,midnight+7200000),midnight+7200000);
 });
 test("separate chats, delay, iteration and cutoff", async () => {
   let now = 0;
@@ -54,7 +62,7 @@ test("separate chats, delay, iteration and cutoff", async () => {
   assert.deepEqual(times,[0,60000]);
   assert.equal(now,2000000);
   assert.equal(state.history["1"].threshold,25);
-  assert.deepEqual(state.visits?.map(x=>x.pass),[1,1,2,2]);
+  assert.deepEqual(state.visits?.map(x=>x.pass),[1,1,2,2,3,3]);
 });
 test("lowering the range changes only out-of-range thresholds and keeps counts",()=>{
   const state=initial();

@@ -9,7 +9,7 @@ import { approvedAfterCheck, maxUrl,rulesFor, sameRules, needsDailyCheck, applyV
 import { stableValue, LoadingTimeout } from "./max-ready.ts";
 import type { State } from "./scheduler.ts";
 
-const rules={sendIntervalSeconds:{min:60,max:180},iterationIntervalMinutes:{min:30,max:60},
+const rules={sendIntervalSeconds:{min:60,max:180},
   messagesBetweenPublications:{min:25,max:25}};
 function fixture(){
   let now=0;
@@ -33,7 +33,7 @@ test("each mailing runs on its own clock with one shared account floor",async()=
   const {sent,run,dual}=fixture();
   await run(7300000);
   assert.deepEqual(sent.filter(([id])=>id===2),[[2,60000],[2,7260000]]);
-  assert.equal(sent.filter(([id])=>id===1).length,120);
+  assert.equal(sent.filter(([id])=>id===1).length,9);
   assert.equal(dual.second.nextAt,14460000);
   for(let i=1;i<sent.length;i++) assert.ok(sent[i][1]-sent[i-1][1]>=60000);
 });
@@ -56,10 +56,10 @@ test("empty passes wait independently, disabled and archived targets are skipped
   adapter.prepare=async(_,id)=>id===1?{reason:"threshold",count:2}:{reason:"ready",count:25,shared:10};
   await run(5000);
   assert.deepEqual(sent,[[2,0]]);
-  assert.equal(dual.first.nextAt,300000);
+  assert.equal(dual.first.nextAt,900000);
   config.chats[0].disabled=true;
   config.revision++;
-  await run(301000);
+  await run(901000);
   assert.deepEqual(dual.first.targets,[]);
   assert.equal(dual.first.pass,2);
 });
@@ -117,8 +117,8 @@ test("a daily sending time may cross midnight and stops exactly at its end",asyn
   await run(68402000);
   const own=sent.filter(([id])=>id===1).map(([,at])=>at);
   assert.equal(own[0],57600000);
-  assert.equal(own.at(-1),68340000);
-  assert.equal(own.length,180);
+  assert.equal(own.at(-1),66600000);
+  assert.equal(own.length,8);
   assert.ok(own.some(at=>at>=61200000),"the sending continues after the midnight");
   assert.ok(idles.includes(false),"an active campaign keeps the page checks");
   assert.equal(idles.at(-1),true,"the wait is idle again after 02:00");
@@ -131,8 +131,8 @@ test("a campaign sends only inside its lifetime",async()=>{
   await run(10000000);
   const own=sent.filter(([id])=>id===1).map(([,at])=>at);
   assert.equal(own[0],3600000);
-  assert.equal(own.at(-1),7140000);
-  assert.equal(own.length,60);
+  assert.equal(own.at(-1),6300000);
+  assert.equal(own.length,4);
 });
 test("an old process restarts itself only while no campaign is active",async()=>{
   const idle=fixture();
@@ -147,7 +147,7 @@ test("an old process restarts itself only while no campaign is active",async()=>
   busy.item.start=0; busy.item.end=0;
   const result=await busy.run(72002000);
   assert.equal(result,undefined,"an active campaign keeps the process");
-  assert.ok(busy.sent.length>1000);
+  assert.ok(busy.sent.length>70);
 });
 test("daily sending time: midnight, whole day, labels and next opening",()=>{
   const {item}=fixture();

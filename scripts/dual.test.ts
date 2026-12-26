@@ -8,7 +8,6 @@ import type { State, Campaign } from "./scheduler.ts";
 
 const rules={
   sendIntervalSeconds:{min:60,max:180},
-  iterationIntervalMinutes:{min:30,max:60},
   messagesBetweenPublications:{min:25,max:25}
 };
 const first={version:"a",text:"first",mime:"image/webp"};
@@ -139,14 +138,14 @@ function simulation(){
   return {s,dual,visits,sent,paused,clock,adapter};
 }
 
-test("19 checks per campaign then a five minute wait only on an empty round",async()=>{
+test("19 checks per campaign then a daytime pause on an empty round",async()=>{
   const {s,dual,visits,clock,adapter}=simulation();
-  await scheduleDual(s,rules,adapter,300000,clock);
+  await scheduleDual(s,rules,adapter,900000,clock);
   assert.equal(visits.length,38);
   assert.deepEqual(visits.slice(18,21),["1-18","2-0","2-1"]);
-  assert.equal(dual.nextAt,300000);
+  assert.equal(dual.nextAt,900000);
   assert.equal(dual.waitReason,"empty");
-  await scheduleDual(s,rules,adapter,300001,clock);
+  await scheduleDual(s,rules,adapter,900001,clock);
   assert.equal(visits[38],"1-0");
 });
 
@@ -168,10 +167,10 @@ test("independent pauses preserve the cursor and both paused queues do no work",
   assert.equal(visits.length,19);
   assert.equal(dual.first.cursor,5);
   paused.add(2);
-  await scheduleDual(s,rules,adapter,301000,clock);
+  await scheduleDual(s,rules,adapter,901000,clock);
   assert.equal(visits.length,19);
   paused.delete(1);
-  await scheduleDual(s,rules,adapter,302000,clock);
+  await scheduleDual(s,rules,adapter,902000,clock);
   assert.equal(visits[19],"1-5");
 });
 test("post links belong to a single journal entry and never expose the raw key",()=>{

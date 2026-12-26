@@ -1,10 +1,10 @@
 import { randomInt } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
+import { localMinute } from "./admin-model.ts";
 
 type Range = { min: number; max: number };
 export type Rules = {
   sendIntervalSeconds: Range;
-  iterationIntervalMinutes: Range;
   messagesBetweenPublications: Range;
 };
 export type Chat = { id: string; name: string };
@@ -73,6 +73,11 @@ export function formatTime(now: number): string {
   return new Date(now).toLocaleString("ru-RU", {timeZone:"Asia/Novosibirsk",hourCycle:"h23"}) + " (Новосибирск)";
 }
 
+export function nextPassAt(completedAt:number, nextSendAt=0) {
+  const pauseMinutes=localMinute(completedAt)<6*60 ? 30 : 15;
+  return Math.max(nextSendAt,completedAt+pauseMinutes*60000);
+}
+
 export function countAfter(rows: {key:string; incoming:boolean; advertisement:boolean}[], key: string) {
   const start = rows.findIndex(row => row.key === key);
   if (start < 0) return undefined;
@@ -137,7 +142,7 @@ export async function schedule(state: State, rules: Rules, adapter: Adapter, end
     if (state.cursor === state.chats.length) {
       state.cursor = 0;
       state.pass++;
-      state.nextAt = clock.now() + 60000 * draw(rules.iterationIntervalMinutes);
+      state.nextAt = nextPassAt(clock.now(),state.nextAt);
     }
     await adapter.save(state);
   }
