@@ -1,0 +1,18 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+.metrics { display: flex; align-items: center; gap: 16px; padding: 16px 0; border-block: 1px solid var(--color-border); }
+.metrics > div { flex: 1; }
+.detail { flex: 1; min-height: 78px; }
+
+@media (max-width: 760px) {
+  .card { padding: 16px; gap: 12px; }
+  .metrics { padding: 10px 0; }
+}

@@ -3,6 +3,11 @@
 .value{display:block;margin:4px 0 0;font-size:20px;font-weight:700;line-height:1.25;color:var(--color-heading);font-variant-numeric:tabular-nums}
 .note{display:block;margin-top:4px;font-size:13px;color:var(--color-text-muted)}
 .inverse{padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.metric,.detail{padding:0;border:0;background:none;box-shadow:none}
+.metric .value{font-size:27px;margin:0;line-height:1.5}
+.detail .value,.detail .note{font-size:inherit;line-height:1.5}
+.detail .note{color:var(--color-brand-text)}
+@media(max-width:760px){.metric .value{font-size:23px}}
 .inverse .label{color:var(--color-bar-text)}
 .inverse .value{color:#fff;font-size:24px}
 .brand{border-color:var(--color-brand);background:var(--color-brand)}

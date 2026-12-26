@@ -9,6 +9,7 @@ import {
   Progress,
   Select,
   StatusPill,
+  SummaryCard,
 } from "../ui/index.ts";
 import { useNow } from "../lib/hooks.ts";
 import { clock, dayStamp, stamp } from "../lib/format.ts";
@@ -84,68 +85,51 @@ function CampaignCard({
             ? "Ждёт своей очереди"
             : view.text;
   return (
-    <article className={styles.card}>
-      <div className={styles.cardHead}>
-        <a href={"/banner/" + (version ?? id)} target="_blank" rel="noreferrer">
-          <img
-            className={styles.banner}
-            src={"/banner/" + (version ?? id)}
-            alt={"Баннер рассылки " + id}
-          />
-        </a>
-        <div>
-          <h2>Рассылка {id}</h2>
-          <span>{labels[id]}</span>
-          <StatusPill tone={enabled ? view.tone : "neutral"}>
-            {status}
-          </StatusPill>
-        </div>
-      </div>
-      <div className={styles.metrics}>
-        <div>
-          <small>Отправлено сегодня</small>
-          <strong>{sent.length}</strong>
-        </div>
-        <div>
-          <small>Чатов сегодня</small>
-          <strong>
-            {new Set(sent.map((record) => record.id)).size} из{" "}
-            {report.totalChats ?? report.chats.length}
-          </strong>
-        </div>
-      </div>
+    <SummaryCard
+      title={"Рассылка " + id}
+      subtitle={labels[id]}
+      image={{ src: "/banner/" + (version ?? id), alt: "Баннер рассылки " + id }}
+      status={<StatusPill tone={enabled ? view.tone : "neutral"}>{status}</StatusPill>}
+      metrics={[
+        { label: "Отправлено сегодня", value: sent.length },
+        {
+          label: "Чатов сегодня",
+          value: new Set(sent.map((record) => record.id)).size + " из " +
+            (report.totalChats ?? report.chats.length),
+        },
+      ]}
+      detail={{
+        label: "Следующий чат",
+        value: enabled ? report.chats[cursor]?.name : "—",
+        note: current && online &&
+          (report.nextAt > now ? "Проверка в " + clock(report.nextAt) : "Проверка чата"),
+      }}
+      actions={
+        <>
+          {button && enabled ? (
+            <Button
+              variant={button.action === "pause" ? "secondary" : "success"}
+              icon={<Icon name={button.icon} />}
+              loading={button.loading}
+              aria-label={button.label + " · Рассылка " + id}
+              onClick={() => control.run(button.action)}
+            >
+              {button.label}
+            </Button>
+          ) : (
+            !enabled && <Button disabled>Ожидает запуска</Button>
+          )}
+          {control.error && <p role="alert">{control.error}</p>}
+        </>
+      }
+    >
       <Progress
         label={"Обход №" + (queue?.pass ?? 1)}
         value={cursor}
         max={report.chats.length}
         aria-label={"Проверено чатов в рассылке " + id}
       />
-      <div className={styles.next}>
-        <small>Следующий чат</small>
-        <b>{enabled ? report.chats[cursor]?.name : "—"}</b>
-        {current && online && (
-          <span>
-            {report.nextAt > now
-              ? "Проверка в " + clock(report.nextAt)
-              : "Проверка чата"}
-          </span>
-        )}
-      </div>
-      {button && enabled ? (
-        <Button
-          variant={button.action === "pause" ? "secondary" : "success"}
-          icon={<Icon name={button.icon} />}
-          loading={button.loading}
-          aria-label={button.label + " · Рассылка " + id}
-          onClick={() => control.run(button.action)}
-        >
-          {button.label}
-        </Button>
-      ) : (
-        !enabled && <Button disabled>Ожидает запуска</Button>
-      )}
-      {control.error && <p role="alert">{control.error}</p>}
-    </article>
+    </SummaryCard>
   );
 }
 

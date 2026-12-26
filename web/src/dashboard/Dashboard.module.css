@@ -1,5 +1,5 @@
 .main{max-width:1120px;margin:auto;padding:24px 24px 72px}
-.header,.title,.strip,.last,.tools,.cardHead,.metrics{display:flex;align-items:center;gap:16px}
+.header,.title,.strip,.last,.tools{display:flex;align-items:center;gap:16px}
 .header,.title,.strip{justify-content:space-between}
 .header strong{font-size:20px;color:var(--color-heading)}
 .header strong span{font-size:13px;color:var(--color-text-muted);margin-left:8px}
@@ -9,21 +9,12 @@
 .header nav button[aria-current]{background:var(--color-bar);color:white}
 .header nav button:not([aria-current]):hover,.last:hover,.chatName:hover{color:var(--color-brand)}
 .title{margin:26px 0 16px}
-.main h1,.main h2{margin:0;line-height:1.3;color:var(--color-heading)}
+.main h1{margin:0;line-height:1.3;color:var(--color-heading)}
 .main h1{font-size:28px}
-.main h2{font-size:21px}
-.main small,.cardHead div>span:first-of-type{color:var(--color-text-muted);font-size:13px}
+.main small{color:var(--color-text-muted);font-size:13px}
 .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
-.card,.list,.last,.strip{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-card);box-shadow:var(--shadow-card)}
-.card{padding:24px;display:flex;flex-direction:column;gap:20px}
-.cardHead div,.next,.cell,.chatName{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
-.cardHead a{flex-shrink:0}
-.banner{display:block;width:100px;height:100px;object-fit:cover;border-radius:12px}
-.metrics{padding:16px 0;border-block:1px solid var(--color-border)}
-.metrics div{flex:1}
-.metrics strong{display:block;font-size:27px;color:var(--color-heading);font-variant-numeric:tabular-nums}
-.next{flex:1;min-height:78px}
-.next span{color:var(--color-brand-text)}
+.list,.last,.strip{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-card);box-shadow:var(--shadow-card)}
+.cell,.chatName{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 .strip,.last,.alert{margin:16px 0;padding:16px 20px;flex-wrap:wrap;width:100%}
 .strip{color:white;background:var(--color-bar)}
 .strip b{margin-left:8px}
@@ -50,9 +41,8 @@
 .main{padding:16px 12px 100px}
 .header nav{position:fixed;bottom:0;left:0;right:0;z-index:5;justify-content:space-around;border-radius:14px 14px 0 0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -3px 14px #102a4314}
 .header nav button{padding:12px 8px;flex:1;text-align:center}
-.title{margin:20px 0 14px}.main h1{font-size:23px}.main h2{font-size:19px}
-.cards{grid-template-columns:1fr;gap:14px}.card{padding:16px;gap:12px}
-.banner{width:82px;height:82px}.metrics{padding:10px 0}.metrics strong{font-size:23px}
+.title{margin:20px 0 14px}.main h1{font-size:23px}
+.cards{grid-template-columns:1fr;gap:14px}
 .strip,.last{gap:8px;padding:14px}.last{align-items:start;flex-direction:column}.last span{margin:0}
 .columns{display:none}.list{display:grid;gap:12px;background:none;box-shadow:none;border:0}
 .chat,.entry,.entry+.entry{background:white;border:1px solid var(--color-border);border-radius:14px}

@@ -1,0 +1,47 @@
+import type { ReactNode } from "react";
+import { CardHeader, type CardHeaderProps } from "./CardHeader.tsx";
+import { StatCard, type StatCardProps } from "./StatCard.tsx";
+import styles from "./SummaryCard.module.css";
+
+export type SummaryCardProps = CardHeaderProps & {
+  metrics?: Pick<StatCardProps, "label" | "value">[];
+  children?: ReactNode;
+  detail?: Pick<StatCardProps, "label" | "value" | "note">;
+  actions?: ReactNode;
+  className?: string;
+};
+
+export function SummaryCard({
+  title,
+  subtitle,
+  image,
+  status,
+  metrics,
+  children,
+  detail,
+  actions,
+  className,
+}: SummaryCardProps) {
+  return (
+    <article className={[styles.card, className].filter(Boolean).join(" ")}>
+      <CardHeader
+        title={title}
+        subtitle={subtitle}
+        image={image}
+        status={status}
+      />
+      {!!metrics?.length && (
+        <div className={styles.metrics}>
+          {metrics.map((metric, index) => (
+            <StatCard key={index} {...metric} tone="metric" />
+          ))}
+        </div>
+      )}
+      {children}
+      {detail && (
+        <StatCard {...detail} tone="detail" className={styles.detail} />
+      )}
+      {actions}
+    </article>
+  );
+}
