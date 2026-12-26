@@ -24,6 +24,8 @@ export { Link } from "./Link.tsx";
 export type { LinkProps } from "./Link.tsx";
 export { Pagination } from "./Pagination.tsx";
 export type { PaginationProps } from "./Pagination.tsx";
+export { Progress } from "./Progress.tsx";
+export type { ProgressProps } from "./Progress.tsx";
 export { Select } from "./Select.tsx";
 export type { SelectOption, SelectProps } from "./Select.tsx";
 export { Spinner } from "./Spinner.tsx";

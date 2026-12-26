@@ -1,6 +1,6 @@
 .main{max-width:1120px;margin:auto;padding:24px 24px 72px}
-.header,.title,.strip,.last,.tools,.cardHead,.metrics,.progress{display:flex;align-items:center;gap:16px}
-.header,.title,.strip,.progress{justify-content:space-between}
+.header,.title,.strip,.last,.tools,.cardHead,.metrics{display:flex;align-items:center;gap:16px}
+.header,.title,.strip{justify-content:space-between}
 .header strong{font-size:20px;color:var(--color-heading)}
 .header strong span{font-size:13px;color:var(--color-text-muted);margin-left:8px}
 .header nav{display:flex;gap:4px;background:var(--color-surface);border:1px solid var(--color-border);border-radius:14px;padding:4px}
@@ -22,8 +22,6 @@
 .metrics{padding:16px 0;border-block:1px solid var(--color-border)}
 .metrics div{flex:1}
 .metrics strong{display:block;font-size:27px;color:var(--color-heading);font-variant-numeric:tabular-nums}
-.progress{flex-wrap:wrap;gap:8px}
-.progress progress{width:100%;height:8px;accent-color:var(--color-brand)}
 .next{flex:1;min-height:78px}
 .next span{color:var(--color-brand-text)}
 .strip,.last,.alert{margin:16px 0;padding:16px 20px;flex-wrap:wrap;width:100%}
