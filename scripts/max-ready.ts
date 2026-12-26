@@ -25,7 +25,10 @@ export async function waitForContent(root:Locator,mode:"chat"|"profile"|"pin",ex
   return stableValue(()=>root.evaluate((element,{mode,expectedPin})=>{
     const visible=(node:Element)=>node.getClientRects().length>0;
     const loading=element.querySelectorAll('[aria-busy="true"],[role="progressbar"],.spinner,.skeleton,.loader');
-    if(Array.from(loading).some(visible)) return;
+    if(Array.from(loading).some(node=>{
+      const rect=node.getBoundingClientRect();
+      return visible(node)&&rect.bottom>0&&rect.top<innerHeight&&rect.right>0&&rect.left<innerWidth;
+    })) return;
     if(mode==="profile") return {text:element.textContent?.trim()};
     if(mode==="pin") {
       const preview=element.querySelector(".preview")?.textContent?.trim();
