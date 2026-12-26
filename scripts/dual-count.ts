@@ -10,18 +10,22 @@ function progress(rows:Row[], prior:Publication|undefined, limit:number, confirm
   const keys=new Set(previous?.keys);
   const baseline=previous?.baseline??0;
   const eligible=(row:Row)=>row.incoming&&!row.outgoing;
-  const connected=!prior||start>=0||anchor>=0;
+  let connected=!prior||start>=0||anchor>=0;
   if(connected){
     for(const row of rows.slice((start>=0?start:anchor)+1)){
       if(eligible(row)) keys.add(row.key);
     }
-  }else{
+  }else if(prior){
     const since=confirmedAt??previous?.observedAt??(/^-\d{13}$/.test(prior.key)?-Number(prior.key):undefined);
     let newer=Infinity;
     for(let i=rows.length-1;since!==undefined&&i>=0;i--){
       const row=rows[i];
       if(!eligible(row)) continue;
-      if(row.minute===undefined||row.minute<=since||row.minute>newer) break;
+      if(row.minute===undefined||row.minute>newer) break;
+      if(row.minute<=since){
+        connected=true;
+        break;
+      }
       newer=row.minute;
       keys.add(row.key);
     }

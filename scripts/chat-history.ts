@@ -1,11 +1,12 @@
 import type { Page } from "playwright";
 import type { Check, Counter, Publication } from "./scheduler.ts";
+import { messageTime } from "./passenger.ts";
 
 const href = "https://max.ru/channel_gruzidogruzipereezdKrai";
 const selector = "main [data-window-chat-key]";
 
 export async function history(page: Page) {
-  return page.locator(selector).evaluateAll((elements,href)=>{
+  const rows=await page.locator(selector).evaluateAll((elements,href)=>{
     const today=new Date();
     const day=new Date(today.getFullYear(),today.getMonth(),today.getDate()).valueOf();
     const panel=elements[0]?.parentElement?.parentElement?.parentElement;
@@ -13,7 +14,11 @@ export async function history(page: Page) {
     let dated=labels.length===1;
     return elements.map(e=>{
     if(Array.from(e.querySelectorAll("span")).some(x=>x.textContent?.trim()==="Today"&&!x.closest("[data-bubbles-variant]"))) dated=true;
+    const clocks=Array.from(e.querySelectorAll('[data-message-double-click-ignore] span[role="button"]'))
+      .map(x=>x.textContent?.trim()??"").filter(text=>/^\d{1,2}:\d{2}(?: (?:AM|PM))?$/.test(text));
+    const clock=clocks.length===1?clocks[0]:"";
     return {
+    clock,
     key:e.getAttribute("data-window-chat-key")!,
     index:Number(e.getAttribute("data-window-chat-index")),
     incoming:e.querySelector("[data-bubbles-variant]")?.getAttribute("data-bubbles-variant")==="incoming",
@@ -22,16 +27,20 @@ export async function history(page: Page) {
     media:!!e.querySelector('button.tile, img:not([alt="😉"])'),
     bold:e.querySelectorAll("b,strong").length,
     minute:dated?(()=>{
-      const stamps=Array.from(e.querySelectorAll('[data-message-double-click-ignore] span[role="button"]'))
-        .map(x=>x.textContent?.trim().match(/^(\d{1,2}):(\d{2}) (AM|PM)$/)).filter(m=>m!==null);
-      if(stamps.length!==1) return undefined;
-      const [,h,m,period]=stamps[0];
+      const stamp=clock.match(/^(\d{1,2}):(\d{2}) (AM|PM)$/);
+      if(!stamp) return undefined;
+      const [,h,m,period]=stamp;
       const hour=Number(h);
       if(hour<1||hour>12||Number(m)>59) return undefined;
       const value=day+((hour%12+(period==="PM"?12:0))*60+Number(m))*60000;
       return value<=today.valueOf()?value:undefined;
     })():undefined
   }})},href);
+  const now=Date.now();
+  return rows.map(({clock,...row})=>({
+    ...row,
+    minute:messageTime(row.key,clock,now)??row.minute
+  }));
 }
 
 type Rows = Awaited<ReturnType<typeof history>>;
@@ -121,8 +130,13 @@ export async function scanHistory(page:Page, initial:Rows, check:()=>Promise<voi
       if(stopAtAdvertisement&&current.some(r=>r.outgoing&&r.advertisement)||enough(current)) return finish();
       if(step===80) return finish("limit");
       const first=current[0].key;
-      await rows.first().hover();
-      await page.mouse.wheel(0,-450);
+      // Align the oldest loaded row once, keeping it as the overlap with the next window.
+      const aligned=await rows.first().evaluate((row,key)=>{
+        if(row.getAttribute("data-window-chat-key")!==key) return false;
+        row.scrollIntoView({block:"start",inline:"nearest",behavior:"instant"});
+        return true;
+      },first);
+      if(!aligned) return finish("overlap");
       const changed=await page.waitForFunction(({selector,first})=>{
         const keys=Array.from(document.querySelectorAll(selector),e=>e.getAttribute("data-window-chat-key"));
         return keys.indexOf(first)>0;

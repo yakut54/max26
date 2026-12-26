@@ -42,11 +42,21 @@ export function useReport(): Feed {
 export function useControl(data: Report | null, campaign: number | "all" = 1) {
   const [requested, setRequested] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // The feed confirms the command as soon as the pause flag matches the request.
+  const resumed = data?.pause === false && data.workerOnline !== false && data.pausedAt == null;
   useEffect(() => {
-    if (requested && data?.pause === (requested === "pause"))
+    if (requested === "pause" ? data?.pause === true : requested === "resume" && resumed) {
       setRequested(null);
-  }, [data, requested]);
+      setError(null);
+    }
+  }, [data, requested, resumed]);
+  useEffect(() => {
+    if (requested !== "resume") return;
+    const timer = setTimeout(() => {
+      setRequested(null);
+      setError("Планировщик не подтвердил запуск. Проверьте состояние MAX.");
+    }, 15000);
+    return () => clearTimeout(timer);
+  }, [requested]);
   const run = useCallback(
     async (action: Action) => {
       setRequested(action);

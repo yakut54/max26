@@ -110,7 +110,7 @@ const server = createServer(async (req,res)=>{
     changing=true;
     try {
       await execute("docker",["compose","exec","-T","browser","node","scripts/pause.ts",action,campaign??"1"],{timeout:10000,windowsHide:true});
-      if(action==="resume"&&!latest.workerOnline) await execute("docker",["compose","exec","-d","-T","browser","node","scripts/worker.ts"],{timeout:10000,windowsHide:true});
+      if(action==="resume"&&!latest.workerOnline) await execute("docker",["compose","exec","-d","-T","browser","node","scripts/worker.ts","--resume"],{timeout:10000,windowsHide:true});
       res.writeHead(204).end();
     } catch {
       res.writeHead(503).end();

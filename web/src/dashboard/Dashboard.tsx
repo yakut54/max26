@@ -306,7 +306,9 @@ export function Dashboard() {
   const unavailable=report?.config?.chats.filter(c=>!c.archived&&!c.disabled&&!permitted(c)).length??0;
   const [manage,setManage]=useState(false);
   const online = feed.online && !feed.lost;
-  const globalControl = useControl(report && online ? {...report, pause:report.pauseAll} : null, "all");
+  const globalControl = useControl(report && online ? {
+    ...report, pause:report.pauseAll, pausedAt:report.dual?.pausedAt
+  } : null, "all");
   const locked = !!(globalControl.requested || report?.pauseAll || report?.dual?.pausedAt != null);
   const stopping = !!(report?.pauseAll && report.dual?.pausedAt == null && report.run?.status === "running");
   const globalAction = report?.pauseAll ? "resume" : "pause";

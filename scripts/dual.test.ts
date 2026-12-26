@@ -76,6 +76,23 @@ test("the current campaign can stop at 25 verified messages without finding olde
   assert.equal(checkCounts(dual,"1",2,rows,1800000,undefined,confirmed).count,0);
 });
 
+test("a verified timestamp before the post ends the scan even without the original key",()=>{
+  const s=state();
+  s.history["1"]={key:"a",threshold:25};
+  const dual=migrate(s,first,second);
+  const confirmed=new Map([["a",60000]]);
+  const rows=incoming(0,20).map((item,i)=>({...item,minute:55000+i*1000}));
+  assert.equal(enoughHistory(dual,"1",1,rows,confirmed),true);
+  const result=checkCounts(dual,"1",1,rows,100000,undefined,confirmed);
+  assert.equal(result.count,14);
+  assert.equal(result.shared,10);
+  assert.equal(result.reason,"threshold");
+  assert.equal(checkCounts(dual,"1",1,rows,110000,undefined,confirmed).count,14);
+  const other=migrate({...state(),history:{"1":{key:"a",threshold:25}}},first,second);
+  assert.equal(enoughHistory(other,"1",1,rows.slice(6),confirmed),false);
+  assert.equal(enoughHistory(other,"1",1,rows.map(row=>({...row,minute:undefined})),confirmed),false);
+});
+
 test("a visible shared post decides the ten-message limit without scrolling further",()=>{
   const s=state();
   s.history["1"]={key:"a",threshold:25};

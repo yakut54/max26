@@ -15,6 +15,8 @@ const exists=(path:string)=>access(path).then(()=>true,()=>false);
 const stopped=async()=>await exists(stopPath)||await exists("/tmp/max26-stop");
 const state=async():Promise<State>=>JSON.parse(await readFile(statePath,"utf8"));
 const decode=(payload:string)=>JSON.parse(Buffer.from(payload,"base64").toString("utf8"));
+const browserReady=()=>fetch("http://127.0.0.1:9222/json/version",{signal:AbortSignal.timeout(3000)})
+  .then(response=>response.ok,()=>false);
 async function save(config:Config){
   await writeFile(configPath+".tmp",JSON.stringify(config),{mode:0o600,flush:true});
   await rename(configPath+".tmp",configPath);
@@ -53,7 +55,7 @@ async function supervise(config:Config) {
     }
     const current=await state();
     if(!canRecover(current,config.end,now)||config.failures>=3) return;
-    if(!await fetch("http://127.0.0.1:9222/json/version",{signal:AbortSignal.timeout(3000)}).then(r=>r.ok,()=>false)){
+    if(!await browserReady()){
       config.failures++;
       await save(config);
       await sleep(15000);
@@ -105,11 +107,18 @@ async function main(){
     }
     if(await exists(configPath)){
       const config:Config=JSON.parse(await readFile(configPath,"utf8"));
-      config.payload=await managedPayload(config.payload,await state());
+      const current=await state();
+      config.payload=await managedPayload(config.payload,current);
       // A scheduler saved before the continuous mode changes to it on its first start.
       if(!config.continuous&&managedInput(config.payload)){
         config.continuous=true;
         config.end=forever;
+        await save(config);
+      }
+      // Only a manual resume may reset the retry budget after the browser has recovered.
+      if(process.argv.includes("--resume")&&config.failures>=3){
+        if(!canRecover(current,config.end,Date.now())||!await browserReady()) return;
+        config.failures=0;
         await save(config);
       }
       await supervise(config);
