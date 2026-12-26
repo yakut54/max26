@@ -169,8 +169,12 @@ async function run(page: Page, input: Input) {
         const priorCheck=queue(dual,campaign).checks[chat.id];
         return {reason:"incomplete",count:priorCheck?.count,shared:priorCheck?.shared,gap:"unavailable" as const};
       }
-      const scan=await scanHistory(page,rows,()=>check(page),current=>enoughHistory(dual,chat.id,current),false);
-      const result=checkCounts(dual,chat.id,campaign,scan.rows,Date.now(),scan.gap);
+      const confirmed=new Map<string,number>();
+      for(const entry of journalFor(state)){
+        if(entry.chatId===chat.id&&entry.at!=null) confirmed.set(entry.key,entry.at);
+      }
+      const scan=await scanHistory(page,rows,()=>check(page),current=>enoughHistory(dual,chat.id,campaign,current,confirmed),false);
+      const result=checkCounts(dual,chat.id,campaign,scan.rows,Date.now(),scan.gap,confirmed);
       if(result.reason!=="ready") return result;
       const latest=await history(page);
       if(!continuous(latest)||latest.at(-1)?.key!==rows.at(-1)?.key) return {...result,reason:"incomplete"};

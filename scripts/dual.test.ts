@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { migrate, scheduleDual, processChat } from "./dual.ts";
-import { checkCounts } from "./dual-count.ts";
+import { checkCounts, enoughHistory } from "./dual-count.ts";
 import { report } from "./history.ts";
 import { postRef, validPostUrl } from "./post-ref.ts";
 import type { State, Campaign } from "./scheduler.ts";
@@ -59,6 +59,36 @@ test("first send still requires ten foreign posts after the other campaign",()=>
   assert.equal(checkCounts(dual,"1",2,rows,100).reason,"shared");
   assert.equal(checkCounts(dual,"1",2,[...rows,row("34")],200).reason,"ready");
   assert.equal(checkCounts(dual,"1",1,[...rows,row("unknown",true)],300).reason,"newer_publication");
+});
+
+test("the current campaign can stop at 25 verified messages without finding older posts",()=>{
+  const s=state();
+  s.history["1"]={key:"a",threshold:25};
+  const dual=migrate(s,first,second);
+  dual.second.history["1"]={key:"b",threshold:25};
+  const confirmed=new Map([["a",60000]]);
+  const rows=incoming(0,25).map((item,i)=>({...item,minute:(i+2)*60000}));
+  assert.equal(enoughHistory(dual,"1",1,rows.slice(1),confirmed),false);
+  assert.equal(enoughHistory(dual,"1",1,rows,confirmed),true);
+  assert.equal(dual.first.history["1"].counter,undefined);
+  assert.equal(checkCounts(dual,"1",1,rows,1800000,undefined,confirmed).reason,"ready");
+  assert.equal(dual.second.checks["1"].count,0);
+  assert.equal(checkCounts(dual,"1",2,rows,1800000,undefined,confirmed).count,0);
+});
+
+test("a visible shared post decides the ten-message limit without scrolling further",()=>{
+  const s=state();
+  s.history["1"]={key:"a",threshold:25};
+  const dual=migrate(s,first,second);
+  dual.shared["1"]={key:"b",threshold:10};
+  dual.second.history["1"]={key:"b",threshold:25};
+  const rows=[...incoming(0,16),row("b",true),...incoming(16,9)];
+  assert.equal(enoughHistory(dual,"1",1,rows),true);
+  assert.equal(checkCounts(dual,"1",1,rows,100).shared,9);
+  assert.equal(dual.first.checks["1"].reason,"threshold");
+  assert.equal(enoughHistory(dual,"1",1,[...rows,row("25")]),false);
+  assert.equal(enoughHistory(dual,"1",1,[row("a",true),...rows,row("25")]),true);
+  assert.equal(checkCounts(dual,"1",1,[row("a",true),...rows,row("25")],200).reason,"ready");
 });
 
 test("a gap preserves proven counts without crediting an unconnected fragment",()=>{
