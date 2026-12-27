@@ -1,2 +1,18 @@
-.card{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-card);box-shadow:var(--shadow-card);overflow:hidden}
-.bar{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;padding:14px 20px}
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  overflow-wrap: anywhere;
+}
+.regular { padding: 20px; gap: 14px; }
+.spacious { padding: 24px; gap: 20px; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
+.card > p { margin: 0; }
+@media (max-width: 760px) {
+  .regular { padding: 14px; gap: 12px; }
+  .spacious { padding: 16px; gap: 12px; }
+}

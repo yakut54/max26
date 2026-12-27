@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Badge, Banner, Button, Checkbox, ConfirmDialog, Disclosure, FilePicker, Heading, Input, Link, NumberInput, PreviewImage, Select, Textarea } from "../ui/index.ts";
+import { Badge, Banner, Button, Card, Checkbox, ConfirmDialog, Disclosure, FilePicker, Grid, Heading, Input, Link, NumberInput, PreviewImage, Row, Select, Textarea } from "../ui/index.ts";
 import {
   dailyLimit,
   defaultWindow,
@@ -165,12 +165,12 @@ function Editor({
         else await save();
       }}
     >
-      <div className={styles.line}>
+      <Row className={styles.line}>
         <Heading level={2}>{item.id ? "Редактирование рассылки" : "Новая рассылка"}</Heading>
         <Button onClick={cancel}>Отмена</Button>
-      </div>
-      <div className={styles.editor}>
-        <div className={styles.form}>
+      </Row>
+      <Grid columns="editor">
+        <Card as="div" className={styles.form}>
           <Input label="Название" required maxLength={100} value={item.name}
             onChange={name => update({ name })} />
           <Textarea label="Текст публикации" required maxLength={4000} rows={9} value={item.text}
@@ -225,14 +225,14 @@ function Editor({
             каждой успешной отправки этой рассылки.
           </small>
           <ScheduleFields item={item} update={update} />
-        </div>
-        <div className={styles.preview}>
+        </Card>
+        <Card as="div" className={styles.preview}>
           <Heading level={3}>Предпросмотр</Heading>
           {src && <PreviewImage src={src} alt="Баннер" />}
           <p>{item.text}</p>
-        </div>
-      </div>
-      <div className={styles.line}>
+        </Card>
+      </Grid>
+      <Row className={styles.line}>
         <Heading level={3}>
           Доступно {ready} из {item.targets.length} выбранных
         </Heading>
@@ -249,7 +249,7 @@ function Editor({
         <Button onClick={() => update({ targets: [], muted: [] })}>
           Снять выбор
         </Button>
-      </div>
+      </Row>
       {config.chats
         .filter((chat) => !chat.archived)
         .map((chat) => {
@@ -282,14 +282,14 @@ function Editor({
             </div>
           );
         })}
-      <div className={styles.save}>
+      <Row className={styles.save}>
         <Button variant={removeBanner ? "danger" : "primary"} type="submit" disabled={!!error || (!!banner || !item.id) && !src}>
           {removeBanner || replacing ? actionLabel : active
             ? "Применить к активной рассылке"
             : "Сохранить черновик"}
         </Button>
         <Button onClick={cancel}>Отмена</Button>
-      </div>
+      </Row>
       {confirming && <ConfirmDialog
         title={removeBanner ? "Удалить баннер?" : "Заменить баннер?"}
         confirmLabel={actionLabel}
@@ -326,21 +326,21 @@ export function Mailings({ config }: { config: Catalog }) {
         />
       ) : (
         <>
-          <div className={styles.line}>
+          <Row className={styles.line}>
             <Button variant="primary" onClick={() => start(empty)}>
               Создать рассылку
             </Button>
             <Button onClick={() => setArchive(!archive)}>
               {archive ? "К рассылкам" : "Архив"}
             </Button>
-          </div>
+          </Row>
           {config.campaigns
             .filter((item) => (item.status === "archived") === archive)
             .map((item) => {
               const ready = destinations(config, item).length;
               return (
-                <article key={item.id} className={styles.item}>
-                  <div className={styles.line}>
+                <Card as="article" key={item.id} className={styles.item}>
+                  <Row className={styles.line}>
                     {item.version && <PreviewImage src={"/banner/" + item.version} alt={item.name} />}
                     <div className={styles.grow}>
                       <Heading level={3}>{item.name}</Heading>
@@ -355,11 +355,11 @@ export function Mailings({ config }: { config: Catalog }) {
                     >
                       {statuses[item.status]}
                     </Badge>
-                  </div>
+                  </Row>
                   <Disclosure title="Текст публикации">
                     <p>{item.text}</p>
                   </Disclosure>
-                  <div className={styles.line}>
+                  <Row className={styles.line}>
                     {archive ? (
                       <Button
                         onClick={() =>
@@ -394,8 +394,8 @@ export function Mailings({ config }: { config: Catalog }) {
                         </Button>
                       </>
                     )}
-                  </div>
-                </article>
+                  </Row>
+                </Card>
               );
             })}
           {archive &&
@@ -426,7 +426,7 @@ export function ChatSettings({ config }: { config: Catalog }) {
   );
   return (
     <Panel {...admin}>
-      <div className={styles.line}>
+      <Row className={styles.line}>
         <Button
           variant="primary"
           onClick={() =>
@@ -452,7 +452,7 @@ export function ChatSettings({ config }: { config: Catalog }) {
         >
           Открыть MAX · QR-вход
         </Link>
-      </div>
+      </Row>
       {edit && (
         <form
           className={styles.form}
@@ -471,12 +471,12 @@ export function ChatSettings({ config }: { config: Catalog }) {
             onChange={name => setEdit({ ...edit, name })} />
           <Input label="Ссылка MAX" required type="url" placeholder="https://web.max.ru/-…" value={edit.url}
             onChange={url => setEdit({ ...edit, url })} />
-          <div className={styles.line}>
+          <Row className={styles.line}>
             <Button type="submit" variant="primary">
               Сохранить
             </Button>
             <Button onClick={() => setEdit(undefined)}>Отмена</Button>
-          </div>
+          </Row>
         </form>
       )}
       {!items.length&&<p>{review?"Нет чатов для проверки":"Чаты не найдены"}</p>}
@@ -485,8 +485,8 @@ export function ChatSettings({ config }: { config: Catalog }) {
         const allowed = permitted(chat);
         const action = (name: string) => admin.execute(name, { chat });
         return (
-          <article key={chat.id} className={styles.item}>
-            <div className={styles.line}>
+          <Card as="article" key={chat.id} className={styles.item}>
+            <Row className={styles.line}>
               <Heading level={3} className={styles.grow}>{chat.name}</Heading>
               <Badge
                 variant={
@@ -511,8 +511,8 @@ export function ChatSettings({ config }: { config: Catalog }) {
                       ? check.status==="review"?"✓ Доступен · подтверждено вручную":"✓ Доступен"
                       : check.reason}
               </Badge>
-            </div>
-            <div className={styles.line}>
+            </Row>
+            <Row className={styles.line}>
               <Link href={chat.url} target="_blank" rel="noreferrer">
                 Открыть в MAX
               </Link>
@@ -524,7 +524,7 @@ export function ChatSettings({ config }: { config: Catalog }) {
               {check.actual && check.actual !== chat.name && (
                 <b>В MAX — {check.actual}</b>
               )}
-            </div>
+            </Row>
             <Disclosure title={<>Описание и закрепы · {check.pins.length}</>}>
               {dailyLimit(check)&&<p>Лимит на все рассылки вместе — один пост за 24 часа.</p>}
               <p>{check.description || "Описание недоступно"}</p>
@@ -540,7 +540,7 @@ export function ChatSettings({ config }: { config: Catalog }) {
                 </p>
               )}
             </Disclosure>
-            <div className={styles.line}>
+            <Row className={styles.line}>
               {archive ? (
                 <Button onClick={() => action("archiveChat")}>
                   Восстановить отключённым
@@ -571,8 +571,8 @@ export function ChatSettings({ config }: { config: Catalog }) {
                   </Button>
                 </>
               )}
-            </div>
-          </article>
+            </Row>
+          </Card>
         );
       })}
     </Panel>

@@ -1,0 +1,31 @@
+.stack, .grid {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+.grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+.editor { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 10px;
+}
+.spread { justify-content: space-between; }
+.row > button {
+  white-space: normal;
+  height: auto;
+  min-height: var(--control-height);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .responsive, .editor { grid-template-columns: 1fr; }
+  .pair { gap: 10px; }
+  .stack { gap: 12px; }
+}

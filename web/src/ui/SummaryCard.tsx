@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { CardHeader, type CardHeaderProps } from "./CardHeader.tsx";
+import { Card } from "./Card.tsx";
 import { StatCard, type StatCardProps } from "./StatCard.tsx";
 import styles from "./SummaryCard.module.css";
 
@@ -23,7 +24,7 @@ export function SummaryCard({
   className,
 }: SummaryCardProps) {
   return (
-    <article className={[styles.card, className].filter(Boolean).join(" ")}>
+    <Card as="article" density="spacious" className={className}>
       <CardHeader
         title={title}
         subtitle={subtitle}
@@ -42,6 +43,6 @@ export function SummaryCard({
         <StatCard {...detail} tone="detail" className={styles.detail} />
       )}
       {actions}
-    </article>
+    </Card>
   );
 }
