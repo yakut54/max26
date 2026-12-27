@@ -52,8 +52,8 @@ export function AutopostCard({report,now,online}:Props) {
       loading={admin.busy} disabled={!online||(!active&&(paused||stopped||!!progress.pending||!item.checkedAt))}
       onClick={()=>active?admin.execute("autopostPause",{}):setConfirm(true)}/>}>
     {progress.error && <Banner tone="warning">{progress.error}</Banner>}
-    {progress.pending && <Banner tone="warning">Проверьте результат отправки в инфоканале. Сверка доступна в разделе «Автопостинг».</Banner>}
-    {!item.checkedAt && <small>Перед запуском проверьте инфоканал в MAX.</small>}
+    {progress.pending && <Banner tone="warning">Проверьте результат отправки в канале. Сверка доступна в разделе «Автопостинг».</Banner>}
+    {!item.checkedAt && <small>Перед запуском проверьте канал в MAX.</small>}
     {confirm && <ConfirmDialog title={label+"?"} confirmLabel={label} onConfirm={start} onCancel={()=>setConfirm(false)}>
       <p>Получатель — {item.target.name}. Цикл — {scheduleLabel(item)} по Новосибирску.</p>
       <p>Утреннее приветствие выйдет в 08:02 даже вне расписания.</p>
@@ -115,7 +115,7 @@ export function AutopostPanel({report,now,online}:Props) {
             <Heading level={3}>Сверьте публикацию</Heading>
             <p>{kindLabels[pending.kind]} · {stamp(pending.at)} (Нск)</p>
             <p>{pending.content || pending.source}</p>
-            <small>Сначала приостановите автопостинг. Проверьте пост в инфоканале.</small>
+            <small>Сначала приостановите автопостинг. Проверьте пост в канале.</small>
             <Row className={styles.actions}>
               <Button disabled={item.status!=="paused"||!online} onClick={()=>setResolution("autopostConfirm")}>Пост опубликован</Button>
               <Button disabled={item.status!=="paused"||!online} onClick={()=>setResolution("autopostCancel")}>Поста нет</Button>

@@ -75,7 +75,7 @@ async function applyOperation(op:Operation){
     }else if(op.action==="autopostPause"){
       auto.status="paused";
     }else if(op.action==="autopostStart"){
-      if(!auto.checkedAt) throw Error("Сначала проверьте инфоканал в MAX.");
+      if(!auto.checkedAt) throw Error("Сначала проверьте канал в MAX.");
       if(auto.status==="active") throw Error("Автопостинг уже работает.");
       if(await pauseRequested("all")) throw Error("Сначала снимите общую паузу.");
       if((await autoHistory(auto)).some(entry=>entry.state==="pending"))

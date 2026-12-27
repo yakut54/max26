@@ -22,11 +22,12 @@ export const interval = 6 * 60000;
 export const accountInterval = 60000;
 export const greetingMinute = 8 * 60 + 2;
 export const channel = "/-80020002774296";
-const prefix = "https://max.ru/channel_gruzidogruzipereezdKrai/";
+export const channelUrl = "https://max.ru/channel_gruzidogruzipereezdKrai";
+const prefix = channelUrl + "/";
 
 export function initialAutopost(): Autopost {
   return {
-    target: {id: "/-82893618713150", name: "ИнфоКанал"},
+    target: {id: channel, name: "Грузы, пассажиры, подработка: Красноярск • Хакасия • Кызыл"},
     sources: [
       {id:"/-70946073315842",name:"ПОПУТЧИК КРАСНОЯРСК ТЫВА"},
       {id:"/-70664673965336",name:"🚕КЫЗЫЛ-АБАКАН-КРАСНОЯРСК-КЫЗЫЛ🚖"},

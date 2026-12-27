@@ -68,7 +68,7 @@ export function useAdmin(config: Catalog) {
       else if (action === "campaign" && "image" in values && values.image === null) {
         notify("Баннер удалён. Рассылка сохранена в черновиках.");
       } else {
-        notify(action === "autopostCheck" ? "Редактор инфоканала доступен" :
+        notify(action === "autopostCheck" ? "Редактор канала доступен" :
           action === "verify" ? "Проверка завершена" : action==="chat"?"Сохранено. Нажмите «Проверить в MAX» у чата.":"Сохранено");
       }
       return true;

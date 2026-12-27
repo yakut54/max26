@@ -174,6 +174,10 @@ test("independent pauses preserve the cursor and both paused queues do no work",
   assert.equal(visits[19],"1-5");
 });
 test("post links belong to a single journal entry and never expose the raw key",()=>{
+  const publicPost="https://max.ru/channel_gruzidogruzipereezdKrai/AaK2WsIsZ7k";
+  assert.equal(validPostUrl(publicPost,"/-80020002774296"),true);
+  assert.equal(validPostUrl(publicPost,"/-82893618713150"),false);
+  assert.equal(validPostUrl(publicPost+"/extra","/-80020002774296"),false);
   const s=state();
   const entry={chatId:"/-123",key:"-1798267989479",threshold:25,at:123,source:"confirmed" as const};
   s.chats=[{id:entry.chatId,name:"chat"}];

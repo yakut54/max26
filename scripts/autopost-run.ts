@@ -42,7 +42,7 @@ export function createAutopost(page:Page,state:State,account:string,
         const post=await chooseMaterial(context,config,timing.kind,entries,account);
         if(!post) throw Error("Нет новых объявлений, картинок и ссылок.");
         attempt.kind = post.kind;
-        stage = "Открытие инфоканала";
+        stage = "Открытие канала";
         const target=await targetPage(context,config,account,true);
         await check(target);
         if(await pauseRequested("all") || (await catalog())?.revision!==revision ||

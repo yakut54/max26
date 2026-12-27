@@ -53,9 +53,9 @@ export async function compactAutopostTabs(context: BrowserContext, config: Autop
 }
 
 export function editorIssue(editable:boolean, attachments:number, draft:string, allowDraft:boolean) {
-  if (attachments) return "В инфоканале есть черновик с вложением. Проверьте его в MAX.";
-  if (draft.trim() && !allowDraft) return "В инфоканале есть текстовый черновик. Проверьте его в MAX.";
-  if (!editable) return "Редактор инфоканала недоступен для ввода. Проверьте права публикации.";
+  if (attachments) return "В канале есть черновик с вложением. Проверьте его в MAX.";
+  if (draft.trim() && !allowDraft) return "В канале есть текстовый черновик. Проверьте его в MAX.";
+  if (!editable) return "Редактор канала недоступен для ввода. Проверьте права публикации.";
 }
 
 export async function targetPage(context:BrowserContext, config:Autopost, account:string, allowDraft=false) {
@@ -63,7 +63,7 @@ export async function targetPage(context:BrowserContext, config:Autopost, accoun
   try {
     await waitForChat(page,config.target.id);
   } catch (error) {
-    if (error instanceof LoadingTimeout) throw new LoadingTimeout("MAX не завершил загрузку инфоканала.");
+    if (error instanceof LoadingTimeout) throw new LoadingTimeout("MAX не завершил загрузку канала.");
     throw error;
   }
   const main = page.getByRole("main");
@@ -193,7 +193,7 @@ async function findListing(context:BrowserContext, config:Autopost, entries:Stor
         fingerprint:trip.fingerprint,trip,message:{...message,text},images:await getImages(page,message)};
     }
   }
-  if(draft) throw Error("Текстовый черновик в инфоканале не совпадает с доступными объявлениями. Проверьте его в MAX.");
+  if(draft) throw Error("Текстовый черновик в канале не совпадает с доступными объявлениями. Проверьте его в MAX.");
 }
 
 export async function chooseMaterial(context:BrowserContext, config:Autopost, kind:Kind|"greeting",
@@ -221,7 +221,7 @@ export async function chooseMaterial(context:BrowserContext, config:Autopost, ki
 export async function prepareAuto(page:Page,config:Autopost,material:Material){
   const before=await readMessages(page,"channel",25);
   if(material.trip && before.some(m=>fingerprint(m.text)===material.trip?.fingerprint))
-    throw Error("В инфоканале уже есть это объявление.");
+    throw Error("В канале уже есть это объявление.");
   const previous=new Set(before.map(m=>m.key));
   const send=await prepareMessage(page,material.message,material.images,config.target);
   return async () => {

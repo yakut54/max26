@@ -33,7 +33,7 @@ async function run() {
   const source = settings?.chats.find((chat) => chat.id === sourceId);
   if (!settings || !source || source.disabled || source.archived)
     throw Error("Источник не найден, отключён или находится в архиве.");
-  const recipient = dateLabel(Date.now()) === "27.12.2026" ? settings.autopost?.target : {id:"/577002098",name:"Дмитрий"};
+  const recipient = dateLabel(Date.now()) === "27.12.2026" ? {id:"/-82893618713150",name:"ИнфоКанал"} : {id:"/577002098",name:"Дмитрий"};
   if (!recipient) throw Error("Получатель не настроен.");
   if(process.argv.includes("--send") && (settings.autopost?.status==="active" || await pauseRequested("all")))
     throw Error("Проверьте общую паузу и состояние автопостинга.");
