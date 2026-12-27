@@ -8,9 +8,12 @@ import { pauseRequested } from "./pause.ts";
 import { maxPostsPerHour, type Autopost } from "./autopost-model.ts";
 import { maxUrl, verify } from "./verify.ts";
 import { assertWritableChat } from "./read-only-sources.ts";
+import { eventPage, logEvent } from "./event-store.ts";
+import { errorLabel, type LogEvent, type LogFilter } from "./event-model.ts";
 
 
 type Operation={
+  filter?:LogFilter;
   revision:number;
   action:string;
   campaign:Mailing;
@@ -23,10 +26,37 @@ type Operation={
   url?:string;
   entryId?:number;
 };
+const commands:Record<string,string>={
+  autopostSettings:"Настройки автопостинга сохранены",autopostStart:"Автопостинг включён",
+  autopostPause:"Автопостинг на паузе",autopostPreview:"Предпросмотр готов",
+  autopostCheck:"Доступ к каналу подтверждён",autopostInspectLink:"Ссылка проверена",
+  autopostInspectSource:"Источник проверен",autopostConfirm:"Публикация подтверждена вручную",
+  autopostCancel:"Публикация отменена вручную",campaign:"Рассылка сохранена",
+  activate:"Рассылка запущена",restore:"Рассылка возвращена в черновики",
+  archive:"Рассылка перенесена в архив",deleteCampaign:"Рассылка удалена",
+  chat:"Чат сохранён",verify:"Проверка чата завершена",approve:"Разрешение подтверждено вручную",
+  toggle:"Изменена доступность чата",archiveChat:"Изменён статус чата в архиве",
+};
+
 export async function apply(op:Operation){
-  if(["autopostSettings","autopostStart","autopostPreview","autopostCheck"].includes(op.action))
-    return withAutopostLock(()=>applyOperation(op));
-  return applyOperation(op);
+  if(op.action==="eventLog") return eventPage(op.filter!);
+  const command=Object.hasOwn(commands,op.action)?commands[op.action]:"Неизвестная команда";
+  const context:Pick<LogEvent,"scope"|"stage"|"chatId"|"campaign">={
+    scope:op.action?.startsWith("autopost")?"auto":"mailing",stage:"Управление",
+    campaign:Number.isSafeInteger(op.campaign?.id)&&op.campaign.id>0?op.campaign.id:undefined,
+    chatId:typeof op.chat?.id==="string"&&/^\/-\d+$/.test(op.chat.id)?op.chat.id:undefined,
+  };
+  try{
+    const result=await (["autopostSettings","autopostStart","autopostPreview","autopostCheck"].includes(op.action)
+      ? withAutopostLock(()=>applyOperation(op)) : applyOperation(op));
+    const detail=op.action==="verify"?op.chat.check.reason:
+      Number.isSafeInteger(op.entryId)?"Публикация №"+op.entryId:undefined;
+    await logEvent({...context,level:op.action==="verify"&&!op.chat.approved?"warning":"info",message:command,detail});
+    return result;
+  }catch(error){
+    await logEvent({...context,level:"error",message:errorLabel(error),detail:command});
+    throw error;
+  }
 }
 
 async function applyOperation(op:Operation){
@@ -100,6 +130,7 @@ async function applyOperation(op:Operation){
     if(config.campaigns.some(c=>c.id!==id&&c.status!=="archived"&&c.name.toLowerCase()===item.name.toLowerCase()))
       throw Error("Название уже используется");
     await saveCampaign(config,item,old,op.image);
+    data.id=id;
     return;
   }else if(op.action==="deleteCampaign"){
     await deleteArchivedCampaign(config,op.campaign.id);
@@ -137,6 +168,7 @@ async function applyOperation(op:Operation){
           campaign.muted=campaign.muted.map(replace);
         }
         Object.assign(old,checked);
+        op.chat=checked;
       }else if(op.action==="approve"&&old.check.status==="review"&&old.id.startsWith("/-")){
         assertWritableChat(old.name,old.id);
         old.approved=true;

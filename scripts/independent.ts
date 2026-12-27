@@ -3,10 +3,12 @@ import {
   dailyLimit,
   destinations,
   sendingAllowed,
+  scheduleState,
   type Catalog,
 } from "./admin-model.ts";
 import { nextPassAt, type Rules, type State } from "./scheduler.ts";
 import { needsDailyCheck } from "./verify.ts";
+import { chatCheckEvent } from "./event-model.ts";
 
 type Clock = {
   now: () => number;
@@ -72,6 +74,7 @@ export async function scheduleIndependent(
   if (state.pending || !dual) throw Error("Unresolved state");
   const started = clock.now();
   let revision = -1;
+  const lastStatus=new Map<number,string>();
   while (clock.now() < end) {
     const config = await load();
     let changed = revision !== config.revision;
@@ -83,12 +86,14 @@ export async function scheduleIndependent(
       if (dual.pausedAt === undefined) {
         dual.pausedAt = clock.now();
         changed = true;
+        await adapter.log?.({scope:"system",level:"info",stage:"Планировщик",message:"Общая пауза. Все публикации приостановлены"});
       }
       if (changed) await adapter.save(state);
       await clock.wait(1000, true);
       continue;
     }
     if (dual.pausedAt !== undefined) {
+      await adapter.log?.({scope:"system",level:"info",stage:"Планировщик",message:"Общая пауза снята"});
       const frozen = dual.pausedAt;
       for (const q of queues(dual))
         q.nextAt = clock.now() + Math.max(0, (q.nextAt ?? 0) - frozen);
@@ -105,13 +110,16 @@ export async function scheduleIndependent(
         q.pausedAt = paused ? clock.now() : undefined;
         changed = true;
       }
-      // A campaign works only inside its lifetime and its daily sending time.
-      if (
-        !paused &&
-        destinations(config, item).length &&
-        sendingAllowed(item, clock.now())
-      )
-        enabled.push(item);
+      const schedule=scheduleState(item,clock.now());
+      const status=paused?"Рассылка на паузе":!q.targets?.length?"Нет доступных чатов":
+        schedule.reason==="expired"?"Срок рассылки истёк":schedule.reason==="not_started"?"Ожидаем дату начала":
+        !schedule.open?"Вне времени отправок":"Рассылка активна";
+      if(lastStatus.get(item.id)!==status){
+        lastStatus.set(item.id,status);
+        await adapter.log?.({scope:"mailing",level:status==="Нет доступных чатов"?"warning":"info",
+          campaign:item.id,stage:"Расписание",message:status,detail:item.name});
+      }
+      if(!paused && q.targets?.length && schedule.open) enabled.push(item);
     }
     const next = enabled.sort((a, b) => {
       const left = queue(dual, a.id),
@@ -160,11 +168,16 @@ export async function scheduleIndependent(
           const last = state.journal?.findLast(
             (entry) => entry.chatId === target.id,
           );
-          if (last && (last.at === null || clock.now() - last.at < 86400000))
+          if (last && (last.at === null || clock.now() - last.at < 86400000)){
+            await adapter.log?.(chatCheckEvent(id,target,q.pass,{reason:"daily_limit"}));
             return { reason: "daily_limit" };
+          }
         }
         const first = await adapter.prepare(target,id);
-        if (first.reason!=="incomplete" && first.reason!=="feed_changed") return first;
+        if (first.reason!=="incomplete" && first.reason!=="feed_changed"){
+          await adapter.log?.(chatCheckEvent(id,target,q.pass,first));
+          return first;
+        }
         const record = (check:typeof first, retry:boolean) => {
           const visit={...check,at:clock.now(),chatId:target.id,campaign:id,pass:q.pass,retry};
           state.visits=[...(state.visits??[]).slice(-99),visit];
@@ -172,6 +185,7 @@ export async function scheduleIndependent(
         };
         record(first,true);
         await adapter.save(state);
+        await adapter.log?.(chatCheckEvent(id,target,q.pass,{...first,retry:true}));
         for(let i=0;i<2;i++) {
           await clock.wait(1000,true);
           if (clock.now()>=end || !sendingAllowed(next,clock.now()) || await adapter.pausedAll?.() ||
@@ -179,6 +193,7 @@ export async function scheduleIndependent(
         }
         const second=await adapter.prepare(target,id);
         record(second,false);
+        await adapter.log?.(chatCheckEvent(id,target,q.pass,second));
         return second;
       },
     };
@@ -197,6 +212,8 @@ export async function scheduleIndependent(
     if (!processed) continue;
     q.cursor++;
     if (q.cursor >= q.targets!.length) {
+      await adapter.log?.({scope:"mailing",level:"info",campaign:next.id,stage:"Обход",
+        message:"Обход №"+q.pass+" завершён",detail:"Чатов "+q.targets!.length});
       q.cursor = 0;
       q.pass++;
       q.nextAt = nextPassAt(clock.now(), q.nextAt);

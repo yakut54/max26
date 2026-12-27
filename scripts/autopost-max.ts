@@ -7,6 +7,8 @@ import { LoadingTimeout, stableValue, waitForChat, waitForContent } from "./max-
 import { maxUrl } from "./verify.ts";
 import { originalMessageUrl } from "./post-ref.ts";
 import { captureLink } from "./post-link.ts";
+import { logEvent } from "./event-store.ts";
+import { errorLabel } from "./event-model.ts";
 
 type Material = {
   kind: PostKind;
@@ -175,7 +177,7 @@ export async function readPost(context:BrowserContext, url:string, greeting:bool
   }
 }
 
-async function findListing(context:BrowserContext, config:Autopost, entries:StoredEntry[], account:string) {
+async function findListing(context:BrowserContext, config:Autopost, entries:StoredEntry[], account:string, trace:boolean) {
   const known = entries.filter(e=>e.state!=="cancelled" && e.trip).map(e=>e.trip!);
   const seen = new Set(entries.filter(e=>e.kind==="listing" && e.state!=="cancelled").map(e=>fingerprint(e.content)));
   const target=await targetPage(context,config,account,true);
@@ -187,24 +189,49 @@ async function findListing(context:BrowserContext, config:Autopost, entries:Stor
     if(trip) known.push(trip);
   }
   for(const source of config.sources.filter(item=>!item.paused)) {
-    const page=await openChat(context,source,account,false,sourceTab);
-    await waitForContent(page.getByRole("main"),"source");
-    const messages=await readMessages(page,true,source.limit ?? defaultMessageLimit);
-    for(const message of messages.reverse()) {
-      const text=formatListing(message.text);
-      if(draft && (text!==draft || message.images?.length)) continue;
-      const trip=parseTrip(message,Date.now());
-      if(!trip || seen.has(trip.fingerprint) || known.some(previous=>isRepeat(trip,previous))) continue;
-      return {kind:"listing" as const, source:"https://web.max.ru"+source.id,
-        sourceUrl:originalMessageUrl(source.id,message.key),
-        fingerprint:trip.fingerprint,trip,message:{...message,text},images:await getImages(page,message)};
+    const info={scope:"auto" as const,chatId:source.id,chatName:source.name,stage:"Поиск объявления"};
+    const rejected=new Map<string,number>();
+    const reject=(reason:string)=>rejected.set(reason,(rejected.get(reason)??0)+1);
+    let checked=0;
+    let selected=false;
+    let failure:string|undefined;
+    try{
+      const page=await openChat(context,source,account,false,sourceTab);
+      await waitForContent(page.getByRole("main"),"source");
+      const messages=await readMessages(page,true,source.limit ?? defaultMessageLimit);
+      for(const message of messages.reverse()) {
+        checked++;
+        const text=formatListing(message.text);
+        if(draft && (text!==draft || message.images?.length)){
+          reject("Не совпадает с черновиком");
+          continue;
+        }
+        const trip=parseTrip(message,Date.now(),reject);
+        if(!trip) continue;
+        if(seen.has(trip.fingerprint) || known.some(previous=>isRepeat(trip,previous))){
+          reject("Повтор");
+          continue;
+        }
+        const images=await getImages(page,message);
+        selected=true;
+        return {kind:"listing" as const, source:"https://web.max.ru"+source.id,
+          sourceUrl:originalMessageUrl(source.id,message.key),
+          fingerprint:trip.fingerprint,trip,message:{...message,text},images};
+      }
+    }catch(error){
+      failure=errorLabel(error);
+      throw error;
+    }finally{
+      if(trace) await logEvent({...info,level:failure?"error":"info",
+        message:failure??(selected?"Выбрано объявление":"Подходящего объявления нет"),
+        detail:["Проверено "+checked,...Array.from(rejected,([key,value])=>key+" — "+value)].join(" · ")});
     }
   }
   if(draft) throw Error("Текстовый черновик в канале не совпадает с доступными объявлениями. Проверьте его в MAX.");
 }
 
 export async function chooseMaterial(context:BrowserContext, config:Autopost, kind:PostKind,
-  entries:StoredEntry[], account:string):Promise<Material|undefined> {
+  entries:StoredEntry[], account:string, trace=false):Promise<Material|undefined> {
   if(kind==="greeting") return readPost(context,config.greeting,true,account);
   if(kind==="banner"){
     if(!config.banner) throw Error("Укажите ссылку на ежедневный баннер.");
@@ -215,8 +242,10 @@ export async function chooseMaterial(context:BrowserContext, config:Autopost, ki
   const today=entries.filter(e=>e.state!=="cancelled" && dayStart(e.at)===dayStart(Date.now()));
   for(const type of alternatives(kind)){
     if(type==="listing"){
-      const listing=await findListing(context,config,entries,account);
+      const listing=await findListing(context,config,entries,account,trace);
       if(listing) return listing;
+      if(trace && !config.sources.some(item=>!item.paused))
+        await logEvent({scope:"auto",level:"warning",stage:"Поиск объявления",message:"Нет включённых источников"});
     } else if(type==="image"){
       const available=await pictures();
       for(const [hash,image] of available){
@@ -224,9 +253,13 @@ export async function chooseMaterial(context:BrowserContext, config:Autopost, ki
         return {kind:type,source:image.name,fingerprint:hash,
           message:{key:hash,forwarded:false,text:"",images:[hash]},images:[image]};
       }
+      if(trace) await logEvent({scope:"auto",level:"info",stage:"Выбор картинки",
+        message:available.size?"Все доступные картинки уже использованы сегодня":"Нет подходящих файлов в images"});
     } else {
       const link=config.links.find(url=>url!==config.banner && !today.some(e=>e.kind==="link" && e.source===url));
       if(link) return readPost(context,link,false,account);
+      if(trace) await logEvent({scope:"auto",level:"info",stage:"Выбор ссылки",
+        message:config.links.length?"Нет свободных ссылок на сегодня":"Список ссылок пуст"});
     }
   }
 }

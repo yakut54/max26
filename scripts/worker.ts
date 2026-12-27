@@ -8,6 +8,8 @@ import { canRecover, consecutiveFailures, failureLimit, forever, workWindow } fr
 import { workerPath, type WorkerFailure } from "./worker-status.ts";
 import { formatTime, type State } from "./scheduler.ts";
 import { catalog, seed, db } from "./catalog.ts";
+import { logEvent } from "./event-store.ts";
+import { errorLabel } from "./event-model.ts";
 
 const stopPath="/profile/max26-stop";
 type Config={payload:string; end:number; startHour:number; stopHour:number; failures:number; continuous?:true; failure?:WorkerFailure};
@@ -24,8 +26,16 @@ async function save(config:Config){
 
 async function recordFailure(config:Config, reason:WorkerFailure["reason"], retry:boolean){
   const at=Date.now();
+  const repeated=reason==="browser" && config.failure?.reason==="browser";
   config.failure={at,reason,...(retry?{retryAt:at+15000}:{})};
   await save(config);
+  if(!repeated){
+    const reasonText={browser:"Chromium недоступен",timeout:"Истекло время ожидания MAX",
+      killed:"Процесс завершён по SIGKILL",exit:"Процесс завершился с ошибкой"};
+    await logEvent({scope:"system",level:retry?"warning":"error",stage:"Планировщик",message:reasonText[reason],
+      detail:reason==="browser"?"Проверка доступности каждые 15 секунд":
+        "Сбоев подряд "+config.failures+" из "+failureLimit+" · "+(retry?"Повтор через 15 секунд":"Планировщик остановлен")});
+  }
   console.error(formatTime(at),"Сбой планировщика",reason,config.failures);
 }
 // True for the managed scheduler. Its campaigns carry their own schedules, so it works around the clock
@@ -61,7 +71,12 @@ async function supervise(config:Config) {
       }
     }
     const current=await state();
-    if(!canRecover(current,config.end,now)||config.failures>=failureLimit) return;
+    if(!canRecover(current,config.end,now)||config.failures>=failureLimit){
+      await logEvent({scope:"system",level:current.pending||config.failures>=failureLimit?"warning":"info",stage:"Планировщик",
+        message:current.pending?"Нужна сверка незавершённой отправки":
+          config.failures>=failureLimit?"Достигнут предел повторных запусков":"Выполнение завершено"});
+      return;
+    }
     if(!await browserReady()){
       // Wait for Chromium without spending the publication process retry budget.
       await recordFailure(config,"browser",true);
@@ -69,6 +84,7 @@ async function supervise(config:Config) {
       continue;
     }
     if(config.failure){
+      await logEvent({scope:"system",level:"info",stage:"Планировщик",message:"Chromium доступен. Повторный запуск"});
       delete config.failure;
       await save(config);
     }
@@ -79,6 +95,7 @@ async function supervise(config:Config) {
     child.stdin.end(config.payload);
     const [code,signal]=await once(child,"exit");
     if(code===0){
+      await logEvent({scope:"system",level:"info",stage:"Планировщик",message:"Процесс публикаций завершён штатно"});
       if(config.failures){
         config.failures=0;
         await save(config);
@@ -139,8 +156,15 @@ async function main(){
         config.failures=0;
         await save(config);
       }
+      await logEvent({scope:"system",level:"info",stage:"Планировщик",
+        message:process.argv.includes("--resume")?"Запрошено продолжение":"Запуск планировщика"});
       await supervise(config);
+      if(await stopped()) await logEvent({scope:"system",level:"warning",stage:"Планировщик",message:"Аварийная остановка"});
     }
   } finally {lock.close();await db.end()}
 }
-main().catch(()=>{console.error(formatTime(Date.now()),"Автозапуск остановлен");process.exitCode=1});
+main().catch(async error=>{
+  await logEvent({scope:"system",level:"error",stage:"Запуск планировщика",message:errorLabel(error)});
+  console.error(formatTime(Date.now()),"Автозапуск остановлен");
+  process.exitCode=1;
+});

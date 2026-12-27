@@ -144,9 +144,10 @@ function travelDate(text: string, message: Message) {
   return date;
 }
 
-export function parseTrip(message: Message, now: number): Trip | undefined {
-  if (message.at === undefined || message.at > now || now - message.at > day)
-    return;
+export function parseTrip(message: Message, now: number, onReject?:(reason:string)=>void): Trip | undefined {
+  const reject=(reason:string)=>{onReject?.(reason);return undefined;};
+  if (message.at === undefined || message.at > now) return reject("Дата сообщения неизвестна или в будущем");
+  if (now - message.at > day) return reject("Сообщение старше суток");
   const text = message.text
     .toLowerCase()
     .normalize("NFKC")
@@ -158,10 +159,10 @@ export function parseTrip(message: Message, now: number): Trip | undefined {
     ) ||
     /https?:|рекламный баннер|подпишитесь/u.test(text)
   )
-    return;
+    return reject("Другая тема или реклама");
   const direct = text.match(direction) ?? text.match(arrow);
   const route = direct ?? text.match(reversed);
-  if (!route || route[1] === route[2]) return;
+  if (!route || route[1] === route[2]) return reject("Нет двух точек маршрута");
   const extra =
     direct &&
     text
@@ -173,7 +174,7 @@ export function parseTrip(message: Message, now: number): Trip | undefined {
     !extra &&
     new Set(locations.map((location) => cities[location])).size !== 2
   )
-    return;
+    return reject("Неоднозначный маршрут");
   const origin = cities[route[direct ? 1 : 2]];
   const destination =
     cities[route[direct ? 2 : 1]] +
@@ -185,7 +186,7 @@ export function parseTrip(message: Message, now: number): Trip | undefined {
         )
       : "");
   const date = travelDate(text, message);
-  if (date === undefined) return;
+  if (date === undefined) return reject("Неясная дата выезда");
   const clockText = text.replace(/(\d{1,2})\.(\d{2})(?!\d)/g, "$1:$2");
   const time = clockText.match(
     /(?:выезд\s*(?:в|с)?\s*|(?:^|\s)(?:в|с)\s+)(\d{1,2})(?::(\d{2}))?(?:\s*(?:-|до)\s*(\d{1,2})(?::(\d{2}))?)?\s*(?:ч(?:ас(?:а|ов)?)?\.?|(?=\s|$|[!,.]))/u,
@@ -195,7 +196,7 @@ export function parseTrip(message: Message, now: number): Trip | undefined {
   );
   const range =
     interval && (!time || interval.index! < time.index!) ? interval : time;
-  if (!range || (!range[2] && !range[3] && !range[0].includes("ч"))) return;
+  if (!range || (!range[2] && !range[3] && !range[0].includes("ч"))) return reject("Неясное время выезда");
   const extraTime = clockText
     .slice(range.index! + range[0].length)
     .match(/^\s*(\d{1,2}):(\d{2})(?!\d)/u);
@@ -203,23 +204,24 @@ export function parseTrip(message: Message, now: number): Trip | undefined {
     !extraTime &&
     /^\s*\d{1,2}\s*ч/u.test(clockText.slice(range.index! + range[0].length))
   )
-    return;
+    return reject("Неоднозначное время выезда");
   const startHour = Number(range[1]),
     endHour = Number(range[3] ?? range[1]);
   const startMinute = Number(range[2] ?? 0),
     endMinute = Number(range[4] ?? range[2] ?? 0);
   if (startHour > 23 || endHour > 23 || startMinute > 59 || endMinute > 59)
-    return;
+    return reject("Неверное время выезда");
   const start = date + (startHour * 60 + startMinute) * 60000;
   const end = date + (endHour * 60 + endMinute) * 60000;
-  if (start <= now || end < start) return;
+  if (start <= now) return reject("Время выезда прошло");
+  if (end < start) return reject("Неверный интервал выезда");
   const departures = [start];
   if (extraTime) {
     const hour = Number(extraTime[1]),
       minute = Number(extraTime[2]);
-    if (hour > 23 || minute > 59) return;
+    if (hour > 23 || minute > 59) return reject("Неверное время второго выезда");
     const next = date + (hour * 60 + minute) * 60000;
-    if (next <= start) return;
+    if (next <= start) return reject("Неверный порядок выездов");
     departures.push(next);
   }
   const phone = text.match(phoneNumber)?.[0];

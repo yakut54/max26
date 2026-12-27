@@ -66,6 +66,7 @@ export function migrate(state:State, first:Material, second:Material) {
 }
 
 export type Adapter = {
+  log?(event:import("./event-model.ts").LogEvent):Promise<void>;
   autopost?: (config:import("./autopost-model.ts").Autopost, now:number, revision:number)=>Promise<boolean>;
   prepare(chat:Chat,id:Campaign):Promise<Omit<Check,"at">>;
   send(chat:Chat,id:Campaign,allowed:()=>boolean):Promise<string>;
@@ -84,7 +85,11 @@ export async function processChat(state:State,rules:Rules,adapter:Adapter,chat:C
   // "also" narrows the send window further, for example to the working hours of one campaign.
   const allowed=()=>now()<end&&(!also||also());
   const result=await adapter.prepare(chat,id);
-  if(!allowed()||await paused()) return false;
+  if(!allowed()||await paused()){
+    await adapter.log?.({scope:"mailing",level:"info",campaign:id,chatId:chat.id,chatName:chat.name,
+      stage:"Проверка перед отправкой",message:"Проверка прервана. Изменились настройки, расписание или пауза"});
+    return false;
+  }
   q.checks[chat.id]={...result,at:now()};
   if(result.reason==="ready"){
     if(result.count!==25||result.shared!==10) throw Error("Unverified counters");
@@ -95,6 +100,8 @@ export async function processChat(state:State,rules:Rules,adapter:Adapter,chat:C
       delete state.pending;
       delete dual.pending;
       await adapter.save(state);
+      await adapter.log?.({scope:"mailing",level:"info",campaign:id,chatId:chat.id,chatName:chat.name,
+        stage:"Отправка",message:"Отменена до нажатия кнопки. Изменились условия отправки"});
       return false;
     }
     const key=await adapter.send(chat,id,allowed);

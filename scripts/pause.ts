@@ -1,6 +1,9 @@
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { statePath } from "./history.ts";
 import type { Campaign, State } from "./scheduler.ts";
+import { logEvent } from "./event-store.ts";
+import { errorLabel } from "./event-model.ts";
+import { db } from "./catalog.ts";
 type Scope=Campaign|"all";
 const pausePath=(id:Scope)=>id===1?"/profile/max26-pause.json":"/profile/max26-pause-"+id+".json";
 
@@ -29,5 +32,14 @@ async function change(action:string,id:Scope) {
 if(process.argv[1]?.endsWith("/pause.ts")){
   const scope=process.argv[3]??"1";
   if(scope!=="all"&&!/^[1-9]\d*$/.test(scope)) throw Error("Invalid scope");
-  await change(process.argv[2],scope==="all"?"all":Number(scope));
+  const id=scope==="all"?"all":Number(scope);
+  const context={scope:id==="all"?"system" as const:"mailing" as const,
+    campaign:id==="all"?undefined:id,stage:"Управление"};
+  try{
+    await change(process.argv[2],id);
+    await logEvent({...context,level:"info",message:process.argv[2]==="pause"?"Запрошена пауза":"Запрошено продолжение"});
+  }catch(error){
+    await logEvent({...context,level:"error",message:"Команда отклонена",detail:errorLabel(error)});
+    throw error;
+  }finally{await db.end();}
 }

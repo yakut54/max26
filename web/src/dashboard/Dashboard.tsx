@@ -33,6 +33,7 @@ import styles from "./Dashboard.module.css";
 
 import { Mailings, ChatSettings } from "./Admin.tsx";
 import { AutopostCard, AutopostPanel } from "./Autopost.tsx";
+import { EventLog } from "./EventLog.tsx";
 import { kindLabels } from "../../../scripts/autopost-model.ts";
 import {
   crossesMidnight,
@@ -463,8 +464,10 @@ export function Dashboard() {
   const [campaign, setCampaign] = useState("");
   const [date, setDate] = useState<number>();
   const [number, setNumber] = useState(1);
+  const [events, setEvents] = useState(false);
   const navigate = (target: Page, id = "") => {
     setPage(target);
+    setEvents(false);
     setChatId(id);
     setQuery("");
     setFilter("");
@@ -775,6 +778,13 @@ export function Dashboard() {
             </>
           )}
           {page === "Журнал" && (
+            <div className={styles.tools}>
+              <Button variant={events?"secondary":"primary"} aria-pressed={!events} onClick={()=>setEvents(false)}>Публикации</Button>
+              <Button variant={events?"primary":"secondary"} aria-pressed={events} onClick={()=>setEvents(true)}>События</Button>
+            </div>
+          )}
+          {page === "Журнал" && events && <EventLog report={report} online={online} />}
+          {page === "Журнал" && !events && (
             <>
               <div className={styles.tools}>
                 <Select

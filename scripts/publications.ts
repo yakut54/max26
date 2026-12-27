@@ -21,6 +21,8 @@ import { createAutopost } from "./autopost-run.ts";
 import { compactAutopostTabs } from "./autopost-max.ts";
 import { withAutopostLock } from "./autopost-store.ts";
 import { destinations, permitted, type Catalog } from "./admin-model.ts";
+import { logEvent } from "./event-store.ts";
+import { errorLabel } from "./event-model.ts";
 
 type Message = {text:string;html:string;image:{data:number[]};version:string;mime:string;filename:string;bold:number};
 type Input = {
@@ -114,7 +116,9 @@ async function run(page: Page, input: Input) {
   const box = main.getByRole("textbox");
   const attachment = main.getByRole("button",{name:"Delete attachment"});
   let previous = new Set<string>();
+  let stage="Открытие чата";
   async function prepare(chat: Chat, prior?: Publication, campaign:Campaign=1) {
+    stage="Открытие чата";
     await check(page);
     const heading=page.locator("aside").getByRole("heading",{name:chat.name,exact:true});
     if(managed&&await heading.count()!==1){
@@ -123,25 +127,33 @@ async function run(page: Page, input: Input) {
     if(managed){
       const destination=settings.chats.find(c=>c.id===chat.id)!;
       try{
+        stage="Проверка доступа";
         await main.getByRole("button",{name:/^Open .+'s profile$/}).first().waitFor();
         if(new URL(page.url()).pathname!==chat.id) return {reason:"wrong_chat"};
         if(needsDailyCheck(destination.check,Date.now())){
+          stage="Проверка правил";
           const result=await inspect(page,destination);
           applyVerification(destination,result);
           await saveCatalog(settings);
+          await logEvent({scope:"mailing",campaign,chatId:chat.id,chatName:chat.name,stage,
+            level:permitted(destination)?"info":"warning",message:permitted(destination)?"Публикация разрешена":"Чат исключён из отправки",
+            detail:result.reason});
           // The scheduler reloads the new revision before continuing.
           return {reason:"rules_checked"};
         }
-      }catch{
+      }catch(error){
+        await logEvent({scope:"mailing",campaign,chatId:chat.id,chatName:chat.name,stage,level:"warning",message:errorLabel(error)});
         return {reason:"access_unknown"};
       }
     }
     await main.getByRole("button",{name:"Open "+chat.name+"'s profile",exact:true}).waitFor();
     if(new URL(page.url()).pathname!==chat.id) throw Error("Changed chat");
+    stage="Проверка редактора";
     await box.waitFor();
     if (await attachment.count() || (await box.innerText()).trim()) return {reason:"draft"};
     if(!managed&&/https?:\/\//i.test(message.text)&&await pinnedLinkRestriction(main)) return {reason:"pinned_links"};
     if(!await box.isVisible()) return {reason:"editor"};
+    stage="Загрузка истории";
     const bottom = main.getByRole("button",{name:/Scroll to.*end/i});
     if (await bottom.isVisible()) await bottom.click();
     await bottom.waitFor({state:"hidden"});
@@ -149,10 +161,14 @@ async function run(page: Page, input: Input) {
       try{
         await waitForChat(page,chat.id);
       }catch(error){
-        if(error instanceof LoadingTimeout||error instanceof errors.TimeoutError) return {reason:"access_unknown"};
+        if(error instanceof LoadingTimeout||error instanceof errors.TimeoutError){
+          await logEvent({scope:"mailing",campaign,chatId:chat.id,chatName:chat.name,stage,level:"warning",message:errorLabel(error)});
+          return {reason:"access_unknown"};
+        }
         throw error;
       }
     }
+    stage="Подсчёт сообщений";
     const rows = await history(page);
     if(state.dual){
       const dual=state.dual;
@@ -200,6 +216,7 @@ async function run(page: Page, input: Input) {
     return true;
   }
   async function send(chat: Chat, allowed:()=>boolean) {
+    stage="Загрузка баннера";
     assertWritableChat(chat.name, chat.id, new URL(page.url()).pathname);
     await box.focus();
     await box.evaluate((e,material)=>{
@@ -208,6 +225,7 @@ async function run(page: Page, input: Input) {
       e.dispatchEvent(new ClipboardEvent("paste",{clipboardData:d,bubbles:true,cancelable:true}));
     },message);
     await attachment.waitFor();
+    stage="Подготовка текста";
     await box.evaluate((e,m)=>{
       const d=new DataTransfer();
       d.setData("text/html",m.html);
@@ -235,6 +253,7 @@ async function run(page: Page, input: Input) {
       },i);
       await page.keyboard.insertText(" ");
     }
+    stage="Сверка черновика и получателя";
     await check(page);
     if(managed){
       await waitForChat(page,chat.id);
@@ -248,7 +267,9 @@ async function run(page: Page, input: Input) {
     if(await read()!==message.text || await box.locator("strong,b").count()!==(message.bold??2) ||
        message.text.includes(href)&&await box.locator('a[href="'+href+'"]').count()!==1 || await attachment.count()!==1 ||
        new URL(page.url()).pathname!==chat.id || !allowed()) throw Error("Draft mismatch");
+    stage="Нажатие кнопки отправки";
     await main.getByRole("button",{name:"Send message",exact:true}).click({timeout:Math.max(1,Math.min(3000,end-Date.now()))});
+    stage="Подтверждение отправки";
     await attachment.waitFor({state:"hidden"});
     await check(page);
     const row=(await history(page)).find(r=>!previous.has(r.key)&&r.outgoing&&r.media&&r.bold===(message.bold??2)&&
@@ -262,22 +283,43 @@ async function run(page: Page, input: Input) {
     await rename(file+".tmp",file);
   }
   const adapter={
+    log:logEvent,
     autopost:managed?createAutopost(page,state,settings!.account,save,check):undefined,
     async prepare(chat:Chat,id:Campaign){
-      if(managed){
-        const post=await material(state.dual!.versions[id]).catch(error=>{
-          if(error.message==="Материал не найден") return undefined;
-          throw error;
-        });
-        if(!post) return {reason:"material_unavailable"};
-        message={...post,image:post.image.toJSON(),filename:"banner."+post.mime.split("/")[1]};
-        state.dual!.materials[post.version]={text:post.text,version:post.version,mime:post.mime};
-      }else message=id===1?input.message:input.second!;
-      const result=await prepare(chat,undefined,id);
-      return result===true?{reason:"ready",count:25,shared:10,threshold:25}:result;
+      stage="Загрузка материала";
+      try{
+        if(managed){
+          const post=await material(state.dual!.versions[id]).catch(error=>{
+            if(error.message==="Материал не найден") return undefined;
+            throw error;
+          });
+          if(!post) return {reason:"material_unavailable"};
+          message={...post,image:post.image.toJSON(),filename:"banner."+post.mime.split("/")[1]};
+          state.dual!.materials[post.version]={text:post.text,version:post.version,mime:post.mime};
+        }else message=id===1?input.message:input.second!;
+        const result=await prepare(chat,undefined,id);
+        return result===true?{reason:"ready",count:25,shared:10,threshold:25}:result;
+      }catch(error){
+        await logEvent({scope:"mailing",campaign:id,chatId:chat.id,chatName:chat.name,stage,level:"error",message:errorLabel(error)});
+        throw error;
+      }
     },
-    send:(chat:Chat,_id:Campaign,allowed:()=>boolean)=>send(chat,allowed),
-    afterConfirm:managed?async(chat:Chat,key:string)=>{await captureLink(page,{chatId:chat.id,key})}:undefined,
+    async send(chat:Chat,id:Campaign,allowed:()=>boolean){
+      const context={scope:"mailing" as const,campaign:id,chatId:chat.id,chatName:chat.name};
+      await logEvent({...context,level:"info",stage:"Отправка",message:"Начата подготовка публикации"});
+      try{
+        return await send(chat,allowed);
+      }catch(error){
+        await logEvent({...context,level:"error",stage,message:errorLabel(error),detail:"Нужна сверка в MAX"});
+        throw error;
+      }
+    },
+    afterConfirm:managed?async(chat:Chat,key:string)=>{
+      const context={scope:"mailing" as const,campaign:state.dual!.active,chatId:chat.id,chatName:chat.name};
+      await logEvent({...context,level:"info",stage:"Отправка",message:"MAX подтвердил публикацию"});
+      const url=await captureLink(page,{chatId:chat.id,key}).catch(()=>undefined);
+      if(!url) await logEvent({...context,level:"warning",stage:"Ссылка",message:"Пост вышел. MAX не вернул ссылку"});
+    }:undefined,
     save,paused:pauseRequested,pausedAll:()=>pauseRequested("all")
   };
   if(!live){
@@ -394,6 +436,7 @@ try {
     await run(pages[0],input);
   } finally { await browser.close(); }
 } catch (error) {
+  if(live) await logEvent({scope:"system",level:closing?"info":"error",stage:"Процесс публикаций",message:errorLabel(error)});
   if(error instanceof Error && error.name==="TimeoutError") console.error(error.message.split("\n").slice(0,3).join("\n"));
   if(error instanceof Error && /^(Unverified chat list|Invalid chat identity|Changed chat|MAX access interrupted)/.test(error.message)) console.error(error.message);
   console.error("Stopped. Check account, chat list and publication state.");

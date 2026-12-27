@@ -1,4 +1,6 @@
 import { chromium, type BrowserContext } from "playwright";
+import { logEvent } from "./event-store.ts";
+import { db } from "./catalog.ts";
 
 let stopping = false;
 let context: BrowserContext | undefined;
@@ -46,7 +48,10 @@ async function run(): Promise<void> {
           timeout: 60_000,
         });
         console.log("MAX navigation HTTP status:", response?.status() ?? "unknown");
+        await logEvent({scope:"system",stage:"Chromium",level:response?.ok()?"info":"warning",
+          message:"Открытие MAX",detail:response?"HTTP "+response.status():"Ответ не получен"});
       } catch {
+        await logEvent({scope:"system",level:"error",stage:"Chromium",message:"Не удалось открыть MAX"});
         if (!stopping) console.error("MAX navigation did not complete. Check the browser screen.");
       }
       await closed;
@@ -54,16 +59,22 @@ async function run(): Promise<void> {
       await context.close();
       context = undefined;
     }
-    if (!stopping) console.log("Restarting Chromium with the persistent profile");
+    if (!stopping){
+      await logEvent({scope:"system",level:"warning",stage:"Chromium",message:"Браузер закрыт. Повторный запуск"});
+      console.log("Restarting Chromium with the persistent profile");
+    }
   }
 }
 
-run().catch((error: unknown) => {
+run().catch(async (error: unknown) => {
   const message = error instanceof Error ? error.message : "";
   const reason = /SingletonLock|ProcessSingleton|profile.*in use/i.test(message) ? "profile lock"
     : /X server|DISPLAY|X11/i.test(message) ? "display unavailable"
     : /Target page, context or browser has been closed/i.test(message) ? "Chromium exited"
     : "unknown launch error";
   console.error("Browser service failed:", reason);
+  await logEvent({scope:"system",level:"error",stage:"Запуск Chromium",message:
+    reason==="profile lock"?"Профиль занят":reason==="display unavailable"?"Экран недоступен":
+    reason==="Chromium exited"?"Chromium закрылся":"Не удалось запустить браузер"});
   process.exitCode = 1;
-});
+}).finally(()=>db.end());

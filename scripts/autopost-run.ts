@@ -1,6 +1,9 @@
 import type { Page } from "playwright";
 import { catalog } from "./catalog.ts";
-import { autoProgress, autoTiming, accountInterval, interval, type AutoAttempt, type Autopost } from "./autopost-model.ts";
+import { autoProgress, autoTiming, accountInterval, interval, kindLabels, type AutoAttempt, type Autopost } from "./autopost-model.ts";
+import { logEvent } from "./event-store.ts";
+import { errorLabel } from "./event-model.ts";
+import { formatTime } from "./scheduler.ts";
 import { withAutopostLock, autoHistory, finishAuto, reserveAuto, recordAttempt, type StoredEntry } from "./autopost-store.ts";
 import { LoadingTimeout } from "./max-ready.ts";
 import { errors } from "playwright";
@@ -12,8 +15,15 @@ export function createAutopost(page:Page,state:State,account:string,
   save:(state:State)=>Promise<void>,check:(page:Page)=>Promise<void>){
   let revision=-1;
   let entries:StoredEntry[]=[];
+  let waiting="";
   return async (config:Autopost,now:number,currentRevision:number)=>{
     const dual=state.dual!;
+    const destination={scope:"auto" as const,chatId:config.target.id,chatName:config.target.name};
+    const wait=async(message:string)=>{
+      if(waiting===message) return;
+      waiting=message;
+      await logEvent({...destination,level:"info",stage:"Расписание",message});
+    };
     if(revision!==currentRevision){
       entries=await autoHistory(config);
       revision=currentRevision;
@@ -22,27 +32,49 @@ export function createAutopost(page:Page,state:State,account:string,
     }
     const activity=state.autopost;
     const progress=autoProgress(entries, config.cycle.length);
-    if(progress.pending) return false;
+    if(progress.pending){
+      await wait("Ожидаем сверку публикации №"+progress.pending.id);
+      return false;
+    }
     const retryAt=activity?.revision===revision ? activity.retryAt??0 : 0;
     progress.nextAt=Math.max(progress.nextAt,retryAt);
     const timing=autoTiming(config,progress,now,dual.nextAt);
-    if(timing.reserved) return true;
-    if(!timing.due || (timing.kind==="banner" && now<retryAt)) return false;
+    if(timing.reserved){
+      await wait("Зарезервировано время для ежедневного поста");
+      return true;
+    }
+    if(!timing.due || (timing.kind==="banner" && now<retryAt)){
+      const next=Math.max(timing.nextAt,retryAt);
+      await wait(Number.isFinite(next)?"Следующая попытка "+formatTime(next):"Цикл вне расписания");
+      return false;
+    }
+    waiting="";
     return withAutopostLock(async()=>{
-      if((await catalog())?.revision!==currentRevision) return false;
+      if((await catalog())?.revision!==currentRevision){
+        await logEvent({...destination,level:"info",stage:"Проверка настроек",message:"Настройки изменились до начала попытки"});
+        return false;
+      }
       const fixed=timing.kind==="greeting" || timing.kind==="banner";
       const attempt: AutoAttempt = {at:Date.now(), slot:fixed?null:progress.slot, kind:timing.kind, result:"skipped"};
       let stage = "Проверка доступа к MAX";
       let reserved = false;
+      let entryId:number|undefined;
+      let errorReason:string|undefined;
+      let linkMissing=false;
+      const position=fixed?kindLabels[timing.kind]:"Позиция "+(progress.slot+1)+" из "+config.cycle.length+" · "+kindLabels[timing.kind];
+      await logEvent({...destination,level:"info",stage:"Начало попытки",message:position});
       state.autopost={busy:true,revision};
       await save(state);
       try {
         await check(page);
         const context=page.context();
         stage = "Поиск материала";
-        const post=await chooseMaterial(context,config,timing.kind,entries,account);
+        const post=await chooseMaterial(context,config,timing.kind,entries,account,true);
         if(!post) throw Error("Нет новых объявлений, картинок и ссылок.");
         attempt.kind = post.kind;
+        await logEvent({...destination,level:"info",stage:"Выбор материала",
+          message:post.kind===timing.kind?"Материал выбран":"Выбран запасной материал",
+          detail:position+" · "+kindLabels[post.kind]+" · Вложений "+post.images.length});
         stage = "Открытие канала";
         const target=await targetPage(context,config,account,true);
         await check(target);
@@ -67,17 +99,20 @@ export function createAutopost(page:Page,state:State,account:string,
           photoCount:post.images.length,trip:post.trip
         });
         reserved = true;
+        entryId=id;
         stage = "Подтверждение отправки";
         // Once the click is possible, assume it may have succeeded until MAX confirms it.
         dual.nextAt=at+accountInterval;
         await save(state);
         const postUrl=await ready();
         await finishAuto(config,id,"confirmed",postUrl);
+        linkMissing=!postUrl;
         dual.nextAt=Date.now()+accountInterval;
         entries=await autoHistory(config);
         state.autopost={revision,busy:false};
         attempt.result="confirmed";
       } catch(error) {
+        errorReason=errorLabel(error);
         entries=await autoHistory(config);
         const loading=error instanceof LoadingTimeout || error instanceof errors.TimeoutError;
         const reason=error instanceof Error && /^[А-ЯЁ]/.test(error.message)
@@ -86,8 +121,15 @@ export function createAutopost(page:Page,state:State,account:string,
         state.autopost={revision,busy:false,error:reason,retryAt};
         Object.assign(attempt,{result:reserved?"pending":"failed",reason,retryAt});
       } finally {
+        const details=[position];
+        if(entryId!==undefined) details.push("Публикация №"+entryId);
+        if(attempt.retryAt) details.push("Повтор "+formatTime(attempt.retryAt));
+        if(linkMissing) details.push("Ссылка на пост недоступна");
+        const result={confirmed:"MAX подтвердил публикацию",failed:"Ошибка подготовки",pending:"Нужна сверка",skipped:"Попытка отменена"};
+        await logEvent({...destination,level:attempt.result==="failed"||attempt.result==="pending"?"error":linkMissing?"warning":"info",
+          stage,message:result[attempt.result],detail:[errorReason??attempt.reason,...details].filter(Boolean).join(" · ")});
         await save(state);
-        await recordAttempt(config,attempt).catch(()=>console.error("Не удалось записать попытку автопостинга."));
+        await recordAttempt(config,attempt).catch(()=>logEvent({...destination,level:"error",stage:"Журнал",message:"Не удалось сохранить попытку автопостинга"}));
       }
       return true;
     });
