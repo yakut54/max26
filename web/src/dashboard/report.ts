@@ -48,7 +48,6 @@ export type Report = {
   };
 
   totalChats?: number;
-  waiting?: string[];
   // "continuous" marks the scheduler without a daily window: "end" is then open.
   run?: { status: "running" | "finished" | "stopped"; end: number; continuous?: boolean };
   pass?: number;

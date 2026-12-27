@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { createInterface } from "node:readline";
 import { readFile } from "node:fs/promises";
 import { formatTime } from "./scheduler.ts";
+import { channelNames, exportChannels } from "./channel-export.ts";
 import type { Report } from "./history.ts";
 import type { Report as PageReport } from "../web/src/dashboard/report.ts";
 
@@ -28,8 +29,17 @@ async function asset(res:ServerResponse, path:string, type:string, cache:string)
   return true;
 }
 const clients = new Set<ServerResponse>();
-const {totalChats, targets} = JSON.parse(await readFile("publication-rules.json","utf8"));
-const names:string[] = JSON.parse(await readFile(targets,"utf8"));
+let exportedRevision: number | undefined;
+let exporting = false;
+function syncChannels(config: NonNullable<PageReport["config"]>) {
+  if (exporting || exportedRevision === config.revision) return;
+  exporting = true;
+  exportChannels(config.chats).then(() => {
+    exportedRevision = config.revision;
+  }).catch((error: NodeJS.ErrnoException) => {
+    console.error(formatTime(Date.now()), "Ошибка выгрузки channels.json", error.code);
+  }).finally(() => { exporting = false; });
+}
 let latest: PageReport|null = null;
 let online = false;
 let lastRead = 0;
@@ -50,8 +60,9 @@ function watch() {
   lines.on("line",line=>{
     try {
       const snapshot: Report|null = JSON.parse(line);
-      latest = snapshot && {...snapshot, totalChats, waiting: names.filter(name=>
-        !snapshot.chats.some(chat=>chat.name.toLowerCase()===name.toLowerCase()))};
+      const config = snapshot?.config;
+      if (config) syncChannels(config);
+      latest = snapshot && {...snapshot, totalChats: config ? channelNames(config.chats).length : snapshot.chats.length};
       lastRead = Date.now();
       heartbeat = lastRead;
       online = true;

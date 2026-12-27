@@ -18,12 +18,12 @@ import { waitForChat, LoadingTimeout } from "./max-ready.ts";
 import { captureLink } from "./post-link.ts";
 import { scheduleIndependent } from "./independent.ts";
 import { createAutopost } from "./autopost-run.ts";
-import { destinations, type Catalog } from "./admin-model.ts";
+import { destinations, permitted, type Catalog } from "./admin-model.ts";
 
 type Message = {text:string;html:string;image:{data:number[]};version:string;mime:string;filename:string;bold:number};
 type Input = {
   managed?:boolean;
-  rules: Rules & { dailyStartHour:number; dailyStopHour:number; totalChats:number };
+  rules: Rules & { dailyStartHour:number; dailyStopHour:number };
   message: Message;
   second?: Message;
 };
@@ -54,38 +54,20 @@ async function check(page: Page) {
     throw Error("MAX access interrupted");
 }
 
-async function discover(page: Page, names: string[]): Promise<Chat[]> {
-  const nav = page.getByRole("navigation");
-  await nav.getByRole("button",{name:"Settings",exact:true}).click();
-  await page.getByText("Y",{exact:true}).waitFor();
-  await nav.getByRole("button",{name:/^All/}).click();
-  const rows = page.locator("aside h3");
-  await rows.first().waitFor();
-  const chats: Chat[] = [];
-  for (const name of names) {
-    const titles = (await rows.allInnerTexts()).filter(t=>t.trim().toLowerCase()===name.toLowerCase());
-    const expected = name === "РАБОТА ТЫВА" ? 2 : 1;
-    if (titles.length !== expected) throw Error("Unverified chat list: "+name);
-    for (const title of titles) {
-      await check(page);
-      await page.locator("aside").getByRole("heading",{name:title,exact:true}).click();
-      await page.getByRole("main").getByRole("button",{name:"Open "+title+"'s profile",exact:true}).waitFor();
-      const id = new URL(page.url()).pathname;
-      if (!/^\/-\d+$/.test(id) || chats.some(c=>c.id===id)) throw Error("Invalid chat identity");
-      chats.push({name:title,id});
-    }
-  }
-  return chats;
-}
-
 async function run(page: Page, input: Input) {
   const {rules} = input;
   let message=input.message;
-  const names:string[] = JSON.parse(await readFile("channels.json","utf8"));
-  for (const name of names) assertWritableChat(name);
   const managed=!!process.env.DATABASE_URL&&!!(input.second||input.managed);
-  const chats = managed?[]:await discover(page,names);
-  if (!managed&&chats.length !== rules.totalChats) throw Error("Wrong number of chats");
+  const chats:Chat[] = [];
+  if(!managed){
+    const config=await catalog();
+    if(!config) throw Error("Missing campaign catalog");
+    for(const chat of config.chats.filter(permitted)){
+      assertWritableChat(chat.name,chat.id);
+      chats.push({id:chat.id,name:chat.name});
+    }
+    if(!chats.length) throw Error("No available chats");
+  }
   const state:State = await readFile(file,"utf8").then(s=>JSON.parse(s)).catch((e:NodeJS.ErrnoException)=>{
     if(e.code!=="ENOENT") throw e;
     return {chats,history:{},cursor:0,nextAt:0};

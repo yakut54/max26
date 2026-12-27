@@ -48,7 +48,6 @@ services:
       - default
     volumes:
       - browser_profile:/profile
-      - ./channels.json:/app/channels.json:ro
       - ./scripts:/app/scripts:ro
       - ./images:/app/images:ro
 volumes:

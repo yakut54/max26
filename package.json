@@ -9,6 +9,7 @@
   "scripts": {
     "publications": "node scripts/start.ts",
     "dashboard": "npm run build:web && node scripts/dashboard.ts",
+    "channels:sync": "node scripts/channel-export.ts",
     "build:web": "vite build",
     "test": "node --test \"scripts/*.test.ts\" \"web/src/**/*.test.ts\"",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",

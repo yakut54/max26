@@ -1,6 +1,7 @@
 .git
 node_modules
 message
+channels.json
 images/
 .env
 .env.*

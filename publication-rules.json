@@ -2,12 +2,10 @@
   "account": "Y",
   "dailyStartHour": 6,
   "dailyStopHour": 23,
-  "targets": "channels.json",
   "source": {
     "caption": "message/caption.json",
     "image": "message/image.webp"
   },
   "sendIntervalSeconds": { "min": 60, "max": 180 },
-  "messagesBetweenPublications": { "min": 25, "max": 25 },
-  "totalChats": 19
+  "messagesBetweenPublications": { "min": 25, "max": 25 }
 }

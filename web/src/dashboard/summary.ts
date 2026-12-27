@@ -66,13 +66,6 @@ export function summaryRows(data:Report, now:number):SummaryRow[] {
       checkedAt:check?.at
     };
   });
-  for(const name of data.waiting??[]){
-    rows.push({
-      id:"waiting-"+name, anchor:"chat-"+rows.length, name,
-      sent:0, lastAt:null, total:0, status:"Ожидает подключения",
-      variant:"warning", detail:null, next:null, checkedAt:undefined
-    });
-  }
   return rows;
 }
 
