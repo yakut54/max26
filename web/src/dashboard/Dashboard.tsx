@@ -196,7 +196,6 @@ function CampaignCard({
           ) : (
             !enabled && <Button disabled>Ожидает запуска</Button>
           )}
-          {control.error && <p role="alert">{control.error}</p>}
         </>
       }
     >
@@ -413,11 +412,11 @@ export function Dashboard() {
               {report.dual && (
                 <div className={styles.global}>
                   <span role="status">
-                    {globalControl.error ?? (stopping || globalControl.requested === "pause"
+                    {stopping || globalControl.requested === "pause"
                       ? "Останавливаем все публикации…"
                       : globalControl.requested === "resume" || (!report.pauseAll && locked)
                         ? "Возобновляем…"
-                        : report.pauseAll ? "Общая пауза" : "")}
+                        : report.pauseAll ? "Общая пауза" : ""}
                   </span>
                   <Button
                     variant={report.pauseAll ? "success" : "primary"}

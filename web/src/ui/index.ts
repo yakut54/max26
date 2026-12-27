@@ -1,6 +1,7 @@
 export { Badge } from "./Badge.tsx";
 export type { BadgeProps, BadgeVariant } from "./Badge.tsx";
 export { Banner } from "./Banner.tsx";
+export { ToastProvider, useToast } from "./Toast.tsx";
 export type { BannerProps } from "./Banner.tsx";
 export { Button } from "./Button.tsx";
 export type { ButtonProps } from "./Button.tsx";

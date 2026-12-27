@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Banner, Button, Checkbox, Disclosure, Link, NumberInput, Row, Stack, Textarea } from "../ui/index.ts";
+import { Button, Checkbox, Disclosure, Link, NumberInput, Row, Stack, Textarea, useToast } from "../ui/index.ts";
 import styles from "./Autopost.module.css";
 import type { Source } from "../../../scripts/autopost-model.ts";
 
@@ -14,7 +14,7 @@ export function AutopostList({title,type,entries,revision,onChange}:Props) {
   const [edit,setEdit]=useState<number|null>(null);
   const [input,setInput]=useState("");
   const [checked,setChecked]=useState<Check[]>([]);
-  const [error,setError]=useState("");
+  const notify=useToast();
   const [busy,setBusy]=useState(false);
   const [drag,setDrag]=useState<number|null>(null);
   const source=type==="source";
@@ -22,7 +22,6 @@ export function AutopostList({title,type,entries,revision,onChange}:Props) {
     setEdit(index);
     setInput(entries[index]?.url??"");
     setChecked([]);
-    setError("");
   }
   function move(from:number,to:number) {
     if(to<0||to>=entries.length||from===to) return;
@@ -32,7 +31,6 @@ export function AutopostList({title,type,entries,revision,onChange}:Props) {
   }
   async function check() {
     setBusy(true);
-    setError("");
     setChecked([]);
     try {
       const urls=input.trim().split(/\s+/);
@@ -51,7 +49,7 @@ export function AutopostList({title,type,entries,revision,onChange}:Props) {
         results.push({...item,url:source?"https://web.max.ru"+item.id:url});
       }
       setChecked(results);
-    } catch(e) { setError(e instanceof Error?e.message:"Ошибка проверки."); }
+    } catch(e) { notify(e instanceof Error?e.message:"Ошибка проверки.", "danger"); }
     finally { setBusy(false); }
   }
   function accept() {
@@ -83,8 +81,7 @@ export function AutopostList({title,type,entries,revision,onChange}:Props) {
       </div>)}
       {edit!==null && <Stack>
         <Textarea label={source||edit!==-1?"Ссылка MAX":"Ссылки MAX, по одной в строке"} value={input} disabled={busy}
-          onChange={value=>{setInput(value);setChecked([]);setError("");}}/>
-        {error && <Banner tone="warning">{error}</Banner>}
+          onChange={value=>{setInput(value);setChecked([]);}}/>
         {checked.map(item=><small key={item.url}>{source?item.name:(item.text?.slice(0,200)||"Без подписи")+" · Фото "+item.photoCount}</small>)}
         <Row><Button loading={busy} onClick={check}>Проверить в MAX</Button>
           <Button disabled={busy||!checked.length} onClick={accept}>Применить к списку</Button>

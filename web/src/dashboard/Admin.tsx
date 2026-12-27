@@ -13,6 +13,7 @@ import {
 import { stamp } from "../lib/format.ts";
 import styles from "./Admin.module.css";
 import { ScheduleFields } from "./ScheduleFields.tsx";
+import { useToast } from "../ui/Toast.tsx";
 
 type Command = (action: string, values: object) => Promise<boolean>;
 const empty: Mailing = {
@@ -32,7 +33,7 @@ const statuses = { draft: "Черновик", active: "Включена", archiv
 
 export function useAdmin(config: Catalog) {
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
+  const notify = useToast();
   const [preview,setPreview]=useState<{kind:import("../../../scripts/autopost-model.ts").Kind;source:string;text:string;photoCount:number}>();
   const revision = useRef(config.revision);
   useEffect(() => {
@@ -40,7 +41,7 @@ export function useAdmin(config: Catalog) {
   }, [config.revision]);
   const execute: Command = async (action, values) => {
     setBusy(true);
-    setNotice("");
+    const dismiss = notify("Выполняем команду…", "info", 0);
     try {
       const response = await fetch("/admin", {
         method: "POST",
@@ -60,38 +61,31 @@ export function useAdmin(config: Catalog) {
       }
       revision.current++;
       if (action === "campaign" && "image" in values && values.image === null) {
-        setNotice("Баннер удалён. Рассылка сохранена в черновиках.");
+        notify("Баннер удалён. Рассылка сохранена в черновиках.");
       } else {
-        setNotice(action === "verify" ? "Проверка завершена" : action==="chat"?"Сохранено. Нажмите «Проверить в MAX» у чата.":"Сохранено");
+        notify(action === "verify" ? "Проверка завершена" : action==="chat"?"Сохранено. Нажмите «Проверить в MAX» у чата.":"Сохранено");
       }
       return true;
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Ошибка сохранения");
+      notify(error instanceof Error ? error.message : "Ошибка сохранения", "danger");
       return false;
     } finally {
+      dismiss();
       setBusy(false);
     }
   };
-  return { execute, busy, notice, setNotice, preview };
+  return { execute, busy, preview };
 }
 
 export function Panel({
   children,
-  notice,
   busy,
 }: {
   children: ReactNode;
-  notice: string;
   busy: boolean;
 }) {
   return (
     <section className={styles.panel}>
-      {notice && (
-        <div role="status" className={styles.notice}>
-          {notice}
-        </div>
-      )}
-      {busy && <div role="status">Выполняем команду…</div>}
       <fieldset disabled={busy}>{children}</fieldset>
     </section>
   );
@@ -311,7 +305,6 @@ export function Mailings({ config }: { config: Catalog }) {
   const [edit, setEdit] = useState<Mailing>();
   const [archive, setArchive] = useState(false);
   const start = (item: Mailing) => {
-    admin.setNotice("");
     setEdit(item);
     window.scrollTo(0, 0);
   };

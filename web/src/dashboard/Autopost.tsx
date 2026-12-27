@@ -42,7 +42,6 @@ export function AutopostCard({report,now,online,open,journal}:Props) {
     <Progress label="Цикл публикаций" value={progress.slot} max={item.cycle.length}/>
     {enabled && report.nextAt>now && <small>Аккаунт доступен с {clock(report.nextAt)} по Новосибирску</small>}
     {progress.error && <Banner tone="warning">{progress.error}</Banner>}
-    {admin.notice && <span role="status">{admin.notice}</span>}
     {progress.pending && <Banner tone="warning">Проверьте результат отправки в инфоканале. Сверка доступна в разделе «Автопостинг».</Banner>}
     <Row className={styles.actions}>
       <Button variant={active?"secondary":"primary"} loading={admin.busy}
@@ -70,6 +69,7 @@ export function AutopostPanel({report,now,online,journal}:Props) {
   const [revision,setRevision]=useState(config.revision);
   const [resolution,setResolution]=useState<"autopostConfirm"|"autopostCancel">();
   const [smaller,setSmaller]=useState<number>();
+  const [expanded,setExpanded]=useState(false);
   const pending=auto.progress.pending;
   const edited=draft??item;
   const used=new Set(auto.entries.filter(e=>e.state!=="cancelled"&&dayStart(e.at)===dayStart(now)).map(e=>e.source));
@@ -141,9 +141,12 @@ export function AutopostPanel({report,now,online,journal}:Props) {
           </ConfirmDialog>}
           <small>Интервал · {Math.floor(cycleInterval(length)/60000)} мин {Math.floor(cycleInterval(length)/1000)%60} сек</small>
           <Grid columns="pair">
-            {edited.cycle.map((kind,index)=><Select key={index} label={"Пост "+(index+1)}
+            {edited.cycle.slice(0,expanded ? length : 4).map((kind,index)=><Select key={index} label={"Пост "+(index+1)}
               options={options} value={kind} onChange={value=>update({cycle:edited.cycle.map((k,i)=>i===index?value as Kind:k)})}/>)}
           </Grid>
+          {length>4 && <Button aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
+            {expanded ? "Свернуть" : "Показать остальные · "+(length-4)}
+          </Button>}
           <small>Если материал закончился, планировщик выберет другой доступный пост.</small>
         </Card>
         <Card title="Источники объявлений">

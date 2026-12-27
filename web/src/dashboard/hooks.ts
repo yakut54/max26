@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Action } from "./control.ts";
 import type { FeedEvent, Report } from "./report.ts";
+import { useToast } from "../ui/Toast.tsx";
 
 export type Feed = {
   connected: boolean;
@@ -41,26 +42,26 @@ export function useReport(): Feed {
 
 export function useControl(data: Report | null, campaign: number | "all" = 1) {
   const [requested, setRequested] = useState<Action | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const notify = useToast();
   const resumed = data?.pause === false && data.workerOnline !== false && data.pausedAt == null;
   useEffect(() => {
     if (requested === "pause" ? data?.pause === true : requested === "resume" && resumed) {
       setRequested(null);
-      setError(null);
+      const name = campaign === "all" ? "Все публикации" : "Рассылка " + campaign;
+      notify(name + (requested === "pause" ? " · На паузе" : " · Возобновлено"));
     }
-  }, [data, requested, resumed]);
+  }, [data, requested, resumed, campaign, notify]);
   useEffect(() => {
     if (requested !== "resume") return;
     const timer = setTimeout(() => {
       setRequested(null);
-      setError("Планировщик не подтвердил запуск. Проверьте состояние MAX.");
+      notify("Планировщик не подтвердил запуск. Проверьте состояние MAX.", "danger");
     }, 15000);
     return () => clearTimeout(timer);
-  }, [requested]);
+  }, [requested, notify]);
   const run = useCallback(
     async (action: Action) => {
       setRequested(action);
-      setError(null);
       try {
         const response = await fetch(
           "/" + action + (campaign === 1 ? "" : "/" + campaign),
@@ -73,10 +74,10 @@ export function useControl(data: Report | null, campaign: number | "all" = 1) {
         if (!response.ok) throw Error("Rejected");
       } catch {
         setRequested(null);
-        setError("Команда не подтверждена. Проверьте состояние планировщика.");
+        notify("Команда не подтверждена. Проверьте состояние планировщика.", "danger");
       }
     },
-    [campaign],
+    [campaign, notify],
   );
-  return { requested, error, run };
+  return { requested, run };
 }
