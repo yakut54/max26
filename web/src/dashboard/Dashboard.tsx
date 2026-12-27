@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   Countdown,
+  DateTimePicker,
   Disclosure,
   Heading,
   PreviewImage,
@@ -18,6 +19,7 @@ import {
 } from "../ui/index.ts";
 import { useNow } from "../lib/hooks.ts";
 import { clock, dayStamp, stamp } from "../lib/format.ts";
+import { dayOf } from "../lib/calendar.ts";
 import { deriveControl, needsReview } from "./control.ts";
 import { useControl, useReport } from "./hooks.ts";
 import {
@@ -319,7 +321,7 @@ export function Dashboard() {
   const [filter, setFilter] = useState("");
   const [chatId, setChatId] = useState("");
   const [campaign, setCampaign] = useState("");
-  const [date, setDate] = useState("");
+  const [date, setDate] = useState<number>();
   const [number, setNumber] = useState(1);
   const navigate = (target: Page, id = "") => {
     setPage(target);
@@ -327,7 +329,7 @@ export function Dashboard() {
     setQuery("");
     setFilter("");
     setCampaign("");
-    setDate("");
+    setDate(undefined);
     setNumber(1);
     window.scrollTo(0, 0);
   };
@@ -339,10 +341,7 @@ export function Dashboard() {
     (record) =>
       (!chatId || record.id === chatId) &&
       (!campaign || (record.auto?"auto":String(record.campaign ?? 1)) === campaign) &&
-      (!date ||
-        (record.at &&
-          dayStamp(record.at) ===
-            dayStamp(Date.parse(date + "T12:00:00+07:00")))),
+      (date === undefined || (record.at != null && dayOf(record.at) === dayOf(date))),
   );
   const journal = slicePage(matches, number);
   const chats =
@@ -552,8 +551,9 @@ export function Dashboard() {
                     })),
                   ]}
                 />
-                <Input
-                  type="date"
+                <DateTimePicker
+                  kind="date"
+                  placeholder="Все даты"
                   aria-label="Дата отправки"
                   value={date}
                   onChange={(value) => {

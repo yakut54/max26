@@ -29,12 +29,8 @@ import { layered, useAnchoredPopover } from "./popover.ts";
 import trigger from "./Select.module.css";
 import styles from "./DateTimePicker.module.css";
 
+// Dates use Unix milliseconds in Novosibirsk time. Time alone uses minutes from midnight.
 export type DateTimePickerProps = {
-  // Unix milliseconds for "datetime", minutes from midnight for "time". Novosibirsk time.
-  value: number;
-  // Called at once for every change, from the keyboard and from the pointer.
-  onChange: (value: number) => void;
-  kind?: "time" | "datetime";
   label?: string;
   "aria-label"?: string;
   className?: string;
@@ -42,12 +38,15 @@ export type DateTimePickerProps = {
   invalid?: boolean;
   // Note under the control, for example the time zone.
   hint?: string;
-  // "datetime": the allowed range, a missing bound is open.
+  // A missing bound is open.
   min?: number;
   max?: number;
   // "time": the one value that cannot be picked.
   exclude?: number;
-};
+} & (
+  | { kind: "date"; value?: number; onChange: (value: number | undefined) => void; placeholder?: string }
+  | { kind?: "time" | "datetime"; value: number; onChange: (value: number) => void }
+);
 
 type Part = "hours" | "minutes";
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -58,9 +57,8 @@ const arrows = ["ArrowDown", "ArrowUp", "Home", "End"];
 // Custom picker of a time of day or of a moment. The panel takes the focus: Tab walks inside it,
 // arrows move in the calendar or in the hour and minute columns, Enter and Escape close it. Values
 // outside the allowed range stay visible but cannot be picked.
-export function DateTimePicker({
-  value,
-  onChange,
+export function DateTimePicker(props: DateTimePickerProps) {
+  const {
   kind = "time",
   label,
   "aria-label": ariaLabel,
@@ -71,9 +69,12 @@ export function DateTimePicker({
   min,
   max,
   exclude,
-}: DateTimePickerProps) {
+  } = props;
   const id = useId();
   const datetime = kind === "datetime";
+  const dateOnly = props.kind === "date";
+  const hasCalendar = kind !== "time";
+  const value = props.value ?? Date.now();
   const root = useRef<HTMLDivElement>(null);
   const control = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -96,7 +97,7 @@ export function DateTimePicker({
   const day = datetime ? cursor : 0;
   const hour = datetime ? Math.floor(minuteOf(value) / 60) : Math.floor(value / 60);
   const minute = datetime ? minuteOf(value) % 60 : value % 60;
-  const selectedDay = dayOf(value);
+  const selectedDay = props.value === undefined ? undefined : dayOf(value);
 
   // "at" builds the value of the picker from a day and a minute of it.
   const at = (atDay: number, minuteOfDay: number) =>
@@ -127,15 +128,16 @@ export function DateTimePicker({
     // A value outside the range moves to its edge; an excluded time moves one minute forward.
     if (datetime && !allowed(next)) next = clamp(next, min ?? next, max ?? next);
     else if (next === exclude) next = (next + 1) % minutesInDay;
-    onChange(next);
+    props.onChange(next);
     if (datetime) {
       setCursor(dayOf(next));
       setView(monthOf(dayOf(next)));
     }
   };
   const show = () => {
-    setCursor(selectedDay);
-    setView(monthOf(selectedDay));
+    const initial = selectedDay ?? dayOf(clamp(value, min ?? value, max ?? value));
+    setCursor(initial);
+    setView(monthOf(initial));
     setOpen(true);
   };
 
@@ -186,11 +188,16 @@ export function DateTimePicker({
     const move = moves[event.key];
     if (move) {
       event.preventDefault();
-      commit(move(), hour, minute);
+      const next = move();
+      if (dateOnly) {
+        setCursor(next);
+        setView(monthOf(next));
+      } else commit(next, hour, minute);
       return;
     }
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
+      if (dateOnly && dayAllowed(cursor)) props.onChange(moment(cursor, 0));
       close();
     }
   };
@@ -293,19 +300,21 @@ export function DateTimePicker({
         onKeyUp={(event) => { if (event.key === " ") event.preventDefault(); }}
         onPointerDown={popover.onTriggerPointerDown}
         onClick={() => { if (popover.takeExpectedClick()) return; if (open) close(); else show(); }}>
-        <span className={trigger.value}>
-          {datetime ? dateLabel(dayOf(value)) + " " + timeLabel(minuteOf(value)) : timeLabel(value)}
+        <span className={trigger.value} data-placeholder={props.value === undefined || undefined}>
+          {props.kind === "date"
+            ? selectedDay === undefined ? props.placeholder ?? "Выберите дату" : dateLabel(selectedDay)
+            : datetime ? dateLabel(dayOf(value)) + " " + timeLabel(minuteOf(value)) : timeLabel(value)}
         </span>
-        <Icon name={datetime ? "calendar" : "clock"} size={16} className={styles.icon} />
+        <Icon name={hasCalendar ? "calendar" : "clock"} size={16} className={styles.icon} />
       </button>
       {hint && <small id={id + "-hint"} className={styles.hint}>{hint}</small>}
       {(layered || open) && (
         <div ref={panel} id={id + "-panel"} role="dialog" {...(layered ? { popover: "auto" as const } : {})}
           className={[styles.panel, !layered && styles.fallback].filter(Boolean).join(" ")}
           aria-labelledby={label ? id + "-label" : undefined}
-          aria-label={label ? undefined : ariaLabel ?? (datetime ? "Дата и время" : "Время")}
+          aria-label={label ? undefined : ariaLabel ?? (dateOnly ? "Дата" : datetime ? "Дата и время" : "Время")}
           onKeyDown={onPanelKeyDown}>
-          {datetime && (
+          {hasCalendar && (
             <div className={styles.calendar}>
               <div className={styles.header}>
                 <Button variant="ghost" size="sm" className={styles.nav} aria-label="Предыдущий месяц"
@@ -336,7 +345,14 @@ export function DateTimePicker({
                             aria-selected={atDay === selectedDay} aria-disabled={!allowedHere || undefined}
                             className={[styles.day, !inMonth && styles.outside, atDay === selectedDay && styles.chosen,
                               atDay === cursor && styles.cursor, !allowedHere && styles.off].filter(Boolean).join(" ")}
-                            onClick={() => { if (allowedHere) commit(atDay, hour, minute); }}>
+                            aria-label={dateLabel(atDay)}
+                            onClick={() => {
+                              if (!allowedHere) return;
+                              if (dateOnly) {
+                                props.onChange(moment(atDay, 0));
+                                close();
+                              } else commit(atDay, hour, minute);
+                            }}>
                             {date.date}
                           </td>
                         );
@@ -347,7 +363,7 @@ export function DateTimePicker({
               </table>
             </div>
           )}
-          <div className={styles.columns}>
+          {!dateOnly && <div className={styles.columns}>
             <div ref={hoursList} role="listbox" aria-label="Часы" tabIndex={0} className={styles.column}
               data-autofocus={!datetime || undefined} aria-activedescendant={`${id}-hours-${hour}`}
               onKeyDown={(event) => onColumnKeyDown(event, "hours")}>
@@ -359,9 +375,11 @@ export function DateTimePicker({
               onKeyDown={(event) => onColumnKeyDown(event, "minutes")}>
               {options("minutes", 60, minute, minuteAllowed, (index) => commit(day, hour, index))}
             </div>
-          </div>
+          </div>}
           <div className={styles.footer}>
-            <Button variant="primary" size="sm" onClick={close}>Готово</Button>
+            {dateOnly ? <Button size="sm" disabled={selectedDay === undefined}
+              onClick={() => {props.onChange(undefined); close();}}>Очистить дату</Button>
+              : <Button variant="primary" size="sm" onClick={close}>Готово</Button>}
           </div>
         </div>
       )}
