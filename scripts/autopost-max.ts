@@ -121,7 +121,7 @@ export async function readPost(context:BrowserContext, url:string, greeting:bool
 
 async function findListing(context:BrowserContext, config:Autopost, entries:StoredEntry[], account:string) {
   const known = entries.filter(e=>e.state!=="cancelled" && e.trip).map(e=>e.trip!);
-  const seen = new Set(entries.filter(e=>e.kind==="listing" && e.state!=="cancelled").map(e=>e.fingerprint));
+  const seen = new Set(entries.filter(e=>e.kind==="listing" && e.state!=="cancelled").map(e=>fingerprint(e.content)));
   const target=await targetPage(context,config,account,true);
   const draft=(await readDraft(target)).trim();
   const recent=await readMessages(target,"channel",25);

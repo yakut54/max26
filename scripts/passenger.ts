@@ -66,11 +66,14 @@ const reversed = new RegExp(
 );
 const arrow = new RegExp(city + "\\s*(?:→|->)\\s*" + city + "(?![а-я])", "u");
 
+const phoneNumber = /(?:\+?7|8)[\s()-]*(?:\d[\s()-]*){10}(?!\d)/u;
+
 export function fingerprint(text: string) {
   return digest(
     text
       .toLowerCase()
       .normalize("NFKC")
+      .replace(new RegExp(phoneNumber, "gu"), "")
       .replace(/[^\p{L}\p{N}]/gu, ""),
   );
 }
@@ -219,7 +222,7 @@ export function parseTrip(message: Message, now: number): Trip | undefined {
     if (next <= start) return;
     departures.push(next);
   }
-  const phone = text.match(/(?:\+?7|8)[\s()-]*(?:\d[\s()-]*){10}(?!\d)/u)?.[0];
+  const phone = text.match(phoneNumber)?.[0];
   return {
     key: message.key,
     route: origin + " → " + destination,

@@ -51,6 +51,16 @@ test("the default search checks 25 messages and an explicit limit overrides it",
   assert.equal(isRepeat(first, parseTrip({ ...copy, text: copy.text + " +7 000 123 4568" }, now)!), false);
 });
 
+test("a new phone number does not make the same passenger offer new", () => {
+  const at = Date.parse("2026-12-27T08:38:00+07:00");
+  const text = "Сегодня 27-го нужны 3 пассажира с Аэропорта Красноярска в Кызыл на комфортном 7- мест, выезд 10ч\nТ: ";
+  const first = {...message, at, text: text + "8000-123-4567", images: ["first.jpg"]};
+  const second = {...first, key: "2", text: text + "+7 (000) 987-6543", images: ["second.jpg"]};
+  const previous = parseTrip(first, at)!;
+  assert.equal(selectTrip([second], [previous], at), undefined);
+  assert.equal(selectTrip([{...second, text: second.text.replace("10ч", "11ч")}], [previous], at)?.key, "2");
+});
+
 test("image mode selects only a new listing with a photo, normal mode accepts either", () => {
   const photo = { ...message, images: ["photo.jpg"] };
   const plain = { ...message, key: "2", text: "Завтра в 12:00 нужны пассажиры из Абакана в Кызыл" };

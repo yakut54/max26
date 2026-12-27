@@ -61,12 +61,12 @@ async function run() {
       const page = await openChat(context, source, settings.account);
       let messages = await readMessages(page, true, limit);
       console.log("Источник готов", elapsed());
-      const known = records.rows.map((r) => r.trip as Trip);
+      const known: Trip[] = records.rows.map(r => ({...r.trip, fingerprint: fingerprint(r.message_text)}));
       const sentTexts = new Set(records.rows.map((r) => r.message_text));
       if(settings.autopost && recipient.id===settings.autopost.target.id){
         for(const entry of await autoHistory(settings.autopost)){
           if(entry.state==="pending") throw Error("Сначала сверьте последнюю публикацию в инфоканале.");
-          if(entry.state==="confirmed"&&entry.trip) known.push(entry.trip);
+          if(entry.state==="confirmed"&&entry.trip) known.push({...entry.trip, fingerprint: fingerprint(entry.content)});
         }
       }
       const withImage = process.argv.includes("--image");
