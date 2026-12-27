@@ -1,8 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseTrip, selectTrip, isRepeat, messageTime } from "./passenger.ts";
+import { parseTrip, selectTrip, isRepeat, messageTime, formatListing, fingerprint } from "./passenger.ts";
 
 const now = Date.parse("2026-12-26T21:00:00+07:00");
+
+test("only white squares at the start of listing lines become visible bullets",()=>{
+  const original="‼️ Выезд\n▫️Места 💺\n▫️  Багаж 📦\n▫Билеты 🎫\nВ пути ▫️ остановка\n\n☎️";
+  const formatted=formatListing(original);
+  assert.equal(formatted,"‼️ Выезд\n🔹 Места 💺\n🔹 Багаж 📦\n🔹 Билеты 🎫\nВ пути ▫️ остановка\n\n☎️");
+  assert.equal(fingerprint(original),fingerprint(formatted));
+});
 const message = { key: "1", at: now, forwarded: false, text: "Завтра утром в 6-7ч нужны 1,2 пассажира из Кызыла в Абакан" };
 
 test("a missing date separator requires agreement with the visible MAX clock", () => {
@@ -61,4 +68,9 @@ test("two departure times and a multi-stop itinerary are valid passenger offers"
   assert.equal(second.route, "Красноярск → Абакан, Минусинск, Черногорск");
   assert.equal(second.start, Date.parse("2026-12-27T12:30:00+07:00"));
   assert.equal(second.end, Date.parse("2026-12-27T13:00:00+07:00"));
+});
+
+test("a delivery note after the destination is not a city",()=>{
+  const trip=parseTrip({...message,text:"Завтра нужны пассажиры из Кызыла в Красноярск, довезем до адреса. Выезд 16-17 часов"},now);
+  assert.equal(trip?.route,"Кызыл → Красноярск");
 });

@@ -33,7 +33,7 @@ export function createAutopost(page:Page,state:State,account:string,
       const context=page.context();
       const post=await chooseMaterial(context,config,timing.kind,entries,account);
       if(!post) throw Error("Нет новых объявлений, картинок и ссылок.");
-      const target=await targetPage(context,config,account);
+      const target=await targetPage(context,config,account,true);
       await check(target);
       if(await pauseRequested("all") || (await catalog())?.revision!==revision ||
         autoTiming(config,progress,Date.now(),dual.nextAt).kind!==timing.kind){

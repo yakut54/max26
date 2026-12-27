@@ -1,6 +1,6 @@
 import { chromium, type BrowserContext, type Page } from "playwright";
-import { openChat, readMessages, getImages, prepareMessage, confirmMessage } from "./max-messages.ts";
-import { fingerprint, isRepeat, parseTrip, defaultMessageLimit, type Message, type Trip } from "./passenger.ts";
+import { openChat, readMessages, readDraft, getImages, prepareMessage, confirmMessage } from "./max-messages.ts";
+import { fingerprint, formatListing, isRepeat, parseTrip, defaultMessageLimit, type Message, type Trip } from "./passenger.ts";
 import { alternatives, autoProgress, channel, dayStart, type Autopost, type Kind } from "./autopost-model.ts";
 import { autoHistory, pictures, type StoredEntry } from "./autopost-store.ts";
 import { waitForChat } from "./max-ready.ts";
@@ -15,12 +15,12 @@ type Material = {
   trip?: Trip;
 };
 
-export async function targetPage(context:BrowserContext, config:Autopost, account:string) {
+export async function targetPage(context:BrowserContext, config:Autopost, account:string, allowDraft=false) {
   const page = await openChat(context,config.target,account,true);
   await waitForChat(page,config.target.id);
   const main = page.getByRole("main");
   const box = main.getByRole("textbox");
-  if (!await box.isEditable() || (await box.innerText()).trim() ||
+  if (!await box.isEditable() || !allowDraft && (await box.innerText()).trim() ||
       await main.getByRole("button",{name:"Delete attachment"}).count())
     throw Error("Проверьте права публикации и черновик в инфоканале.");
   return page;
@@ -84,7 +84,8 @@ export async function readPost(context:BrowserContext, url:string, greeting:bool
 async function findListing(context:BrowserContext, config:Autopost, entries:StoredEntry[], account:string) {
   const known = entries.filter(e=>e.state!=="cancelled" && e.trip).map(e=>e.trip!);
   const seen = new Set(entries.filter(e=>e.kind==="listing" && e.state!=="cancelled").map(e=>e.fingerprint));
-  const target=await targetPage(context,config,account);
+  const target=await targetPage(context,config,account,true);
+  const draft=(await readDraft(target)).trim();
   const recent=await readMessages(target,"channel",25);
   for(const message of recent) {
     if(message.text) seen.add(fingerprint(message.text));
@@ -96,12 +97,15 @@ async function findListing(context:BrowserContext, config:Autopost, entries:Stor
     await waitForChat(page,source.id);
     const messages=await readMessages(page,true,defaultMessageLimit);
     for(const message of messages.reverse()) {
+      const text=formatListing(message.text);
+      if(draft && (text!==draft || message.images?.length)) continue;
       const trip=parseTrip(message,Date.now());
       if(!trip || seen.has(trip.fingerprint) || known.some(previous=>isRepeat(trip,previous))) continue;
       return {kind:"listing" as const, source:"https://web.max.ru"+source.id,
-        fingerprint:trip.fingerprint,trip,message,images:await getImages(page,message)};
+        fingerprint:trip.fingerprint,trip,message:{...message,text},images:await getImages(page,message)};
     }
   }
+  if(draft) throw Error("Сверьте черновик в инфоканале с исходным объявлением.");
 }
 
 export async function chooseMaterial(context:BrowserContext, config:Autopost, kind:Kind|"greeting",

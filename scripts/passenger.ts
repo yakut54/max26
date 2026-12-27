@@ -75,6 +75,10 @@ export function fingerprint(text: string) {
   );
 }
 
+export function formatListing(text:string) {
+  return text.replace(/^([ \t]*)\u25AB\uFE0F?[ \t]*(?=\S)/gmu,"$1🔹 ");
+}
+
 // MAX can omit the date separator from a virtualized list. Validate the timestamp
 // encoded in the message key against the visible clock before using it.
 export function messageTime(key: string, clock: string, now: number) {
@@ -159,7 +163,7 @@ export function parseTrip(message: Message, now: number): Trip | undefined {
     direct &&
     text
       .slice(route.index! + route[0].length)
-      .match(/^(?:\s*,\s*[а-я]+)+/u)?.[0];
+      .match(/^(?:\s*,\s*(?:минусинск|черногорск|абакан|кызыл|красноярск)(?![а-я]))+/u)?.[0];
   const locations =
     text.match(new RegExp("(?<![а-я])" + city + "(?![а-я])", "gu")) ?? [];
   if (

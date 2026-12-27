@@ -138,6 +138,40 @@ export async function getImages(page: Page, message: Message) {
   return images;
 }
 
+export function readDraft(page:Page) {
+  const box = page.getByRole("main").getByRole("textbox");
+  return box.evaluate((el) => {
+    function read(node: Node): string {
+      if (node.nodeType === 3) return node.textContent ?? "";
+      if (node.nodeName === "BR") {
+        return (node as HTMLElement).hasAttribute("data-lexical-managed-linebreak") ? "" : "\n";
+      }
+      if (node instanceof HTMLImageElement)
+        return node.dataset.lexicalEmoji ?? node.alt;
+      return (
+        (node as HTMLElement).dataset?.lexicalEmoji ??
+        Array.from(node.childNodes).map(read).join("")
+      );
+    }
+    const blocks = Array.from(el.childNodes);
+    if (
+      blocks.length &&
+      blocks.every((node) => node.nodeName === "P" || node.nodeName === "DIV")
+    ) {
+      return blocks
+        .map((node) => {
+          const block = node as HTMLElement;
+          return block.childNodes.length === 1 &&
+            block.firstChild?.nodeName === "BR"
+            ? ""
+            : read(block);
+        })
+        .join("\n");
+    }
+    return read(el);
+  });
+}
+
 export async function prepareMessage(
   page: Page,
   message: Message,
@@ -146,37 +180,8 @@ export async function prepareMessage(
 ) {
   const main = page.getByRole("main");
   const box = main.getByRole("textbox");
-  const readDraft = () =>
-    box.evaluate((el) => {
-      function read(node: Node): string {
-        if (node.nodeType === 3) return node.textContent ?? "";
-        if (node.nodeName === "BR") return "\n";
-        if (node instanceof HTMLImageElement)
-          return node.dataset.lexicalEmoji ?? node.alt;
-        return (
-          (node as HTMLElement).dataset?.lexicalEmoji ??
-          Array.from(node.childNodes).map(read).join("")
-        );
-      }
-      const blocks = Array.from(el.childNodes);
-      if (
-        blocks.length &&
-        blocks.every((node) => node.nodeName === "P" || node.nodeName === "DIV")
-      ) {
-        return blocks
-          .map((node) => {
-            const block = node as HTMLElement;
-            return block.childNodes.length === 1 &&
-              block.firstChild?.nodeName === "BR"
-              ? ""
-              : read(block);
-          })
-          .join("\n");
-      }
-      return read(el);
-    });
   const send = main.getByRole("button", { name: "Send message", exact: true });
-  const current = (await readDraft()).trim();
+  const current = (await readDraft(page)).trim();
   const attachmentsPresent = await main
     .getByRole("button", { name: "Delete attachment" })
     .count();
@@ -230,7 +235,7 @@ export async function prepareMessage(
     );
   }, message.text);
   await send.waitFor();
-  const draft = await readDraft();
+  const draft = await readDraft(page);
   if (
     draft.trim() !== message.text ||
     new URL(page.url()).pathname !== recipient.id
