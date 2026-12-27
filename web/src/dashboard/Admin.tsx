@@ -13,6 +13,9 @@ import {
 import { stamp } from "../lib/format.ts";
 import styles from "./Admin.module.css";
 import { ScheduleFields } from "./ScheduleFields.tsx";
+import { useMailingControl } from "./hooks.ts";
+import { PublicationControl } from "./PublicationCard.tsx";
+import type { Report } from "./report.ts";
 import { useToast } from "../ui/Toast.tsx";
 
 type Command = (action: string, values: object) => Promise<boolean>;
@@ -61,7 +64,8 @@ export function useAdmin(config: Catalog) {
         return true;
       }
       revision.current++;
-      if (action === "campaign" && "image" in values && values.image === null) {
+      if (action === "deleteCampaign") notify("Рассылка удалена. История отправок сохранена.");
+      else if (action === "campaign" && "image" in values && values.image === null) {
         notify("Баннер удалён. Рассылка сохранена в черновиках.");
       } else {
         notify(action === "autopostCheck" ? "Редактор инфоканала доступен" :
@@ -302,7 +306,19 @@ function Editor({
   );
 }
 
-export function Mailings({ config }: { config: Catalog }) {
+type MailingProps = { report: Report; online: boolean; now: number; locked: boolean };
+
+function MailingActions({report,online,now,locked,item}:MailingProps & {item:Mailing}) {
+  const {view,run}=useMailingControl(report,item.id,online,now);
+  const button=view.button;
+  return button ? <PublicationControl title={"Рассылка "+item.id} action={button.action}
+    loading={button.loading} disabled={locked || (button.action==="resume" && !!report.pending)}
+    onClick={()=>run(button.action)}/> : null;
+}
+
+export function Mailings(props: MailingProps) {
+  const config=props.report.config!;
+  const [removing,setRemoving]=useState<Mailing>();
   const admin = useAdmin(config);
   const [edit, setEdit] = useState<Mailing>();
   const [archive, setArchive] = useState(false);
@@ -333,6 +349,7 @@ export function Mailings({ config }: { config: Catalog }) {
             .filter((item) => (item.status === "archived") === archive)
             .map((item) => {
               const ready = destinations(config, item).length;
+              const paused=!!props.report.pauses?.[item.id] || props.report.queues?.[item.id]?.pausedAt!=null;
               return (
                 <Card as="article" key={item.id} className={styles.item}>
                   <Row className={styles.line}>
@@ -348,7 +365,7 @@ export function Mailings({ config }: { config: Catalog }) {
                     <Badge
                       variant={item.status === "active" ? "success" : "neutral"}
                     >
-                      {statuses[item.status]}
+                      {item.status==="active" && paused ? "На паузе" : statuses[item.status]}
                     </Badge>
                   </Row>
                   <Disclosure title="Текст публикации">
@@ -356,15 +373,17 @@ export function Mailings({ config }: { config: Catalog }) {
                   </Disclosure>
                   <Row className={styles.line}>
                     {archive ? (
-                      <Button
+                      <><Button
                         onClick={() =>
                           admin.execute("restore", { campaign: item })
                         }
                       >
                         Восстановить в черновики
                       </Button>
+                      <Button variant="ghost" onClick={()=>setRemoving(item)}>Удалить навсегда</Button></>
                     ) : (
                       <>
+                        {item.status==="active" && <MailingActions {...props} item={item}/>}
                         <Button onClick={() => start(item)}>
                           Редактировать
                         </Button>
@@ -393,6 +412,18 @@ export function Mailings({ config }: { config: Catalog }) {
                 </Card>
               );
             })}
+          {removing && <ConfirmDialog title={"Удалить рассылку «"+removing.name+"»?"}
+            confirmLabel="Удалить навсегда" onCancel={()=>setRemoving(undefined)}
+            onConfirm={async()=>{
+              const saved=await admin.execute("deleteCampaign",{campaign:removing});
+              setRemoving(undefined);
+              return saved;
+            }}>
+            <p>Настройки рассылки будут удалены. История отправок сохранится.</p>
+            {removing.version && <p>{config.campaigns.some(item=>item.id!==removing.id && item.version===removing.version)
+              ? "Баннер используется в другой рассылке и сохранится."
+              : "Баннер будет удалён. В журнале останется текст публикации."}</p>}
+          </ConfirmDialog>}
           {archive &&
             !config.campaigns.some((item) => item.status === "archived") && (
               <p>Архив пуст</p>

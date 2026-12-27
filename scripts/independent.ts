@@ -19,6 +19,13 @@ const restartAfter = 20 * 3600000;
 
 export function syncQueues(state: State, config: Catalog, clock: Clock) {
   const dual = state.dual!;
+  const retained = new Set(config.campaigns.map(item => item.id));
+  for (const key of Object.keys(dual.versions)) {
+    const id = Number(key);
+    if (retained.has(id)) continue;
+    queue(dual,id).targets=[];
+    delete dual.versions[id];
+  }
   for (const chat of config.chats) {
     if (!chat.id.startsWith("/-")) continue;
     const saved = state.chats.find((item) => item.id === chat.id);
@@ -156,7 +163,23 @@ export async function scheduleIndependent(
           if (last && (last.at === null || clock.now() - last.at < 86400000))
             return { reason: "daily_limit" };
         }
-        return adapter.prepare(target, id);
+        const first = await adapter.prepare(target,id);
+        if (first.reason!=="incomplete" && first.reason!=="feed_changed") return first;
+        const record = (check:typeof first, retry:boolean) => {
+          const visit={...check,at:clock.now(),chatId:target.id,campaign:id,pass:q.pass,retry};
+          state.visits=[...(state.visits??[]).slice(-99),visit];
+          q.checks[target.id]=visit;
+        };
+        record(first,true);
+        await adapter.save(state);
+        for(let i=0;i<2;i++) {
+          await clock.wait(1000,true);
+          if (clock.now()>=end || !sendingAllowed(next,clock.now()) || await adapter.pausedAll?.() ||
+              await adapter.paused(id) || (await load()).revision!==revision) return first;
+        }
+        const second=await adapter.prepare(target,id);
+        record(second,false);
+        return second;
       },
     };
     // The schedule is checked again right before the send: a closing time stops an unfinished one.

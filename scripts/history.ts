@@ -19,6 +19,7 @@ export function report(state: State,config?:Catalog,links=new Map<string,string>
   const checks=first.checks;
   return {
     config,
+    visits:state.visits?.filter(visit=>visit.campaign!==undefined).slice(-100),
     queues:dual&&config&&Object.fromEntries(config.campaigns.map(({id})=>{
       const {cursor,pass,nextAt,pausedAt,targets,checks}=queue(dual,id);
       return [id,{cursor,pass,nextAt,pausedAt,targets,checks}];

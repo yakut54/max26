@@ -8,7 +8,7 @@ import { schedule, formatTime, journalFor, restorePublication, updateThresholds,
 import { migrate, scheduleDual, processChat, queue } from "./dual.ts";
 import { checkCounts, enoughHistory } from "./dual-count.ts";
 import { forever, workWindow } from "./recovery.ts";
-import { history, continuous, countSincePublication, scanHistory, firstPublicationCount } from "./chat-history.ts";
+import { history, continuous, changedHistory, countSincePublication, scanHistory, firstPublicationCount } from "./chat-history.ts";
 import { pinnedLinkRestriction } from "./pinned-rules.ts";
 import { pauseRequested } from "./pause.ts";
 import { assertWritableChat } from "./read-only-sources.ts";
@@ -168,7 +168,8 @@ async function run(page: Page, input: Input) {
       const result=checkCounts(dual,chat.id,campaign,scan.rows,Date.now(),scan.gap,confirmed);
       if(result.reason!=="ready") return result;
       const latest=await history(page);
-      if(!continuous(latest)||latest.at(-1)?.key!==rows.at(-1)?.key) return {...result,reason:"incomplete"};
+      const changed=changedHistory(rows,latest);
+      if(changed) return {...result,reason:changed,gap:changed==="incomplete"?"unavailable" as const:undefined};
       previous=new Set(latest.map(row=>row.key));
       return true;
     }

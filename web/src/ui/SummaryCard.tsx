@@ -16,6 +16,7 @@ export function SummaryCard({
   title,
   subtitle,
   image,
+  initial,
   status,
   metrics,
   children,
@@ -29,6 +30,7 @@ export function SummaryCard({
         title={title}
         subtitle={subtitle}
         image={image}
+        initial={initial}
         status={status}
       />
       {!!metrics?.length && (

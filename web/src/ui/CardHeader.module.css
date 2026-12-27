@@ -1,11 +1,12 @@
 .header { display: flex; align-items: center; gap: 16px; }
 .header a { flex-shrink: 0; }
-.image { display: block; width: 100px; height: 100px; object-fit: cover; border-radius: 12px; }
+.image,.initial { display: block; width: 100px; height: 100px; object-fit: cover; border-radius: 12px; }
+.initial { flex-shrink: 0; display: grid; place-items: center; background: #e3effa; color: #527399; font-size: 38px; font-weight: 600; }
 .heading { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .heading .title { font-size: 21px; line-height: 1.3; }
 .subtitle { font-size: 13px; color: var(--color-text-muted); }
 
 @media (max-width: 760px) {
-  .image { width: 82px; height: 82px; }
+  .image,.initial { width: 82px; height: 82px; }
   .heading .title { font-size: 19px; }
 }

@@ -6,10 +6,11 @@ export type CardHeaderProps = {
   title: ReactNode;
   subtitle?: ReactNode;
   image?: { src: string; alt: string };
+  initial?: string;
   status?: ReactNode;
 };
 
-export function CardHeader({ title, subtitle, image, status }: CardHeaderProps) {
+export function CardHeader({ title, subtitle, image, initial, status }: CardHeaderProps) {
   return (
     <div className={styles.header}>
       {image && (
@@ -17,6 +18,7 @@ export function CardHeader({ title, subtitle, image, status }: CardHeaderProps) 
           <img className={styles.image} src={image.src} alt={image.alt} />
         </a>
       )}
+      {!image && initial && <span aria-hidden="true" className={styles.initial}>{initial}</span>}
       <div className={styles.heading}>
         <Heading level={2} className={styles.title}>{title}</Heading>
         {subtitle && <span className={styles.subtitle}>{subtitle}</span>}

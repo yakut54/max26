@@ -11,17 +11,15 @@ import {
   Input,
   Link,
   Pagination,
-  Progress,
   Select,
   StatusPill,
-  StatCard,
-  SummaryCard,
 } from "../ui/index.ts";
 import { useNow } from "../lib/hooks.ts";
 import { clock, dayStamp, stamp } from "../lib/format.ts";
 import { dayOf } from "../lib/calendar.ts";
-import { deriveControl, needsReview } from "./control.ts";
-import { useControl, useReport } from "./hooks.ts";
+import { needsReview } from "./control.ts";
+import { PublicationCard, PublicationControl } from "./PublicationCard.tsx";
+import { useControl, useMailingControl, useReport } from "./hooks.ts";
 import {
   buildRecords,
   journalPageSize,
@@ -78,16 +76,7 @@ function CampaignCard({
   const scheduled=report.queues?.[id];
   const nextAt=Math.max(scheduled?.nextAt??0,report.nextAt);
   const queue = scheduled??(second ? report.dual?.second : report);
-  const data =
-    enabled && online
-      ? {
-          ...report,
-          pausedAt: queue?.pausedAt,
-          pause: report.pauses?.[id]??(second ? report.pauseSecond : report.pause),
-        }
-      : null;
-  const control = useControl(data, id);
-  const view = deriveControl(data, control.requested, now);
+  const {data,view,run}=useMailingControl(report,id,online,now);
   const button = view.button;
   const sending = online && report.pending && !needsReview(report) && (report.dual?.pending ?? 1) === id;
   const running =
@@ -156,17 +145,13 @@ function CampaignCard({
             ? "Следующая в очереди"
             : view.text;
   return (
-    <SummaryCard
+    <PublicationCard
       title={"Рассылка " + id}
       subtitle={item?item.name+" · "+minutesLabel(item)+" · "+windowLabel(item)+(crossesMidnight(item)?" · след. день":""):labels[id]}
       image={{ src: "/banner/" + (version ?? id), alt: "Баннер рассылки " + id }}
-      status={
-        <>
-          <StatusPill tone={!enabled || ["Следующая в очереди","Ожидает интервала","Нет доступных чатов","Вне времени отправок","Стартует","Срок истёк"].includes(status) ? "neutral" :
-            sending ? "info" : locked ? "warning" : view.tone}>{status}</StatusPill>
-
-        </>
-      }
+      status={status}
+      tone={!enabled || ["Следующая в очереди","Ожидает интервала","Нет доступных чатов","Вне времени отправок","Стартует","Срок истёк"].includes(status) ? "neutral" :
+        sending ? "info" : locked ? "warning" : view.tone}
       metrics={[
         { label: "Отправлено сегодня", value: sent.length },
         {
@@ -180,39 +165,18 @@ function CampaignCard({
         value: sending ? report.chats.find(chat => chat.id === report.pending)?.name :
           enabled ? report.chats.find(c=>c.id===targets[cursor])?.name??"—" : "—",
       }}
-      actions={
-        <>
-          {button && enabled ? (
-            <Button
-              variant={button.action === "pause" ? "secondary" : "success"}
-              icon={<Icon name={button.icon} />}
-              loading={button.loading}
-              disabled={locked || (button.action === "resume" && !!report.pending)}
-              aria-label={button.label + " · Рассылка " + id}
-              onClick={() => control.run(button.action)}
-            >
-              {button.label}
-            </Button>
-          ) : (
-            !enabled && <Button disabled>Ожидает запуска</Button>
-          )}
-        </>
-      }
-    >
-      {!!targets.length && <Progress
-        label={"Обход №" + (queue?.pass ?? 1)}
-        value={cursor}
-        max={targets.length}
-        aria-label={"Проверено чатов в рассылке " + id}
-      />}
-      {showTimer && <StatCard tone="soft" label={timerLabel}
-        value={<span role="timer" aria-label={"Рассылка " + id + " · " + timerLabel}>{timerValue}</span>}
-        note={waiting && !locked && nextAt < end
+      progress={targets.length ? {label:"Обход №"+(queue?.pass??1),value:cursor,max:targets.length,
+        "aria-label":"Проверено чатов в рассылке "+id} : undefined}
+      timer={showTimer ? {label:timerLabel,
+        value:<span role="timer" aria-label={"Рассылка "+id+" · "+timerLabel}>{timerValue}</span>,
+        note:waiting && !locked && nextAt < end
           ? (paused ? "При возобновлении — не раньше " : "Не раньше ") + clock(nextAt)
           : !open && !paused && !locked && schedule.next !== undefined ? "Отправки "+windowLabel(item!)+(crossesMidnight(item!)?" следующего дня":"")+" по Новосибирску"
-          : undefined}
-      />}
-    </SummaryCard>
+          : undefined} : undefined}
+      control={button && enabled ? <PublicationControl title={"Рассылка "+id} action={button.action}
+        loading={button.loading} disabled={locked || (button.action==="resume" && !!report.pending)}
+        onClick={()=>run(button.action)}/> : !enabled ? <Button disabled>Ожидает запуска</Button> : undefined}
+    />
   );
 }
 
@@ -222,6 +186,7 @@ const reasons: Record<string, string> = {
   wrong_chat:"Проверьте адрес чата",
   access_unknown:"Не удалось проверить доступ",
   incomplete: "История неполная",
+  feed_changed: "Лента изменилась. Отправка пропущена",
   newer_publication: "Нужна сверка",
   draft: "Есть черновик",
   pinned_links: "Ограничение ссылок",
@@ -235,7 +200,7 @@ const reasons: Record<string, string> = {
 const review = (check?: Check) =>
   !!check &&
   [
-    "wrong_chat", "access_unknown", "incomplete",
+    "wrong_chat", "access_unknown", "incomplete", "feed_changed",
     "draft",
     "editor",
     "newer_publication",
@@ -253,17 +218,18 @@ function progress(
   const common = shared ?? 10;
   const remaining = count == null ? 0 : Math.max(25 - count, 10 - common, 0);
   const ready = check.reason === "ready" && common >= 10;
+  const recheck = check.retry || (check.reason==="incomplete" && count===25 && !check.gap);
   return (
     <div className={styles.cell}>
       {count != null && <b>{count}/25</b>}
-      <Badge variant={review(check) ? "danger" : ready ? "success" : "neutral"}>
-        {review(check)
+      <Badge variant={recheck ? "warning" : review(check) ? "danger" : ready ? "success" : "neutral"}>
+        {recheck ? "Повторная проверка перед отправкой" : review(check)
           ? reasons[check.reason]
           : remaining
             ? "Осталось " + remaining
             : (reasons[check.reason] ?? "Нет проверки")}
       </Badge>
-      {check.gap && <small>История неполная</small>}
+      {check.gap && check.reason!=="incomplete" && <small>История неполная</small>}
       <small>{stamp(check.at)}</small>
     </div>
   );
@@ -338,6 +304,9 @@ export function Dashboard() {
   const showAuto=!!report?.config?.autopost && !!report.auto;
   const attempts = (!campaign || campaign==="auto") && (!chatId || chatId===report?.config?.autopost?.target.id)
     ? (report?.auto?.attempts ?? []).filter(item=>date===undefined || dayOf(item.at)===dayOf(date)) : [];
+  const visits=(report?.visits??[]).filter(item=>
+    (!campaign || String(item.campaign)===campaign) && (!chatId || item.chatId===chatId) &&
+    (date===undefined || dayOf(item.at)===dayOf(date))).reverse();
   const matches = records.filter(
     (record) =>
       (!chatId || record.id === chatId) &&
@@ -434,8 +403,7 @@ export function Dashboard() {
               )}
               {!campaigns.length&&<p>Нет активных рассылок. Создайте или запустите рассылку в разделе «Рассылки».</p>}
               <div className={styles.cards}>
-                {showAuto && <AutopostCard report={report} online={online} now={now}
-                  open={()=>navigate("Автопостинг")} journal={openAutoJournal}/>}
+                {showAuto && <AutopostCard report={report} online={online} now={now}/>}
                 {campaigns.map((id) => (
                   <CampaignCard
                     key={id}
@@ -470,8 +438,8 @@ export function Dashboard() {
               )}
             </>
           )}
-          {page === "Рассылки" && (report.config?<Mailings config={report.config}/>:<p>Пока нет связи с каталогом рассылок.</p>)}
-          {page === "Автопостинг" && (showAuto?<AutopostPanel report={report} online={online} now={now} journal={openAutoJournal}/>:<p>Автопостинг недоступен для этого аккаунта.</p>)}
+          {page === "Рассылки" && (report.config?<Mailings report={report} online={online} now={now} locked={locked}/>:<p>Пока нет связи с каталогом рассылок.</p>)}
+          {page === "Автопостинг" && (showAuto?<AutopostPanel report={report} online={online} now={now}/>:<p>Автопостинг недоступен для этого аккаунта.</p>)}
           {page === "Чаты" && report.config && <div className={styles.tools}>
             <Button variant={!manage?"primary":"secondary"} onClick={()=>setManage(false)}>Мониторинг</Button>
             <Button variant={manage?"primary":"secondary"} onClick={()=>setManage(true)}>Управление чатами</Button>
@@ -546,7 +514,7 @@ export function Dashboard() {
                   options={[
                     { value: "", label: "Все публикации" },
                     ...(showAuto?[{value:"auto",label:"Автопостинг"}]:[]),
-                    ...(report.config?.campaigns.map(c=>c.id)??campaigns).map((id) => ({
+                    ...Array.from(new Set([...(report.config?.campaigns.map(c=>c.id)??campaigns),...records.filter(r=>!r.auto).map(r=>r.campaign??1)])).map((id) => ({
                       value: String(id),
                       label: "Рассылка " + id,
                     })),
@@ -564,6 +532,17 @@ export function Dashboard() {
                 />
                 <Button onClick={() => navigate("Журнал")}>Сбросить</Button>
               </div>
+              {visits.length>0 && <Disclosure className={styles.attempts} title={"Повторные проверки чатов · "+visits.length}>
+                {visits.map((item,index)=><div className={styles.attempt} key={item.at+"-"+index}>
+                  <b>{stamp(item.at)} · Рассылка {item.campaign}</b>
+                  <span>{report.chats.find(chat=>chat.id===item.chatId)?.name??item.chatId}</span>
+                  <small>{item.reason==="feed_changed"?"Изменилось последнее сообщение":
+                    item.reason==="incomplete"?"MAX показал неполный список сообщений":
+                    item.reason==="ready"?"Проверка пройдена":reasons[item.reason]??"Проверка завершена"}
+                    {item.retry?" · Повторная проверка через 2 секунды":
+                      item.reason==="ready"?"":" · Отправка пропущена"}</small>
+                </div>)}
+              </Disclosure>}
               {attempts.length>0 && <Disclosure className={styles.attempts} title={"Попытки автопостинга · "+attempts.length}>
                 {attempts.map((item,index)=><div key={item.at+"-"+index} className={styles.attempt}>
                   <b>{stamp(item.at)} · {kindLabels[item.kind]}{item.slot===null?"":" · Позиция "+(item.slot+1)}</b>

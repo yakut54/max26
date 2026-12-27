@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { catalog, db, saveCampaign, material, saveCatalog, validateCampaign, validateSchedule } from "./catalog.ts";
+import { catalog, db, saveCampaign, deleteArchivedCampaign, material, saveCatalog, validateCampaign, validateSchedule } from "./catalog.ts";
+import { nextCampaignId } from "./admin-model.ts";
 import type { Destination, Mailing, Schedule } from "./admin-model.ts";
 import { inspectAutoInput, inspectTarget, postKey, previewAuto } from "./autopost-max.ts";
 import { autoHistory, finishAuto, withAutopostLock } from "./autopost-store.ts";
@@ -90,7 +91,7 @@ async function applyOperation(op:Operation){
     const data=op.campaign;
     const old=config.campaigns.find(c=>c.id===data.id);
     if(!old&&data.id!==0) throw Error("Рассылка не найдена");
-    const id=old?.id??Math.max(0,...config.campaigns.map(c=>c.id))+1;
+    const id=old?.id??nextCampaignId(config);
     const item:Mailing={id,name:data.name.trim(),text:data.text,min:data.min,max:data.max,
       start:data.start,end:data.end,startsAt:data.startsAt,endsAt:data.endsAt,
       targets:data.targets,muted:data.muted,status:old?.status??"draft",version:""};
@@ -99,6 +100,9 @@ async function applyOperation(op:Operation){
     if(config.campaigns.some(c=>c.id!==id&&c.status!=="archived"&&c.name.toLowerCase()===item.name.toLowerCase()))
       throw Error("Название уже используется");
     await saveCampaign(config,item,old,op.image);
+    return;
+  }else if(op.action==="deleteCampaign"){
+    await deleteArchivedCampaign(config,op.campaign.id);
     return;
   }else if(["archive","activate","restore"].includes(op.action)){
     const campaign=config.campaigns.find(c=>c.id===op.campaign.id);

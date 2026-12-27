@@ -40,11 +40,16 @@ export type Mailing=Schedule & {
 };
 export type Catalog={
   revision:number;
+  lastCampaignId?:number;
   account:string;
   campaigns:Mailing[];
   autopost?:import("./autopost-model.ts").Autopost;
   chats:Destination[];
 };
+
+export function nextCampaignId(config:Catalog) {
+  return Math.max(config.lastCampaignId ?? 0,...config.campaigns.map(item=>item.id))+1;
+}
 
 export function permitted(chat:Destination){
   return !chat.disabled&&!chat.archived&&chat.approved&&

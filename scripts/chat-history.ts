@@ -63,6 +63,11 @@ export function continuous(rows:Rows) {
     rows.every((r,i)=>r.key && Number.isInteger(r.index) && (!i || r.index===rows[i-1].index+1));
 }
 
+export function changedHistory(initial:Rows, latest:Rows) {
+  if (!continuous(latest)) return "incomplete";
+  if (latest.at(-1)?.key !== initial.at(-1)?.key) return "feed_changed";
+}
+
 export function prepend(older:Rows, current:Rows): Rows|undefined {
   if(!continuous(older)) return;
   const overlap=older.findIndex(r=>r.key===current[0].key);

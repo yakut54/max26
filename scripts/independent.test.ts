@@ -4,7 +4,9 @@ import { migrate,queue,type Adapter } from "./dual.ts";
 import { checkCounts } from "./dual-count.ts";
 import { syncQueues,scheduleIndependent } from "./independent.ts";
 import { initialAutopost } from "./autopost-model.ts";
-import { validateCampaign } from "./catalog.ts";
+import { deleteArchivedCampaign, validateCampaign } from "./catalog.ts";
+import { nextCampaignId } from "./admin-model.ts";
+import { changedHistory } from "./chat-history.ts";
 import {crossesMidnight,destinations,scheduleLabel,scheduleState,sendingAllowed,windowLabel,type Catalog,type Mailing} from "./admin-model.ts";
 import { approvedAfterCheck, maxUrl,rulesFor, sameRules, needsDailyCheck, applyVerification } from "./verify.ts";
 import { stableValue, LoadingTimeout } from "./max-ready.ts";
@@ -30,6 +32,36 @@ function fixture(){
   const run=(end:number)=>scheduleIndependent(state,rules,adapter,end,clock,async()=>config);
   return {dual,state,config,item,clock,adapter,sent,run};
 }
+test("a changed last message and a gap in the feed are distinct",()=>{
+  const row=(index:number)=>({key:String(index),index,incoming:true,outgoing:false,advertisement:false,media:false,bold:0,minute:0});
+  const start=[row(1),row(2)];
+  assert.equal(changedHistory(start,start),undefined);
+  assert.equal(changedHistory(start,[row(2),row(3)]),"feed_changed");
+  assert.equal(changedHistory(start,[row(1),row(3)]),"incomplete");
+});
+test("a changed feed is checked once more in the same chat before sending",async()=>{
+  const {adapter,config,run,sent,state}=fixture();
+  config.campaigns[1].status="archived";
+  let checks=0;
+  adapter.prepare=async()=>({reason:++checks===1?"feed_changed":"ready",count:25,shared:10});
+  await run(5000);
+  assert.deepEqual(sent,[[1,2000]]);
+  assert.deepEqual(state.visits?.map(v=>[v.reason,v.retry]),[["feed_changed",true],["ready",false]]);
+});
+test("two incomplete reads skip the chat without sending",async()=>{
+  const {adapter,config,run,sent,state}=fixture();
+  config.campaigns[1].status="archived";
+  adapter.prepare=async()=>({reason:"incomplete",count:25,shared:10,gap:"unavailable"});
+  await run(5000);
+  assert.deepEqual(sent,[]);
+  assert.equal(state.visits?.length,2);
+  assert.equal(state.visits?.at(-1)?.retry,false);
+});
+test("deleting a mailing cannot reuse its number or delete an active mailing",async()=>{
+  const {config}=fixture();
+  await assert.rejects(()=>deleteArchivedCampaign(config,1),/архива/);
+  assert.equal(nextCampaignId({...config,campaigns:[],lastCampaignId:7}),8);
+});
 test("each mailing runs on its own clock with one shared account floor",async()=>{
   const {sent,run,dual}=fixture();
   await run(7300000);

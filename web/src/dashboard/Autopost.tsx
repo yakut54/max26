@@ -1,17 +1,18 @@
 import { useState } from "react";
-import { Banner, Button, Card, ConfirmDialog, Countdown, NumberInput, Grid, Heading, Link, Progress, Row, SaveBar, Select, Stack, StatCard, StatusPill, SummaryCard } from "../ui/index.ts";
+import { Banner, Button, Card, ConfirmDialog, Countdown, NumberInput, Grid, Heading, Link, Progress, Row, SaveBar, Select, Stack } from "../ui/index.ts";
 import { autoTiming, dayStart, kindLabels, maxPostsPerHour, cycleInterval, type Autopost, type Kind } from "../../../scripts/autopost-model.ts";
 import { scheduleLabel, scheduleState } from "../../../scripts/admin-model.ts";
 import { stamp } from "../lib/format.ts";
+import { PublicationCard, PublicationControl } from "./PublicationCard.tsx";
 import { Panel, useAdmin } from "./Admin.tsx";
 import { AutopostList } from "./AutopostList.tsx";
 import { ScheduleFields } from "./ScheduleFields.tsx";
 import type { Report } from "./report.ts";
 import styles from "./Autopost.module.css";
 
-type Props = { report: Report; now:number; online:boolean; open?:()=>void; journal:()=>void };
+type Props = { report: Report; now:number; online:boolean };
 
-export function AutopostCard({report,now,online,open,journal}:Props) {
+export function AutopostCard({report,now,online}:Props) {
   const config=report.config!;
   const item=config.autopost!;
   const {progress,entries,busy}=report.auto!;
@@ -27,32 +28,29 @@ export function AutopostCard({report,now,online,open,journal}:Props) {
     busy?"Готовим пост":progress.error?"Ошибка подготовки":timing.reserved?"Ждём приветствие":
     !scheduleState(item,now).open?"Вне расписания цикла":timing.nextAt>now?"Ожидает отправки":"Работает";
   const enabled=active&&!paused&&!stopped&&!progress.pending;
-  const label=active?"Приостановить автопостинг":item.status==="draft"?"Запустить автопостинг":"Продолжить автопостинг";
+  const label=item.status==="draft"?"Запустить автопостинг":"Продолжить автопостинг";
   const start=async()=>{
     const saved=await admin.execute("autopostStart",{});
     setConfirm(false);
     return saved;
   };
-  return <SummaryCard title="Автопостинг" subtitle={item.target.name}
-    status={<StatusPill tone={progress.pending||progress.error?"danger":enabled?"success":"neutral"}>{status}</StatusPill>}
+  return <PublicationCard title="Автопостинг" subtitle={item.target.name} initial="А"
+    status={status} tone={progress.pending||progress.error?"danger":enabled?"success":"neutral"}
     metrics={[{label:"Постов сегодня",value:today.length},{label:"Следующая позиция",value:(progress.slot+1)+" из "+item.cycle.length}]}
+    progress={{label:"Цикл публикаций",value:progress.slot,max:item.cycle.length}}
+    timer={enabled && Number.isFinite(timing.nextAt) ? {
+      label:progress.error?"До повторной попытки":"До следующей попытки",
+      value:<span role="timer" aria-label="Автопостинг · До следующей попытки">
+        <Countdown deadline={timing.nextAt} now={now} zero="Сейчас"/>
+      </span>,
+      note:stamp(timing.nextAt)+" · Новосибирск"
+    } : undefined}
     detail={{label:enabled?"Следующий пост":"Расписание цикла",
       value:enabled?kindLabels[timing.kind]:scheduleLabel(item),
       note:enabled?undefined:"Приветствие · 08:02 по Новосибирску"}}
-    actions={<Row className={styles.actions}>
-      <Button variant={active?"secondary":"primary"} loading={admin.busy}
-        disabled={!online||(!active&&(paused||stopped||!!progress.pending||!item.checkedAt))}
-        onClick={()=>active?admin.execute("autopostPause",{}):setConfirm(true)}>{label}</Button>
-      {open && <Button onClick={open}>Настройки</Button>}
-      <Button onClick={journal}>Журнал</Button>
-    </Row>}>
-    <Progress label="Цикл публикаций" value={progress.slot} max={item.cycle.length}/>
-    {enabled && Number.isFinite(timing.nextAt) && <StatCard tone="soft"
-      label={progress.error?"До повторной попытки":"До следующей попытки"}
-      value={<span role="timer" aria-label="Автопостинг · До следующей попытки">
-        <Countdown deadline={timing.nextAt} now={now} zero="Сейчас"/>
-      </span>}
-      note={stamp(timing.nextAt)+" · Новосибирск"}/>}
+    control={<PublicationControl title="Автопостинг" action={active?"pause":item.status==="draft"?"start":"resume"}
+      loading={admin.busy} disabled={!online||(!active&&(paused||stopped||!!progress.pending||!item.checkedAt))}
+      onClick={()=>active?admin.execute("autopostPause",{}):setConfirm(true)}/>}>
     {progress.error && <Banner tone="warning">{progress.error}</Banner>}
     {progress.pending && <Banner tone="warning">Проверьте результат отправки в инфоканале. Сверка доступна в разделе «Автопостинг».</Banner>}
     {!item.checkedAt && <small>Перед запуском проверьте инфоканал в MAX.</small>}
@@ -60,12 +58,12 @@ export function AutopostCard({report,now,online,open,journal}:Props) {
       <p>Получатель — {item.target.name}. Цикл — {scheduleLabel(item)} по Новосибирску.</p>
       <p>Утреннее приветствие выйдет в 08:02 даже вне расписания.</p>
     </ConfirmDialog>}
-  </SummaryCard>;
+  </PublicationCard>;
 }
 
 const options=Object.entries(kindLabels).filter(([key])=>key!=="greeting").map(([value,label])=>({value,label}));
 
-export function AutopostPanel({report,now,online,journal}:Props) {
+export function AutopostPanel({report,now,online}:Props) {
   const config=report.config!;
   const item=config.autopost!;
   const auto=report.auto!;
@@ -98,7 +96,7 @@ export function AutopostPanel({report,now,online,journal}:Props) {
   return <Panel {...admin}>
     <Grid>
       <Stack>
-        <AutopostCard report={report} now={now} online={online} journal={journal}/>
+        <AutopostCard report={report} now={now} online={online}/>
         <Card title="Получатель">
           <Link href={"https://web.max.ru"+item.target.id} target="_blank" rel="noreferrer">{item.target.name}</Link>
           <p>{item.checkedAt?"Проверено · "+stamp(item.checkedAt)+" (Нск)":"Нужна проверка редактора"}</p>

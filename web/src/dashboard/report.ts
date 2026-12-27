@@ -7,6 +7,7 @@ export type Check = {
   count?: number;
   gap?: Gap;
   shared?: number;
+  retry?: boolean;
 };
 
 export type Entry = {
@@ -30,6 +31,7 @@ export type ChatReport = {
 };
 
 export type Report = {
+  visits?: (Check & {chatId: string; campaign?: number; pass: number})[];
   auto?:import("../../../scripts/autopost-model.ts").AutoReport;
   config?:import("../../../scripts/admin-model.ts").Catalog;
   pauses?:Record<number,boolean>;

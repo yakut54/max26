@@ -94,6 +94,28 @@ async function editPost(client:pg.PoolClient,text:string,old:Mailing|undefined,i
   return version;
 }
 
+async function releaseUnusedBanners(config:Catalog,client:pg.PoolClient) {
+  const retained=config.campaigns.map(c=>c.version).filter(Boolean);
+  await client.query("UPDATE max26_material SET image=NULL WHERE workspace=$1 AND image IS NOT NULL AND NOT (version=ANY($2::text[]))",[workspace,retained]);
+}
+
+export async function deleteArchivedCampaign(config:Catalog,id:number){
+  const item=config.campaigns.find(c=>c.id===id);
+  if(!item || item.status!=="archived") throw Error("Удалить можно только рассылку из архива.");
+  const updated={...config, lastCampaignId:Math.max(config.lastCampaignId??0,...config.campaigns.map(c=>c.id)),
+    campaigns:config.campaigns.filter(c=>c.id!==id)};
+  const client=await db.connect();
+  try {
+    await client.query("BEGIN");
+    await saveCatalog(updated,client);
+    await releaseUnusedBanners(updated,client);
+    await client.query("COMMIT");
+  } catch(error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally { client.release(); }
+}
+
 export async function saveCampaign(config:Catalog,item:Mailing,old:Mailing|undefined,image?:string|null){
   const client=await db.connect();
   try{
@@ -112,10 +134,12 @@ export async function saveCampaign(config:Catalog,item:Mailing,old:Mailing|undef
       item.version=await editPost(client,item.text,old,image);
     }
     if(old) Object.assign(old,item,{captionVersion:item.captionVersion});
-    else config.campaigns.push(item);
+    else {
+      config.campaigns.push(item);
+      config.lastCampaignId=item.id;
+    }
     await saveCatalog(config,client);
-    const retained=config.campaigns.map(c=>c.version).filter(Boolean);
-    await client.query("UPDATE max26_material SET image=NULL WHERE workspace=$1 AND image IS NOT NULL AND NOT (version=ANY($2::text[]))",[workspace,retained]);
+    await releaseUnusedBanners(config,client);
     await client.query("COMMIT");
   }catch(error){
     await client.query("ROLLBACK");

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Action } from "./control.ts";
+import { deriveControl, type Action } from "./control.ts";
 import type { FeedEvent, Report } from "./report.ts";
 import { useToast } from "../ui/Toast.tsx";
 
@@ -80,4 +80,16 @@ export function useControl(data: Report | null, campaign: number | "all" = 1) {
     [campaign, notify],
   );
   return { requested, run };
+}
+
+export function useMailingControl(report:Report, id:number, online:boolean, now:number) {
+  const queue = report.queues?.[id] ?? (id===2 ? report.dual?.second : report);
+  const data = online && (id!==2 || report.dual) ? {
+    ...report,
+    pausedAt:queue?.pausedAt,
+    pause:report.pauses?.[id] ?? (id===2 ? report.pauseSecond : report.pause),
+  } : null;
+  const control = useControl(data,id);
+  const view = deriveControl(data,control.requested,now);
+  return { data, view, run:control.run };
 }
