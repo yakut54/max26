@@ -5,11 +5,13 @@ import { alternatives, autoProgress, channel, dayStart, type Autopost, type Kind
 import { autoHistory, pictures, type StoredEntry } from "./autopost-store.ts";
 import { waitForChat, waitForContent } from "./max-ready.ts";
 import { maxUrl } from "./verify.ts";
+import { originalMessageUrl } from "./post-ref.ts";
 import { captureLink } from "./post-link.ts";
 
 type Material = {
   kind: Kind | "greeting";
   source: string;
+  sourceUrl?: string;
   fingerprint: string;
   message: Message;
   images: Awaited<ReturnType<typeof getImages>>;
@@ -138,6 +140,7 @@ async function findListing(context:BrowserContext, config:Autopost, entries:Stor
       const trip=parseTrip(message,Date.now());
       if(!trip || seen.has(trip.fingerprint) || known.some(previous=>isRepeat(trip,previous))) continue;
       return {kind:"listing" as const, source:"https://web.max.ru"+source.id,
+        sourceUrl:originalMessageUrl(source.id,message.key),
         fingerprint:trip.fingerprint,trip,message:{...message,text},images:await getImages(page,message)};
     }
   }

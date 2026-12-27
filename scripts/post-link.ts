@@ -12,7 +12,7 @@ export async function captureLink(page:Page,entry:Pick<Entry,"chatId"|"key">,cha
   const row=page.locator('main [data-window-chat-key="'+entry.key+'"]');
   const bubble=row.locator(channel?'[data-bubbles-variant]':'[data-bubbles-variant="outgoing"]');
   if(await bubble.count()!==1) return;
-  const copy=page.getByText(/^(Copy message link|Скопировать ссылку на сообщение)$/i);
+  const copy=page.getByText(/^(Copy (?:message|post) link|Скопировать ссылку на (?:сообщение|пост|публикацию))$/i);
   // Capture only the link from the MAX menu, leaving the host clipboard untouched.
   await page.evaluate(()=>{
     const clipboard=navigator.clipboard;

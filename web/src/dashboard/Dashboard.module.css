@@ -69,3 +69,5 @@
 .header nav{gap:2px;padding-inline:4px}
 .header nav button{font-size:11px;padding-inline:1px}
 }
+.postLinks{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:flex-end}
+@media(max-width:760px){.postLinks{justify-content:flex-start}}

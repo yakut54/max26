@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { initialAutopost, autoTiming, autoProgress, alternatives, dayStart, type AutoEntry } from "./autopost-model.ts";
+import { originalMessageUrl } from "./post-ref.ts";
 import { postKey } from "./autopost-max.ts";
 import { matchingMessage } from "./max-messages.ts";
 import { db } from "./catalog.ts";
@@ -96,6 +97,17 @@ test("resizing a running cycle uses the new cadence and preserves pending receip
   assert.equal(autoProgress([entry(null,sent),...history],1).nextAt,sent+3600000);
   const pending={...entry(9,sent),state:"pending" as const};
   assert.equal(autoProgress([pending,...history],1).pending,pending);
+});
+
+test("original links preserve the full MAX message ID and reject invalid inputs",()=>{
+  const id="117855766105256880";
+  const chat="/-70946073315842";
+  const url=originalMessageUrl(chat,id)!;
+  assert.equal(url,"https://max.ru/c/-70946073315842/AaK1MeFvc7A");
+  assert.equal(Buffer.from(url.split("/").at(-1)!,"base64url").readBigUInt64BE().toString(),id);
+  assert.equal(originalMessageUrl(chat,"-1798336241977"),undefined);
+  assert.equal(originalMessageUrl(chat,"18446744073709551616"),undefined);
+  assert.equal(originalMessageUrl("/other",id),undefined);
 });
 
 test.after(async()=>db.end());

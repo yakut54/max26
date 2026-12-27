@@ -72,6 +72,7 @@ export type AutoEntry = {
   state: "pending" | "confirmed" | "cancelled";
   source: string;
   postUrl?: string;
+  sourceUrl?: string;
   fingerprint: string;
   content: string;
   photoCount: number;

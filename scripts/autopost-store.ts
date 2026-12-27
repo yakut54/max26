@@ -15,6 +15,7 @@ export async function ensureAutoStore() {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('max26-autopost-schema'))");
     await client.query(sql);
     await client.query(await readFile(new URL("./004-autopost-cycle.sql", import.meta.url), "utf8"));
+    await client.query(await readFile(new URL("./005-autopost-original.sql", import.meta.url), "utf8"));
     await client.query("COMMIT");
     initialized = true;
   } catch (error) {
@@ -77,7 +78,7 @@ export type StoredEntry = AutoEntry & {trip?: Trip};
 export async function autoHistory(config:Autopost) {
   await ensureAutoStore();
   const result = await db.query<StoredEntry>(`SELECT id,kind,slot,cycle_size AS "cycleSize",planned_at::float8 AS "plannedAt",
-    at::float8 AS at,state,source,fingerprint,content,photo_count AS "photoCount",trip,post_url AS "postUrl"
+    at::float8 AS at,state,source,fingerprint,content,photo_count AS "photoCount",trip,post_url AS "postUrl",source_url AS "sourceUrl"
     FROM max26_autopost WHERE workspace=$1 AND target=$2
     AND (at >= $3 OR id IN (SELECT id FROM max26_autopost WHERE workspace=$1 AND target=$2 ORDER BY id DESC LIMIT 500)) ORDER BY id DESC`, [workspace,config.target.id,dayStart(Date.now())]);
   return result.rows;
@@ -101,10 +102,10 @@ export async function autoReport(config:Autopost, busy:boolean, error?:string,re
 
 export async function reserveAuto(config: Autopost, entry: Omit<StoredEntry,"id"|"state">) {
   const result = await db.query(`INSERT INTO max26_autopost
-    (workspace,target,kind,slot,planned_at,at,state,source,fingerprint,content,photo_count,trip,cycle_size)
-    VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11,$12) RETURNING id`,
+    (workspace,target,kind,slot,planned_at,at,state,source,fingerprint,content,photo_count,trip,cycle_size,source_url)
+    VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
     [workspace,config.target.id,entry.kind,entry.slot,entry.plannedAt,entry.at,entry.source,
-      entry.fingerprint,entry.content,entry.photoCount,entry.trip,config.cycle.length]);
+      entry.fingerprint,entry.content,entry.photoCount,entry.trip,config.cycle.length,entry.sourceUrl]);
   return Number(result.rows[0].id);
 }
 

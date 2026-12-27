@@ -52,7 +52,7 @@ export function createAutopost(page:Page,state:State,account:string,
           throw Error("Проверьте черновик. Время публикации или настройки изменились.");
         const id=await reserveAuto(config,{
           kind:post.kind,slot:greeting?null:progress.slot,plannedAt:greeting?timing.greeting:timing.nextAt,
-          at,source:post.source,fingerprint:post.fingerprint,content:post.message.text,
+          at,source:post.source,sourceUrl:post.sourceUrl,fingerprint:post.fingerprint,content:post.message.text,
           photoCount:post.images.length,trip:post.trip
         });
         // Once the click is possible, assume it may have succeeded until MAX confirms it.

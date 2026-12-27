@@ -567,6 +567,8 @@ export function Dashboard() {
                 {journal.rows.map((record, index) => {
                   if(record.auto){
                     const entry=record.auto;
+                    const original = entry.kind==="listing" ? entry.sourceUrl :
+                      entry.kind==="image" ? undefined : entry.source;
                     return <Disclosure key={"auto-"+entry.id} className={styles.entry} title={<>
                       <b>{record.name}</b>
                       <span>{kindLabels[entry.kind]}</span>
@@ -574,12 +576,18 @@ export function Dashboard() {
                       <Badge variant={entry.state==="confirmed"?"success":"warning"}>
                         {entry.state==="pending"?"Нужна сверка":entry.state==="cancelled"?"Отменено":"Подтверждено"}
                       </Badge>
-                      <Link href={entry.postUrl??"https://web.max.ru"+record.id} target="_blank" rel="noreferrer"
-                        onClick={event=>event.stopPropagation()}>{entry.postUrl?"Открыть пост":"Открыть канал"}</Link>
+                      <span className={styles.postLinks}>
+                        {original && <Link href={original} target="_blank" rel="noreferrer"
+                          onClick={event=>event.stopPropagation()}>Открыть оригинал</Link>}
+                        {entry.kind==="listing" && !original && <Link href={entry.source} target="_blank" rel="noreferrer"
+                          onClick={event=>event.stopPropagation()}>Исходный чат</Link>}
+                        <Link href={entry.postUrl??"https://web.max.ru"+record.id} target="_blank" rel="noreferrer"
+                          onClick={event=>event.stopPropagation()}>{entry.postUrl?"Открыть пост":"Открыть канал"}</Link>
+                      </span>
                     </>}>
                       <div className={styles.material}>
                         <p>План · {stamp(entry.plannedAt)} (Нск)<br/>{entry.slot===null?"Утреннее приветствие":"Позиция "+(entry.slot+1)+" из "+(entry.cycleSize??10)}<br/>{entry.content}</p>
-                        {entry.kind==="image"?<span>{entry.source}</span>:<Link href={entry.source} target="_blank" rel="noreferrer">Источник</Link>}
+                        {entry.kind==="image" && <span>{entry.source}</span>}
                       </div>
                     </Disclosure>;
                   }
