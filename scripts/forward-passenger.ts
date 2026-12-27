@@ -136,7 +136,8 @@ async function run() {
       if (!process.argv.includes("--send"))
         return console.log("Проверка без пересылки.");
       const inbox = await openChat(context, recipient, undefined, true);
-      const previous = await readMessages(inbox, false, limit);
+      const channel=recipient.id===settings.autopost?.target.id;
+      const previous = await readMessages(inbox, channel?"channel":false, limit);
       for (const message of previous) {
         const sent = parseTrip(message, Date.now());
         if (sent) known.push(sent);
@@ -157,10 +158,11 @@ async function run() {
         [...args, trip.fingerprint, trip, message.text],
       );
       if(!reserved.rowCount) throw Error("Сообщение уже есть в журнале.");
+      const sentAt=Date.now();
       await send.click();
       console.log("Отправлено", elapsed());
       const oldKeys = new Set(previous.map((m) => m.key));
-      const confirmed = await confirmMessage(inbox, recipient.id, message, oldKeys);
+      const confirmed = await confirmMessage(inbox, recipient.id, message, oldKeys,channel?sentAt:undefined);
       await client.query(
         "UPDATE max26_forward SET state='confirmed' WHERE workspace=$1 AND recipient=$2 AND source_chat=$3 AND source_key=$4",
         args,

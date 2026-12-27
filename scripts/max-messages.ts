@@ -56,7 +56,7 @@ export async function openChat(
   return page;
 }
 
-export async function readMessages(page: Page, incoming: boolean, limit: number, key?: string): Promise<Message[]> {
+export async function readMessages(page: Page, incoming: boolean|"channel", limit: number, key?: string): Promise<Message[]> {
   const messages = await page
     .locator("main [data-window-chat-key]")
     .evaluateAll(
@@ -89,7 +89,7 @@ export async function readMessages(page: Page, incoming: boolean, limit: number,
                   '[data-message-double-click-ignore] span[role="button"]',
                 )?.textContent ?? "",
               forwarded: /Forwarded:|Переслано/i.test(el.textContent ?? ""),
-              match: !!key || !!el.querySelector(
+              match: !!key || incoming==="channel" || !!el.querySelector(
                 '[data-bubbles-variant="' +
                   (incoming ? "incoming" : "outgoing") +
                   '"]',
@@ -241,13 +241,20 @@ export async function prepareMessage(
   return send;
 }
 
-export async function confirmMessage(page:Page, target:string, message:Message, oldKeys:Set<string>){
+export function matchingMessage(messages:Message[], message:Message, oldKeys:Set<string>, sentAt?:number){
+  const normalize=(text:string)=>text.replace(/\s+/gu,"");
+  const matches=messages.filter(m=>
+    !oldKeys.has(m.key) &&
+    (sentAt===undefined || m.at!==undefined && m.at>=sentAt) &&
+    normalize(m.text)===normalize(message.text) &&
+    m.images?.length===(message.images?.length??0));
+  return matches.length===1 ? matches[0].key : undefined;
+}
+
+export async function confirmMessage(page:Page, target:string, message:Message, oldKeys:Set<string>, channelSentAt?:number){
   return stableValue(async () => {
     if (new URL(page.url()).pathname !== target) throw Error("Открыта другая переписка.");
-    const matches = (await readMessages(page,false,25)).filter(m =>
-      !oldKeys.has(m.key) &&
-      m.text.replace(/\s+/gu,"") === message.text.replace(/\s+/gu,"") &&
-      m.images?.length === (message.images?.length??0));
-    return matches.length === 1 ? matches[0].key : undefined;
+    const messages=await readMessages(page,channelSentAt===undefined?false:"channel",25);
+    return matchingMessage(messages,message,oldKeys,channelSentAt);
   },120,7000);
 }

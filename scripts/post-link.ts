@@ -6,11 +6,11 @@ import { journalFor } from "./scheduler.ts";
 import { db, workspace } from "./catalog.ts";
 import { statePath } from "./history.ts";
 
-export async function captureLink(page:Page,entry:Pick<Entry,"chatId"|"key">){
+export async function captureLink(page:Page,entry:Pick<Entry,"chatId"|"key">,channel=false){
   const ref=postRef(entry);
   if(!ref||new URL(page.url()).pathname!==entry.chatId) return;
   const row=page.locator('main [data-window-chat-key="'+entry.key+'"]');
-  const bubble=row.locator('[data-bubbles-variant="outgoing"]');
+  const bubble=row.locator(channel?'[data-bubbles-variant]':'[data-bubbles-variant="outgoing"]');
   if(await bubble.count()!==1) return;
   const copy=page.getByText(/^(Copy message link|Скопировать ссылку на сообщение)$/i);
   // Capture only the link from the MAX menu, leaving the host clipboard untouched.

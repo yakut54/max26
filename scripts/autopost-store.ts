@@ -93,9 +93,9 @@ export async function reserveAuto(config: Autopost, entry: Omit<StoredEntry,"id"
   return Number(result.rows[0].id);
 }
 
-export async function finishAuto(config:Autopost,id:number,status:"confirmed"|"cancelled",postUrl?:string) {
+export async function finishAuto(config:Autopost,id:number,status:"confirmed"|"cancelled",postUrl?:string,at=Date.now()) {
   const result=await db.query(`UPDATE max26_autopost SET state=$3,post_url=$4,at=$5
     WHERE workspace=$1 AND target=$2 AND id=$6 AND state='pending'`,
-    [workspace,config.target.id,status,postUrl,Date.now(),id]);
+    [workspace,config.target.id,status,postUrl,at,id]);
   if (!result.rowCount) throw Error("Публикация уже проверена.");
 }

@@ -85,7 +85,7 @@ async function findListing(context:BrowserContext, config:Autopost, entries:Stor
   const known = entries.filter(e=>e.state!=="cancelled" && e.trip).map(e=>e.trip!);
   const seen = new Set(entries.filter(e=>e.kind==="listing" && e.state!=="cancelled").map(e=>e.fingerprint));
   const target=await targetPage(context,config,account);
-  const recent=await readMessages(target,false,25);
+  const recent=await readMessages(target,"channel",25);
   for(const message of recent) {
     if(message.text) seen.add(fingerprint(message.text));
     const trip=parseTrip(message,Date.now());
@@ -127,7 +127,7 @@ export async function chooseMaterial(context:BrowserContext, config:Autopost, ki
 }
 
 export async function prepareAuto(page:Page,config:Autopost,material:Material){
-  const before=await readMessages(page,false,25);
+  const before=await readMessages(page,"channel",25);
   if(material.trip && before.some(m=>fingerprint(m.text)===material.trip?.fingerprint))
     throw Error("В инфоканале уже есть это объявление.");
   const previous=new Set(before.map(m=>m.key));
@@ -136,8 +136,9 @@ export async function prepareAuto(page:Page,config:Autopost,material:Material){
     if (new URL(page.url()).pathname!==config.target.id ||
         material.trip && Date.now()>=material.trip.start)
       throw Error("Проверьте канал и время выезда.");
+    const sentAt=Date.now();
     await send.click({timeout:3000});
-    const key=await confirmMessage(page,config.target.id,material.message,previous);
-    return captureLink(page,{chatId:config.target.id,key}).catch(()=>undefined);
+    const key=await confirmMessage(page,config.target.id,material.message,previous,sentAt);
+    return captureLink(page,{chatId:config.target.id,key},true).catch(()=>undefined);
   };
 }

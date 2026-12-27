@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { initialAutopost, autoTiming, autoProgress, alternatives, dayStart, type AutoEntry } from "./autopost-model.ts";
 import { postKey } from "./autopost-max.ts";
+import { matchingMessage } from "./max-messages.ts";
 import { db } from "./catalog.ts";
 
 const time=(clock:string)=>Date.parse("2026-12-27T"+clock+"+07:00");
@@ -63,6 +64,17 @@ test("an uncertain send blocks retries and cancelled entries do not advance the 
   assert.equal(autoTiming(config,progress,time("11:00:00"),0).due,false);
   assert.equal(autoProgress([{...history[0],state:"cancelled"},history[1]]).slot,1);
   assert.equal(autoProgress([{...history[0],state:"confirmed"},history[1]]).slot,2);
+});
+
+test("a channel receipt must be new, unique and match the text and image count",()=>{
+  const sentAt=time("08:02:53");
+  const post={key:"source",text:"Доброе утро",forwarded:false,images:["source.jpg"]};
+  const receipt={...post,key:"published",at:sentAt+1000,images:["channel.jpg"]};
+  assert.equal(matchingMessage([receipt],post,new Set(),sentAt),receipt.key);
+  assert.equal(matchingMessage([receipt],post,new Set([receipt.key]),sentAt),undefined);
+  assert.equal(matchingMessage([{...receipt,at:sentAt-1}],post,new Set(),sentAt),undefined);
+  assert.equal(matchingMessage([{...receipt,images:[]}],post,new Set(),sentAt),undefined);
+  assert.equal(matchingMessage([receipt,{...receipt,key:"another"}],post,new Set(),sentAt),undefined);
 });
 
 test("daily limits change at local midnight and fallback keeps the scheduled position",()=>{
