@@ -44,7 +44,9 @@ export async function captureLink(page:Page,entry:Pick<Entry,"chatId"|"key">,cha
     await copy.click({timeout:2500});
   }finally{
     url=await page.evaluate(()=>(window as Window & {restoreCopy?:()=>string}).restoreCopy?.()??"");
-    await page.keyboard.press("Escape").catch(()=>{});
+    // MAX closes the chat on Escape when the post menu has already disappeared.
+    if(await copy.isVisible().catch(()=>false))
+      await page.keyboard.press("Escape").catch(()=>{});
   }
   if(!validPostUrl(url,entry.chatId)) return;
   await db.query("INSERT INTO max26_post_link(workspace,ref,url) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[workspace,ref,url]);
