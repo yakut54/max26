@@ -3,7 +3,7 @@ import { chatTab, sourceTab, servicePage, emptyEditor, openChat, readMessages, r
 import { fingerprint, formatListing, isRepeat, parseTrip, defaultMessageLimit, type Message, type Trip } from "./passenger.ts";
 import { alternatives, autoProgress, channel, dayStart, type Autopost, type Kind } from "./autopost-model.ts";
 import { autoHistory, pictures, type StoredEntry } from "./autopost-store.ts";
-import { LoadingTimeout, waitForChat, waitForContent } from "./max-ready.ts";
+import { LoadingTimeout, stableValue, waitForChat, waitForContent } from "./max-ready.ts";
 import { maxUrl } from "./verify.ts";
 import { originalMessageUrl } from "./post-ref.ts";
 import { captureLink } from "./post-link.ts";
@@ -154,13 +154,20 @@ export async function readPost(context:BrowserContext, url:string, greeting:bool
     await row.waitFor();
     if (new URL(page.url()).pathname!==channel || await row.count()!==1)
       throw Error("MAX открыл другой пост.");
-    const photos=row.locator("button.tile img");
-    if(await row.locator("video,audio,button.tile:not(:has(img))").count())
-      throw Error("Проверьте тип вложения в исходном посте.");
-    if(await photos.count()) await photos.first().waitFor();
+    const media=await stableValue(()=>row.evaluate(element=>{
+      if(element.querySelector("video,audio")) return "unsupported";
+      const tiles=Array.from(element.querySelectorAll("button.tile"));
+      if(tiles.some(tile=>{
+        const image=tile.querySelector("img");
+        return !image || !image.complete || !image.naturalWidth;
+      })) return;
+      return tiles.length;
+    }),500,8000);
+    if(media==="unsupported") throw Error("В исходном посте есть видео или аудио. Поддерживаются только фотографии.");
     const [message]=await readMessages(page,true,1,key);
     if (!message || !message.text && !message.images?.length)
       throw Error("MAX не загрузил исходный пост.");
+    if(message.images?.length!==media) throw new LoadingTimeout("MAX не завершил загрузку фотографий поста.");
     const images=await getImages(page,message);
     return {kind:greeting?"greeting":"link",source:url,fingerprint:key,message,images};
   } finally {
