@@ -23,7 +23,8 @@ type Operation={
   entryId?:number;
 };
 export async function apply(op:Operation){
-  if(op.action==="autopostSettings") return withAutopostLock(()=>applyOperation(op));
+  if(["autopostSettings","autopostStart","autopostPreview","autopostCheck"].includes(op.action))
+    return withAutopostLock(()=>applyOperation(op));
   return applyOperation(op);
 }
 

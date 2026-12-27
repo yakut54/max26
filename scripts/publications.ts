@@ -18,6 +18,8 @@ import { waitForChat, LoadingTimeout } from "./max-ready.ts";
 import { captureLink } from "./post-link.ts";
 import { scheduleIndependent } from "./independent.ts";
 import { createAutopost } from "./autopost-run.ts";
+import { compactAutopostTabs } from "./autopost-max.ts";
+import { withAutopostLock } from "./autopost-store.ts";
 import { destinations, permitted, type Catalog } from "./admin-model.ts";
 
 type Message = {text:string;html:string;image:{data:number[]};version:string;mime:string;filename:string;bold:number};
@@ -104,6 +106,10 @@ async function run(page: Page, input: Input) {
     await nav.getByRole("button",{name:"Settings",exact:true}).click();
     await page.getByText(settings!.account,{exact:true}).waitFor();
     await nav.getByRole("button",{name:/^All/}).click();
+    if (config.autopost) {
+      await withAutopostLock(()=>compactAutopostTabs(page.context(),config.autopost!))
+        .catch(()=>console.warn("Не удалось проверить служебные вкладки MAX."));
+    }
   }
   const box = main.getByRole("textbox");
   const attachment = main.getByRole("button",{name:"Delete attachment"});

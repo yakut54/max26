@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { initialAutopost, autoTiming, autoProgress, alternatives, dayStart, type AutoEntry } from "./autopost-model.ts";
 import { originalMessageUrl } from "./post-ref.ts";
-import { editorIssue, postKey } from "./autopost-max.ts";
-import { matchingMessage } from "./max-messages.ts";
+import { compactAutopostTabs, editorIssue, postKey } from "./autopost-max.ts";
+import { chatTab, matchingMessage, servicePage, sourceTab } from "./max-messages.ts";
+import type { BrowserContext } from "playwright";
 import { db } from "./catalog.ts";
 
 const time=(clock:string)=>Date.parse("2026-12-27T"+clock+"+07:00");
@@ -12,6 +13,36 @@ const config={...initialAutopost(),status:"active" as const};
 const entry=(slot:number|null,at:number):AutoEntry=>({
   id:1,slot,kind:slot===null?"greeting":"listing",at,plannedAt:at,state:"confirmed",
   source:"test",content:"",photoCount:0,fingerprint:"test"
+});
+
+test("reuse the channel tab after MAX returns to its home page and keep one source reader",async()=>{
+  const tabs = [
+    {name:"",path:"/",empty:true},
+    {name:chatTab(config.target.id),path:"/",empty:true},
+    {name:chatTab(config.target.id),path:"/",empty:true},
+    ...config.sources.map(source=>({name:chatTab(source.id),path:source.id,empty:true})),
+    {name:chatTab(config.target.id),path:config.target.id,empty:false},
+  ].map(tab=>({
+    ...tab, closed:false,
+    url:()=>"https://web.max.ru"+tab.path,
+    async evaluate(_fn:unknown, arg?:unknown) {
+      if (typeof arg==="string") this.name=arg;
+      return arg===undefined ? this.name : this.empty;
+    },
+    async close(){this.closed=true;},
+  }));
+  const context={pages:()=>tabs.filter(tab=>!tab.closed),newPage:()=>assert.fail("Unexpected tab")} as unknown as BrowserContext;
+  await compactAutopostTabs(context,config);
+  assert.equal(context.pages().length,3);
+  assert.equal(tabs[0].closed,false);
+  const target=tabs.at(-1)!;
+  assert.equal(target.closed,false);
+  target.path="/";
+  for(let i=0;i<10;i++){
+    assert.equal(await servicePage(context,chatTab(config.target.id),"Y"),target);
+    assert.equal(await servicePage(context,sourceTab,"Y"),tabs[3]);
+  }
+  assert.equal(context.pages().length,3);
 });
 
 test("channel preparation distinguishes blocked editing and drafts without clearing user content",()=>{

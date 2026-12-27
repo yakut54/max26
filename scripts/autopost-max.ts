@@ -1,5 +1,5 @@
 import { chromium, type BrowserContext, type Page } from "playwright";
-import { openChat, readMessages, readDraft, getImages, prepareMessage, confirmMessage } from "./max-messages.ts";
+import { chatTab, sourceTab, servicePage, emptyEditor, openChat, readMessages, readDraft, getImages, prepareMessage, confirmMessage } from "./max-messages.ts";
 import { fingerprint, formatListing, isRepeat, parseTrip, defaultMessageLimit, type Message, type Trip } from "./passenger.ts";
 import { alternatives, autoProgress, channel, dayStart, type Autopost, type Kind } from "./autopost-model.ts";
 import { autoHistory, pictures, type StoredEntry } from "./autopost-store.ts";
@@ -17,6 +17,40 @@ type Material = {
   images: Awaited<ReturnType<typeof getImages>>;
   trip?: Trip;
 };
+
+// Only retire tabs created by the previous per-chat reader. A draft always takes priority.
+export async function compactAutopostTabs(context: BrowserContext, config: Autopost) {
+  const targetName = chatTab(config.target.id);
+  const sourceNames = new Set(config.sources.map(source=>chatTab(source.id)));
+  const tabs: {page:Page; name:string; path:string}[] = [];
+  for (const page of context.pages()) {
+    const url = new URL(page.url());
+    if (url.origin !== "https://web.max.ru") continue;
+    const name = await page.evaluate(()=>window.name);
+    if (name===targetName || name===sourceTab || sourceNames.has(name))
+      tabs.push({page,name,path:url.pathname});
+  }
+  const targets = tabs.filter(tab=>tab.name===targetName);
+  const target = targets.find(tab=>tab.path===config.target.id) ?? targets[0];
+  const sources = tabs.filter(tab=>tab.name===sourceTab || sourceNames.has(tab.name));
+  let reader = sources.find(tab=>tab.name===sourceTab);
+  if (!reader) {
+    for (const tab of sources) {
+      if (tab.name===chatTab(tab.path) && await emptyEditor(tab.page,tab.name,tab.path)) {
+        reader=tab;
+        break;
+      }
+    }
+  }
+  if (reader && reader.name!==sourceTab) {
+    await reader.page.evaluate(name=>{window.name=name},sourceTab);
+  }
+  for (const tab of tabs) {
+    if (tab===target || tab===reader || tab.name===sourceTab) continue;
+    if (tab.path!=="/" && tab.name!==chatTab(tab.path)) continue;
+    if (await emptyEditor(tab.page,tab.name,tab.path)) await tab.page.close();
+  }
+}
 
 export function editorIssue(editable:boolean, attachments:number, draft:string, allowDraft:boolean) {
   if (attachments) return "В инфоканале есть черновик с вложением. Проверьте его в MAX.";
@@ -105,11 +139,15 @@ export function postKey(url:string) {
   return key.readBigUInt64BE().toString();
 }
 
-export async function readPost(context:BrowserContext, url:string, greeting:boolean):Promise<Material> {
+export async function readPost(context:BrowserContext, url:string, greeting:boolean, account?:string):Promise<Material> {
   const key=postKey(url);
-  const page=await context.newPage();
+  const page=account ? await servicePage(context,sourceTab,account) : await context.newPage();
   try {
-    await page.evaluate(()=>{window.name="max26-listings-repost"});
+    const tag=account ? sourceTab : "max26-listings-repost";
+    const path=new URL(page.url()).pathname;
+    if (account && path!=="/:settings/profile" && path!=="/" && !await emptyEditor(page,tag,path))
+      throw Error("Проверьте черновик на вкладке источника MAX.");
+    await page.evaluate(name=>{window.name=name},tag);
     page.setDefaultTimeout(8000);
     await page.goto(url.replace("https://max.ru/","https://web.max.ru/"),{waitUntil:"domcontentloaded"});
     const row=page.locator('main [data-window-chat-key="'+key+'"]');
@@ -126,7 +164,7 @@ export async function readPost(context:BrowserContext, url:string, greeting:bool
     const images=await getImages(page,message);
     return {kind:greeting?"greeting":"link",source:url,fingerprint:key,message,images};
   } finally {
-    await page.close();
+    if(!account) await page.close();
   }
 }
 
@@ -142,7 +180,7 @@ async function findListing(context:BrowserContext, config:Autopost, entries:Stor
     if(trip) known.push(trip);
   }
   for(const source of config.sources.filter(item=>!item.paused)) {
-    const page=await openChat(context,source,account);
+    const page=await openChat(context,source,account,false,sourceTab);
     await waitForContent(page.getByRole("main"),"source");
     const messages=await readMessages(page,true,source.limit ?? defaultMessageLimit);
     for(const message of messages.reverse()) {
@@ -160,7 +198,7 @@ async function findListing(context:BrowserContext, config:Autopost, entries:Stor
 
 export async function chooseMaterial(context:BrowserContext, config:Autopost, kind:Kind|"greeting",
   entries:StoredEntry[], account:string):Promise<Material|undefined> {
-  if(kind==="greeting") return readPost(context,config.greeting,true);
+  if(kind==="greeting") return readPost(context,config.greeting,true,account);
   const today=entries.filter(e=>e.state!=="cancelled" && dayStart(e.at)===dayStart(Date.now()));
   for(const type of alternatives(kind)){
     if(type==="listing"){
@@ -175,7 +213,7 @@ export async function chooseMaterial(context:BrowserContext, config:Autopost, ki
       }
     } else {
       const link=config.links.find(url=>!today.some(e=>e.kind==="link" && e.source===url));
-      if(link) return readPost(context,link,false);
+      if(link) return readPost(context,link,false,account);
     }
   }
 }

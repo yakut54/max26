@@ -2,34 +2,60 @@ import { stableValue } from "./max-ready.ts";
 import type { BrowserContext, Page } from "playwright";
 import { messageTime, type Message } from "./passenger.ts";
 
+export const sourceTab = "max26-listings-source";
+export const chatTab = (id: string) => "max26-listings-" + id.slice(1);
+
+export async function emptyEditor(page: Page, name: string, path: string) {
+  return page.evaluate(({name,path})=>{
+    if (window.name!==name || location.pathname!==path) return false;
+    if (document.querySelector('[aria-label="Delete attachment"],[role="dialog"],[aria-busy="true"]')) return false;
+    const box = document.querySelector('main [role="textbox"]');
+    if (!box) return path==="/" && !!document.querySelector("aside");
+    return !box.textContent?.trim() && !box.querySelector("img,[data-lexical-emoji]");
+  },{name,path});
+}
+
+export async function servicePage(context: BrowserContext, name: string, account?: string, preferred?: string) {
+  let page: Page | undefined;
+  for (const candidate of context.pages()) {
+    if (!candidate.url().startsWith("https://web.max.ru/")) continue;
+    if (await candidate.evaluate(() => window.name) !== name) continue;
+    page ??= candidate;
+    if (candidate.url() === preferred) {
+      page = candidate;
+      break;
+    }
+  }
+  if (page) return page;
+  page = await context.newPage();
+  try {
+    page.setDefaultTimeout(5000);
+    await page.evaluate(value => { window.name = value; }, name);
+    if (account) {
+      await page.goto("https://web.max.ru/:settings/profile", {waitUntil:"domcontentloaded"});
+      await page.getByText(account, {exact:true}).waitFor();
+    }
+    return page;
+  } catch (error) {
+    await page.close().catch(() => {});
+    throw error;
+  }
+}
+
 export async function openChat(
   context: BrowserContext,
   chat: { id: string; name: string },
   account?: string,
   allowEmpty = false,
+  tabName = chatTab(chat.id),
 ) {
-  const tabName = "max26-listings-" + chat.id.slice(1);
-  let page: Page | undefined;
-  for (const candidate of context.pages()) {
-    if (
-      candidate.url() === "https://web.max.ru" + chat.id &&
-      (await candidate.evaluate(() => window.name)) === tabName
-    ) {
-      page = candidate;
-      break;
-    }
-  }
-  if (!page) {
-    page = await context.newPage();
-    await page.evaluate(name=>{window.name=name},tabName);
-    page.setDefaultTimeout(5000);
-    if (account) {
-      await page.goto("https://web.max.ru/:settings/profile", {
-        waitUntil: "domcontentloaded",
-      });
-      await page.getByText(account, { exact: true }).waitFor();
-    }
-    await page.goto("https://web.max.ru" + chat.id, {
+  const url = "https://web.max.ru" + chat.id;
+  const page = await servicePage(context, tabName, account, url);
+  if (page.url() !== url) {
+    const path = new URL(page.url()).pathname;
+    if (path !== "/:settings/profile" && path !== "/" && !await emptyEditor(page,tabName,path))
+      throw Error("В служебной вкладке MAX есть черновик или открыто окно. Проверьте вкладку.");
+    await page.goto(url, {
       waitUntil: "domcontentloaded",
     });
     await page.evaluate((name) => {
