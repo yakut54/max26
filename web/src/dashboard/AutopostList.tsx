@@ -32,12 +32,17 @@ export function AutopostList({title,type,entries,revision,onChange}:Props) {
   async function check() {
     setBusy(true);
     setChecked([]);
+    let dismiss = notify("Проверяем в MAX…", "info", 0);
     try {
       const urls=input.trim().split(/\s+/);
       if(!input.trim() || ((source || edit!==-1) && urls.length!==1)) throw Error("Укажите одну ссылку MAX.");
       const others=entries.filter((_,i)=>i!==edit);
       const results:Check[]=[];
       for(const url of urls) {
+        if(urls.length>1) {
+          dismiss();
+          dismiss = notify("Проверяем в MAX · "+(results.length+1)+" из "+urls.length, "info", 0);
+        }
         if(others.some(item=>item.url===url)||results.some(item=>item.url===url)) throw Error("Ссылка уже есть в списке.");
         const response=await fetch("/admin",{method:"POST",headers:{"Content-Type":"application/json","X-Max26-Control":"1"},
           body:JSON.stringify({action:source?"autopostInspectSource":"autopostInspectLink",revision,url}),signal:AbortSignal.timeout(65000)});
@@ -49,8 +54,11 @@ export function AutopostList({title,type,entries,revision,onChange}:Props) {
         results.push({...item,url:source?"https://web.max.ru"+item.id:url});
       }
       setChecked(results);
+      notify(source ? "Источник доступен · "+results[0].name :
+        results.length===1 ? "Пост доступен · "+results[0].photoCount+" фото" :
+        "Проверено ссылок · "+results.length+" из "+urls.length);
     } catch(e) { notify(e instanceof Error?e.message:"Ошибка проверки.", "danger"); }
-    finally { setBusy(false); }
+    finally { dismiss(); setBusy(false); }
   }
   function accept() {
     if(edit===null) return;
@@ -61,9 +69,18 @@ export function AutopostList({title,type,entries,revision,onChange}:Props) {
     onChange(next);
     setEdit(null);
   }
+  const editor = <Stack className={styles.review}>
+    <Textarea autoFocus label={source||edit!==-1?"Ссылка MAX":"Ссылки MAX, по одной в строке"} value={input} disabled={busy}
+      onChange={value=>{setInput(value);setChecked([]);}}/>
+    {checked.map(item=><small key={item.url}>{source?item.name:(item.text?.slice(0,200)||"Без подписи")+" · Фото "+item.photoCount}</small>)}
+    <Row><Button loading={busy} onClick={check}>Проверить в MAX</Button>
+      <Button disabled={busy||!checked.length} onClick={accept}>Применить к списку</Button>
+      <Button disabled={busy} onClick={()=>setEdit(null)}>Отмена</Button></Row>
+  </Stack>;
   return <Disclosure title={title}>
     <Stack>
       <Button disabled={edit!==null} onClick={()=>start(-1)}>{source?"Добавить источник":"Добавить ссылки"}</Button>
+      {edit===-1 && editor}
       {entries.map((entry,index)=><div className={styles.entry} key={entry.url} draggable={source && edit===null}
         onDragStart={()=>setDrag(index)} onDragEnd={()=>setDrag(null)} onDragOver={event=>{if(drag!==null)event.preventDefault();}}
         onDrop={event=>{event.preventDefault();if(drag!==null)move(drag,index);setDrag(null);}}>
@@ -76,17 +93,10 @@ export function AutopostList({title,type,entries,revision,onChange}:Props) {
             <Button size="sm" disabled={edit!==null||index===entries.length-1} onClick={()=>move(index,index+1)}>Ниже</Button>
           </>}
         </Row>
+        {edit===index && editor}
         {entry.source && <SourceFields item={entry.source} update={patch=>onChange(entries.map((row,i)=>
           i===index?{...row,source:{...entry.source!,...patch}}:row))}/>}
       </div>)}
-      {edit!==null && <Stack>
-        <Textarea label={source||edit!==-1?"Ссылка MAX":"Ссылки MAX, по одной в строке"} value={input} disabled={busy}
-          onChange={value=>{setInput(value);setChecked([]);}}/>
-        {checked.map(item=><small key={item.url}>{source?item.name:(item.text?.slice(0,200)||"Без подписи")+" · Фото "+item.photoCount}</small>)}
-        <Row><Button loading={busy} onClick={check}>Проверить в MAX</Button>
-          <Button disabled={busy||!checked.length} onClick={accept}>Применить к списку</Button>
-          <Button disabled={busy} onClick={()=>setEdit(null)}>Отмена</Button></Row>
-      </Stack>}
     </Stack>
   </Disclosure>;
 }

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { db, workspace } from "./catalog.ts";
-import { autoProgress, dayStart, type AutoEntry, type Autopost, type AutoReport } from "./autopost-model.ts";
+import { autoProgress, dayStart, type AutoAttempt, type AutoEntry, type Autopost, type AutoReport } from "./autopost-model.ts";
 import type { Trip } from "./passenger.ts";
 
 let initialized = false;
@@ -16,6 +16,7 @@ export async function ensureAutoStore() {
     await client.query(sql);
     await client.query(await readFile(new URL("./004-autopost-cycle.sql", import.meta.url), "utf8"));
     await client.query(await readFile(new URL("./005-autopost-original.sql", import.meta.url), "utf8"));
+    await client.query(await readFile(new URL("./006-autopost-attempts.sql", import.meta.url), "utf8"));
     await client.query("COMMIT");
     initialized = true;
   } catch (error) {
@@ -84,8 +85,18 @@ export async function autoHistory(config:Autopost) {
   return result.rows;
 }
 
+export async function recordAttempt(config: Autopost, attempt: AutoAttempt) {
+  await ensureAutoStore();
+  await db.query(`INSERT INTO max26_autopost_attempt(workspace,target,at,slot,kind,result,reason,retry_at)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [workspace,config.target.id,attempt.at,attempt.slot,
+    attempt.kind,attempt.result,attempt.reason,attempt.retryAt]);
+}
+
 export async function autoReport(config:Autopost, busy:boolean, error?:string,retryAt?:number): Promise<AutoReport> {
   const entries = await autoHistory(config);
+  const attempts = await db.query<AutoAttempt>(`SELECT at::float8 AS at,slot,kind,result,reason,
+    retry_at::float8 AS "retryAt" FROM max26_autopost_attempt
+    WHERE workspace=$1 AND target=$2 ORDER BY id DESC LIMIT 100`, [workspace,config.target.id]);
   const today = entries.filter(e=>e.state!=="cancelled" && dayStart(e.at)===dayStart(Date.now()));
   const available = await pictures();
   const usedPictures = new Set(today.filter(e=>e.kind==="image").map(e=>e.fingerprint));
@@ -93,7 +104,7 @@ export async function autoReport(config:Autopost, busy:boolean, error?:string,re
   progress.error = error;
   progress.nextAt=Math.max(progress.nextAt,retryAt??0);
   return {
-    progress, busy, pictures:available.size,
+    progress, busy, pictures:available.size, attempts:attempts.rows,
     usedPictures:[...available.keys()].filter(hash=>usedPictures.has(hash)).length,
     usedLinks:config.links.filter(url=>today.some(e=>e.kind==="link" && e.source===url)).length,
     entries:entries.map(({trip,...entry})=>entry)

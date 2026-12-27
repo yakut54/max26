@@ -41,7 +41,8 @@ export function useAdmin(config: Catalog) {
   }, [config.revision]);
   const execute: Command = async (action, values) => {
     setBusy(true);
-    const dismiss = notify("Выполняем команду…", "info", 0);
+    const checking = action === "autopostCheck" || action === "verify";
+    const dismiss = notify(checking ? "Проверяем в MAX…" : "Выполняем команду…", "info", 0);
     try {
       const response = await fetch("/admin", {
         method: "POST",
@@ -63,7 +64,8 @@ export function useAdmin(config: Catalog) {
       if (action === "campaign" && "image" in values && values.image === null) {
         notify("Баннер удалён. Рассылка сохранена в черновиках.");
       } else {
-        notify(action === "verify" ? "Проверка завершена" : action==="chat"?"Сохранено. Нажмите «Проверить в MAX» у чата.":"Сохранено");
+        notify(action === "autopostCheck" ? "Редактор инфоканала доступен" :
+          action === "verify" ? "Проверка завершена" : action==="chat"?"Сохранено. Нажмите «Проверить в MAX» у чата.":"Сохранено");
       }
       return true;
     } catch (error) {

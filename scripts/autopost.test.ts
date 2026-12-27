@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { initialAutopost, autoTiming, autoProgress, alternatives, dayStart, type AutoEntry } from "./autopost-model.ts";
 import { originalMessageUrl } from "./post-ref.ts";
-import { postKey } from "./autopost-max.ts";
+import { editorIssue, postKey } from "./autopost-max.ts";
 import { matchingMessage } from "./max-messages.ts";
 import { db } from "./catalog.ts";
 
@@ -12,6 +12,14 @@ const config={...initialAutopost(),status:"active" as const};
 const entry=(slot:number|null,at:number):AutoEntry=>({
   id:1,slot,kind:slot===null?"greeting":"listing",at,plannedAt:at,state:"confirmed",
   source:"test",content:"",photoCount:0,fingerprint:"test"
+});
+
+test("channel preparation distinguishes blocked editing and drafts without clearing user content",()=>{
+  assert.match(editorIssue(false,0,"",true)!,/недоступен для ввода/);
+  assert.match(editorIssue(true,1,"",true)!,/вложением/);
+  assert.match(editorIssue(true,0,"draft",false)!,/текстовый черновик/);
+  assert.equal(editorIssue(true,0,"draft",true),undefined);
+  assert.equal(editorIssue(true,0,"",true),undefined);
 });
 
 test("the configured links match the approved list and resolve to distinct MAX post keys",async()=>{

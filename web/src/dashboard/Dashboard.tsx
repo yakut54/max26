@@ -336,6 +336,8 @@ export function Dashboard() {
   const latest = records.find((record) => record.source === "confirmed" && (!record.auto || record.auto.state==="confirmed"));
   const openAutoJournal=()=>{navigate("Журнал");setCampaign("auto")};
   const showAuto=!!report?.config?.autopost && !!report.auto;
+  const attempts = (!campaign || campaign==="auto") && (!chatId || chatId===report?.config?.autopost?.target.id)
+    ? (report?.auto?.attempts ?? []).filter(item=>date===undefined || dayOf(item.at)===dayOf(date)) : [];
   const matches = records.filter(
     (record) =>
       (!chatId || record.id === chatId) &&
@@ -562,6 +564,14 @@ export function Dashboard() {
                 />
                 <Button onClick={() => navigate("Журнал")}>Сбросить</Button>
               </div>
+              {attempts.length>0 && <Disclosure className={styles.attempts} title={"Попытки автопостинга · "+attempts.length}>
+                {attempts.map((item,index)=><div key={item.at+"-"+index} className={styles.attempt}>
+                  <b>{stamp(item.at)} · {kindLabels[item.kind]}{item.slot===null?"":" · Позиция "+(item.slot+1)}</b>
+                  <span>{{confirmed:"Опубликовано",failed:"Ошибка",pending:"Нужна сверка",skipped:"Пропущено"}[item.result]}</span>
+                  {item.reason && <span>{item.reason}</span>}
+                  {item.retryAt && <small>Повтор запланирован на {stamp(item.retryAt)} · Новосибирск</small>}
+                </div>)}
+              </Disclosure>}
               <section className={styles.list} aria-label="История публикаций">
                 {journal.rows.map((record, index) => {
                   if(record.auto){

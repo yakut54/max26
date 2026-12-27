@@ -3,7 +3,7 @@ import { openChat, readMessages, readDraft, getImages, prepareMessage, confirmMe
 import { fingerprint, formatListing, isRepeat, parseTrip, defaultMessageLimit, type Message, type Trip } from "./passenger.ts";
 import { alternatives, autoProgress, channel, dayStart, type Autopost, type Kind } from "./autopost-model.ts";
 import { autoHistory, pictures, type StoredEntry } from "./autopost-store.ts";
-import { waitForChat, waitForContent } from "./max-ready.ts";
+import { LoadingTimeout, waitForChat, waitForContent } from "./max-ready.ts";
 import { maxUrl } from "./verify.ts";
 import { originalMessageUrl } from "./post-ref.ts";
 import { captureLink } from "./post-link.ts";
@@ -18,14 +18,25 @@ type Material = {
   trip?: Trip;
 };
 
+export function editorIssue(editable:boolean, attachments:number, draft:string, allowDraft:boolean) {
+  if (attachments) return "В инфоканале есть черновик с вложением. Проверьте его в MAX.";
+  if (draft.trim() && !allowDraft) return "В инфоканале есть текстовый черновик. Проверьте его в MAX.";
+  if (!editable) return "Редактор инфоканала недоступен для ввода. Проверьте права публикации.";
+}
+
 export async function targetPage(context:BrowserContext, config:Autopost, account:string, allowDraft=false) {
   const page = await openChat(context,config.target,account,true);
-  await waitForChat(page,config.target.id);
+  try {
+    await waitForChat(page,config.target.id);
+  } catch (error) {
+    if (error instanceof LoadingTimeout) throw new LoadingTimeout("MAX не завершил загрузку инфоканала.");
+    throw error;
+  }
   const main = page.getByRole("main");
   const box = main.getByRole("textbox");
-  if (!await box.isEditable() || !allowDraft && (await box.innerText()).trim() ||
-      await main.getByRole("button",{name:"Delete attachment"}).count())
-    throw Error("Проверьте права публикации и черновик в инфоканале.");
+  const attachments = await main.getByRole("button",{name:"Delete attachment"}).count();
+  const issue = editorIssue(await box.isEditable(), attachments, await readDraft(page), allowDraft);
+  if (issue) throw Error(issue);
   return page;
 }
 
@@ -144,7 +155,7 @@ async function findListing(context:BrowserContext, config:Autopost, entries:Stor
         fingerprint:trip.fingerprint,trip,message:{...message,text},images:await getImages(page,message)};
     }
   }
-  if(draft) throw Error("Сверьте черновик в инфоканале с исходным объявлением.");
+  if(draft) throw Error("Текстовый черновик в инфоканале не совпадает с доступными объявлениями. Проверьте его в MAX.");
 }
 
 export async function chooseMaterial(context:BrowserContext, config:Autopost, kind:Kind|"greeting",

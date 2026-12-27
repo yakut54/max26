@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Banner, Button, Card, ConfirmDialog, Countdown, NumberInput, Grid, Heading, Link, Progress, Row, SaveBar, Select, Stack, StatusPill, SummaryCard } from "../ui/index.ts";
+import { Banner, Button, Card, ConfirmDialog, Countdown, NumberInput, Grid, Heading, Link, Progress, Row, SaveBar, Select, Stack, StatCard, StatusPill, SummaryCard } from "../ui/index.ts";
 import { autoTiming, dayStart, kindLabels, maxPostsPerHour, cycleInterval, type Autopost, type Kind } from "../../../scripts/autopost-model.ts";
 import { scheduleLabel, scheduleState } from "../../../scripts/admin-model.ts";
-import { clock, stamp } from "../lib/format.ts";
+import { stamp } from "../lib/format.ts";
 import { Panel, useAdmin } from "./Admin.tsx";
 import { AutopostList } from "./AutopostList.tsx";
 import { ScheduleFields } from "./ScheduleFields.tsx";
@@ -37,19 +37,24 @@ export function AutopostCard({report,now,online,open,journal}:Props) {
     status={<StatusPill tone={progress.pending||progress.error?"danger":enabled?"success":"neutral"}>{status}</StatusPill>}
     metrics={[{label:"Постов сегодня",value:today.length},{label:"Следующая позиция",value:(progress.slot+1)+" из "+item.cycle.length}]}
     detail={{label:enabled?"Следующий пост":"Расписание цикла",
-      value:enabled?<>{kindLabels[timing.kind]} · <Countdown deadline={timing.nextAt} now={now} zero="Сейчас"/></>:scheduleLabel(item),
-      note:enabled?stamp(timing.nextAt)+" · Новосибирск":"Приветствие · 08:02 по Новосибирску"}}>
-    <Progress label="Цикл публикаций" value={progress.slot} max={item.cycle.length}/>
-    {enabled && report.nextAt>now && <small>Аккаунт доступен с {clock(report.nextAt)} по Новосибирску</small>}
-    {progress.error && <Banner tone="warning">{progress.error}</Banner>}
-    {progress.pending && <Banner tone="warning">Проверьте результат отправки в инфоканале. Сверка доступна в разделе «Автопостинг».</Banner>}
-    <Row className={styles.actions}>
+      value:enabled?kindLabels[timing.kind]:scheduleLabel(item),
+      note:enabled?undefined:"Приветствие · 08:02 по Новосибирску"}}
+    actions={<Row className={styles.actions}>
       <Button variant={active?"secondary":"primary"} loading={admin.busy}
         disabled={!online||(!active&&(paused||stopped||!!progress.pending||!item.checkedAt))}
         onClick={()=>active?admin.execute("autopostPause",{}):setConfirm(true)}>{label}</Button>
       {open && <Button onClick={open}>Настройки</Button>}
       <Button onClick={journal}>Журнал</Button>
-    </Row>
+    </Row>}>
+    <Progress label="Цикл публикаций" value={progress.slot} max={item.cycle.length}/>
+    {enabled && Number.isFinite(timing.nextAt) && <StatCard tone="soft"
+      label={progress.error?"До повторной попытки":"До следующей попытки"}
+      value={<span role="timer" aria-label="Автопостинг · До следующей попытки">
+        <Countdown deadline={timing.nextAt} now={now} zero="Сейчас"/>
+      </span>}
+      note={stamp(timing.nextAt)+" · Новосибирск"}/>}
+    {progress.error && <Banner tone="warning">{progress.error}</Banner>}
+    {progress.pending && <Banner tone="warning">Проверьте результат отправки в инфоканале. Сверка доступна в разделе «Автопостинг».</Banner>}
     {!item.checkedAt && <small>Перед запуском проверьте инфоканал в MAX.</small>}
     {confirm && <ConfirmDialog title={label+"?"} confirmLabel={label} onConfirm={start} onCancel={()=>setConfirm(false)}>
       <p>Получатель — {item.target.name}. Цикл — {scheduleLabel(item)} по Новосибирску.</p>

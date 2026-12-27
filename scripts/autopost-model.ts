@@ -84,7 +84,16 @@ export type AutoProgress = {
   pending?: AutoEntry;
   error?: string;
 };
+export type AutoAttempt = {
+  at: number;
+  slot: number | null;
+  kind: Kind | "greeting";
+  result: "confirmed" | "failed" | "pending" | "skipped";
+  reason?: string;
+  retryAt?: number;
+};
 export type AutoReport = {
+  attempts?: AutoAttempt[];
   progress: AutoProgress;
   entries: AutoEntry[];
   pictures: number;
