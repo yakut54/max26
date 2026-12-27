@@ -60,8 +60,8 @@ async function applyOperation(op:Operation){
       });
       if(new Set(sources.map(s=>s.id)).size!==sources.length) throw Error("Источник уже есть в списке.");
       const links=op.links??auto.links;
-      if(!Array.isArray(links) || new Set(links.map(postKey)).size!==links.length || links.includes(auto.greeting))
-        throw Error("Уберите повторные ссылки и ссылку на приветствие.");
+      if(!Array.isArray(links) || new Set(links.map(postKey)).size!==links.length || links.includes(auto.greeting) || links.some(url=>url===auto.banner))
+        throw Error("Уберите повторные ссылки и ссылки на ежедневные посты.");
       auto.sources=sources;
       auto.links=links;
       auto.cycle=op.cycle;

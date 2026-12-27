@@ -98,6 +98,25 @@ test("the greeting reserves the last minute and runs outside the daily window",(
   assert.equal(autoTiming(config,before,time("08:02:24"),time("08:02:24")).due,true);
 });
 
+test("the daily banner runs independently at 14:02 and never advances the cycle",()=>{
+  const restricted={...config,start:600,end:720};
+  const history=[entry(3,time("11:58:00")),entry(null,time("08:02:00"))];
+  const before=autoProgress(history);
+  assert.equal(autoTiming(restricted,before,time("14:01:00"),0).reserved,true);
+  const timing=autoTiming(restricted,before,time("14:02:00"),0);
+  assert.equal(timing.kind,"banner");
+  assert.equal(timing.due,true);
+  assert.equal(autoTiming({...restricted,status:"paused"},before,time("14:02:00"),0).due,false);
+  assert.equal(autoTiming(restricted,before,time("14:02:00"),time("14:02:20")).due,false);
+  const sent=autoProgress([{...entry(null,time("14:02:10")),kind:"banner"},...history]);
+  assert.equal(sent.slot,before.slot);
+  assert.equal(sent.nextAt,before.nextAt);
+  assert.equal(autoTiming(config,sent,time("14:03:10"),0).kind,config.cycle[before.slot]);
+  assert.equal(autoTiming(config,sent,time("14:03:10"),0).banner,time("14:02:00")+86400000);
+  assert.equal(autoTiming({...config,bannerEnabledAt:time("19:00:00")},before,time("19:01:00"),0).kind,"listing");
+  assert.equal(autoTiming(config,before,time("14:08:00"),0).kind,"banner");
+});
+
 test("an uncertain send blocks retries and cancelled entries do not advance the cycle",()=>{
   const history=[{...entry(1,time("10:10:00")),state:"pending" as const},entry(0,time("10:04:00"))];
   const progress=autoProgress(history);

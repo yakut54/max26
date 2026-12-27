@@ -17,6 +17,7 @@ export async function ensureAutoStore() {
     await client.query(await readFile(new URL("./004-autopost-cycle.sql", import.meta.url), "utf8"));
     await client.query(await readFile(new URL("./005-autopost-original.sql", import.meta.url), "utf8"));
     await client.query(await readFile(new URL("./006-autopost-attempts.sql", import.meta.url), "utf8"));
+    await client.query(await readFile(new URL("./007-autopost-banner.sql", import.meta.url), "utf8"));
     await client.query("COMMIT");
     initialized = true;
   } catch (error) {

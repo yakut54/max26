@@ -23,14 +23,15 @@ export function createAutopost(page:Page,state:State,account:string,
     const activity=state.autopost;
     const progress=autoProgress(entries, config.cycle.length);
     if(progress.pending) return false;
-    if(activity?.revision===revision) progress.nextAt=Math.max(progress.nextAt,activity.retryAt??0);
+    const retryAt=activity?.revision===revision ? activity.retryAt??0 : 0;
+    progress.nextAt=Math.max(progress.nextAt,retryAt);
     const timing=autoTiming(config,progress,now,dual.nextAt);
     if(timing.reserved) return true;
-    if(!timing.due) return false;
+    if(!timing.due || (timing.kind==="banner" && now<retryAt)) return false;
     return withAutopostLock(async()=>{
       if((await catalog())?.revision!==currentRevision) return false;
-      const greeting=timing.kind==="greeting";
-      const attempt: AutoAttempt = {at:Date.now(), slot:greeting?null:progress.slot, kind:timing.kind, result:"skipped"};
+      const fixed=timing.kind==="greeting" || timing.kind==="banner";
+      const attempt: AutoAttempt = {at:Date.now(), slot:fixed?null:progress.slot, kind:timing.kind, result:"skipped"};
       let stage = "Проверка доступа к MAX";
       let reserved = false;
       state.autopost={busy:true,revision};
@@ -61,7 +62,7 @@ export function createAutopost(page:Page,state:State,account:string,
           throw Error("Проверьте черновик. Время публикации или настройки изменились.");
         stage = "Запись в журнал";
         const id=await reserveAuto(config,{
-          kind:post.kind,slot:greeting?null:progress.slot,plannedAt:greeting?timing.greeting:timing.nextAt,
+          kind:post.kind,slot:attempt.slot,plannedAt:timing.kind==="greeting"?timing.greeting:timing.kind==="banner"?timing.banner:timing.nextAt,
           at,source:post.source,sourceUrl:post.sourceUrl,fingerprint:post.fingerprint,content:post.message.text,
           photoCount:post.images.length,trip:post.trip
         });

@@ -25,7 +25,7 @@ export function AutopostCard({report,now,online}:Props) {
   const today=entries.filter(e=>e.state==="confirmed"&&dayStart(e.at)===dayStart(now));
   const status=progress.pending?"Нужна сверка":item.status==="draft"?"Черновик":
     !active?"На паузе":paused?"Общая пауза":stopped?"Планировщик остановлен":
-    busy?"Готовим пост":progress.error?"Ошибка подготовки":timing.reserved?"Ждём приветствие":
+    busy?"Готовим пост":progress.error?"Ошибка подготовки":timing.reserved?"Ждём ежедневный пост":
     !scheduleState(item,now).open?"Вне расписания цикла":timing.nextAt>now?"Ожидает отправки":"Работает";
   const enabled=active&&!paused&&!stopped&&!progress.pending;
   const label=item.status==="draft"?"Запустить автопостинг":"Продолжить автопостинг";
@@ -47,7 +47,7 @@ export function AutopostCard({report,now,online}:Props) {
     } : undefined}
     detail={{label:enabled?"Следующий пост":"Расписание цикла",
       value:enabled?kindLabels[timing.kind]:scheduleLabel(item),
-      note:enabled?undefined:"Приветствие · 08:02 по Новосибирску"}}
+      note:enabled?undefined:"Ежедневные посты · 08:02 и 14:02 по Новосибирску"}}
     control={<PublicationControl title="Автопостинг" action={active?"pause":item.status==="draft"?"start":"resume"}
       loading={admin.busy} disabled={!online||(!active&&(paused||stopped||!!progress.pending||!item.checkedAt))}
       onClick={()=>active?admin.execute("autopostPause",{}):setConfirm(true)}/>}>
@@ -56,12 +56,12 @@ export function AutopostCard({report,now,online}:Props) {
     {!item.checkedAt && <small>Перед запуском проверьте канал в MAX.</small>}
     {confirm && <ConfirmDialog title={label+"?"} confirmLabel={label} onConfirm={start} onCancel={()=>setConfirm(false)}>
       <p>Получатель — {item.target.name}. Цикл — {scheduleLabel(item)} по Новосибирску.</p>
-      <p>Утреннее приветствие выйдет в 08:02 даже вне расписания.</p>
+      <p>Приветствие в 08:02 и рекламный баннер в 14:02 выходят вне расписания цикла.</p>
     </ConfirmDialog>}
   </PublicationCard>;
 }
 
-const options=Object.entries(kindLabels).filter(([key])=>key!=="greeting").map(([value,label])=>({value,label}));
+const options=Object.entries(kindLabels).filter(([key])=>key!=="greeting" && key!=="banner").map(([value,label])=>({value,label}));
 
 export function AutopostPanel({report,now,online}:Props) {
   const config=report.config!;
@@ -129,7 +129,8 @@ export function AutopostPanel({report,now,online}:Props) {
             entries={edited.links.map(url=>({url,name:"Пост",status:used.has(url)?"Использован":"Доступен"}))}
             onChange={rows=>update({links:rows.map(row=>row.url)})}/>
           <Link href={item.greeting} target="_blank" rel="noreferrer">Приветствие · 08:02 по Новосибирску</Link>
-          <small>Приветствие выходит вне расписания цикла. Общая пауза останавливает все посты.</small>
+          {item.banner && <Link href={item.banner} target="_blank" rel="noreferrer">Здесь могла бы быть ваша реклама · 14:02 по Новосибирску</Link>}
+          <small>Ежедневные посты выходят вне расписания цикла. Общая пауза останавливает все посты.</small>
         </Card>
       </Stack>
       <Stack>

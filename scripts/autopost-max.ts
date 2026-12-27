@@ -1,7 +1,7 @@
 import { chromium, type BrowserContext, type Page } from "playwright";
 import { chatTab, sourceTab, servicePage, emptyEditor, openChat, readMessages, readDraft, getImages, prepareMessage, confirmMessage } from "./max-messages.ts";
 import { fingerprint, formatListing, isRepeat, parseTrip, defaultMessageLimit, type Message, type Trip } from "./passenger.ts";
-import { alternatives, autoProgress, channel, dayStart, type Autopost, type Kind } from "./autopost-model.ts";
+import { alternatives, autoProgress, channel, dayStart, type Autopost, type PostKind } from "./autopost-model.ts";
 import { autoHistory, pictures, type StoredEntry } from "./autopost-store.ts";
 import { LoadingTimeout, stableValue, waitForChat, waitForContent } from "./max-ready.ts";
 import { maxUrl } from "./verify.ts";
@@ -9,7 +9,7 @@ import { originalMessageUrl } from "./post-ref.ts";
 import { captureLink } from "./post-link.ts";
 
 type Material = {
-  kind: Kind | "greeting";
+  kind: PostKind;
   source: string;
   sourceUrl?: string;
   fingerprint: string;
@@ -203,9 +203,15 @@ async function findListing(context:BrowserContext, config:Autopost, entries:Stor
   if(draft) throw Error("Текстовый черновик в канале не совпадает с доступными объявлениями. Проверьте его в MAX.");
 }
 
-export async function chooseMaterial(context:BrowserContext, config:Autopost, kind:Kind|"greeting",
+export async function chooseMaterial(context:BrowserContext, config:Autopost, kind:PostKind,
   entries:StoredEntry[], account:string):Promise<Material|undefined> {
   if(kind==="greeting") return readPost(context,config.greeting,true,account);
+  if(kind==="banner"){
+    if(!config.banner) throw Error("Укажите ссылку на ежедневный баннер.");
+    const post=await readPost(context,config.banner,false,account);
+    if(post.images.length!==1) throw Error("Проверьте изображение ежедневного баннера в MAX.");
+    return {...post,kind:"banner" as const};
+  }
   const today=entries.filter(e=>e.state!=="cancelled" && dayStart(e.at)===dayStart(Date.now()));
   for(const type of alternatives(kind)){
     if(type==="listing"){
@@ -219,7 +225,7 @@ export async function chooseMaterial(context:BrowserContext, config:Autopost, ki
           message:{key:hash,forwarded:false,text:"",images:[hash]},images:[image]};
       }
     } else {
-      const link=config.links.find(url=>!today.some(e=>e.kind==="link" && e.source===url));
+      const link=config.links.find(url=>url!==config.banner && !today.some(e=>e.kind==="link" && e.source===url));
       if(link) return readPost(context,link,false,account);
     }
   }
