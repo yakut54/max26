@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Badge, Banner, Button, Checkbox, ConfirmDialog, DateTimePicker, Disclosure, FilePicker, Heading, Input, Link, NumberInput, PreviewImage, Select, Textarea } from "../ui/index.ts";
+import { Badge, Banner, Button, Checkbox, ConfirmDialog, Disclosure, FilePicker, Heading, Input, Link, NumberInput, PreviewImage, Select, Textarea } from "../ui/index.ts";
 import {
-  crossesMidnight,
   dailyLimit,
   defaultWindow,
   destinations,
@@ -13,11 +12,9 @@ import {
 } from "../../../scripts/admin-model.ts";
 import { stamp } from "../lib/format.ts";
 import styles from "./Admin.module.css";
+import { ScheduleFields } from "./ScheduleFields.tsx";
 
 type Command = (action: string, values: object) => Promise<boolean>;
-// The coming quarter of an hour: the default for a new start or end of a campaign.
-const nextQuarter = () => Math.floor(Date.now() / 900000) * 900000 + 900000;
-const month = 30 * 86400000;
 const empty: Mailing = {
   id: 0,
   name: "",
@@ -33,9 +30,10 @@ const empty: Mailing = {
 };
 const statuses = { draft: "Черновик", active: "Включена", archived: "Архив" };
 
-function useAdmin(config: Catalog) {
+export function useAdmin(config: Catalog) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [preview,setPreview]=useState<{kind:import("../../../scripts/autopost-model.ts").Kind;source:string;text:string;photoCount:number}>();
   const revision = useRef(config.revision);
   useEffect(() => {
     revision.current = config.revision;
@@ -56,6 +54,10 @@ function useAdmin(config: Catalog) {
         );
       const result = await response.json();
       if (!result.ok) throw Error(result.error);
+      if(action==="autopostPreview"){
+        setPreview(result.preview);
+        return true;
+      }
       revision.current++;
       if (action === "campaign" && "image" in values && values.image === null) {
         setNotice("Баннер удалён. Рассылка сохранена в черновиках.");
@@ -70,10 +72,10 @@ function useAdmin(config: Catalog) {
       setBusy(false);
     }
   };
-  return { execute, busy, notice, setNotice };
+  return { execute, busy, notice, setNotice, preview };
 }
 
-function Panel({
+export function Panel({
   children,
   notice,
   busy,
@@ -144,10 +146,6 @@ function Editor({
   };
   const src = banner ? image : item.version && !removeBanner ? "/banner/" + item.version : "";
   const active = item.status === "active";
-  // The daily sending time. Equal bounds mean the whole day.
-  const start = item.start ?? defaultWindow.start;
-  const end = item.end ?? defaultWindow.end;
-  const limited = !(item.start === 0 && item.end === 0);
   const replacing = !!item.version && !!banner;
   const shared = config.campaigns.some(c => c.id !== item.id && c.version === item.version);
   const actionLabel = removeBanner
@@ -226,46 +224,7 @@ function Editor({
             Для постоянного интервала укажите одинаковые значения. Отсчёт после
             каждой успешной отправки этой рассылки.
           </small>
-          <Heading level={3}>Расписание</Heading>
-          <Checkbox checked={item.startsAt !== undefined}
-            onChange={on => update({ startsAt: on ? nextQuarter() : undefined })}>
-            Начать в указанное время
-          </Checkbox>
-          {item.startsAt !== undefined && (
-            <DateTimePicker kind="datetime" label="Начало действия" value={item.startsAt}
-              max={item.endsAt === undefined ? undefined : item.endsAt - 60000}
-              onChange={startsAt => update({ startsAt })} />
-          )}
-          <Checkbox checked={item.endsAt !== undefined}
-            onChange={on => update({ endsAt: on
-              ? (item.startsAt ?? nextQuarter()) + month
-              : undefined })}>
-            Остановить в указанное время
-          </Checkbox>
-          {item.endsAt !== undefined && (
-            <DateTimePicker kind="datetime" label="Окончание действия" value={item.endsAt}
-              min={item.startsAt === undefined ? undefined : item.startsAt + 60000}
-              onChange={endsAt => update({ endsAt })} />
-          )}
-          <Checkbox checked={limited}
-            onChange={on => update(on
-              ? { start: defaultWindow.start, end: defaultWindow.end }
-              : { start: 0, end: 0 })}>
-            Отправлять только в указанное время
-          </Checkbox>
-          {limited && (
-            <div className={styles.window}>
-              <DateTimePicker kind="time" label="С" value={start} exclude={end}
-                onChange={start => update({ start })} />
-              <DateTimePicker kind="time" label="До" value={end} exclude={start}
-                hint={crossesMidnight({ ...item, start, end }) ? "На следующий день" : undefined}
-                onChange={end => update({ end })} />
-            </div>
-          )}
-          <small>
-            Время новосибирское (UTC+7). Без ограничений рассылка отправляет
-            круглосуточно с момента запуска.
-          </small>
+          <ScheduleFields item={item} update={update} />
         </div>
         <div className={styles.preview}>
           <Heading level={3}>Предпросмотр</Heading>

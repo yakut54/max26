@@ -1,7 +1,8 @@
 import pg from "pg";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import type { Catalog, Mailing, Destination } from "./admin-model.ts";
+import type { Catalog, Mailing, Destination, Schedule } from "./admin-model.ts";
+import { initialAutopost } from "./autopost-model.ts";
 import { destinations } from "./admin-model.ts";
 import type { State } from "./scheduler.ts";
 import { forever } from "./recovery.ts";
@@ -37,7 +38,10 @@ export async function seed(state:State,input:{message:Post;second:Post;rules:{ac
 export async function catalog():Promise<Catalog|undefined>{
   const result=await db.query("SELECT settings,revision FROM max26_catalog WHERE workspace=$1",[workspace]);
   const row=result.rows[0];
-  return row?{...row.settings,revision:row.revision}:undefined;
+  if(!row) return;
+  const config:Catalog={...row.settings,revision:row.revision};
+  if(workspace==="max26-Y"&&config.account==="Y") config.autopost??=initialAutopost();
+  return config;
 }
 export async function saveCatalog({revision,...settings}:Catalog,client:pg.Pool|pg.PoolClient=db){
   const result=await client.query("UPDATE max26_catalog SET settings=$1,revision=revision+1 WHERE workspace=$2 AND revision=$3",
@@ -48,6 +52,13 @@ export function validateCampaign(c:Mailing,config:Catalog){
   if(!c.name?.trim()||c.name.length>100||!c.text?.trim()||c.text.length>4000) throw Error("Проверьте название и текст");
   if(!Number.isInteger(c.min)||!Number.isInteger(c.max)||c.min<1||c.min>c.max||c.max>10080)
     throw Error("Интервал от 1 до 10080 минут. Минимум должен быть меньше или равен максимуму.");
+  validateSchedule(c);
+  if(!Array.isArray(c.targets)||!Array.isArray(c.muted)||new Set(c.targets).size!==c.targets.length||
+    c.targets.some(id=>!config.chats.some(chat=>chat.id===id))||c.muted.some(id=>!c.targets.includes(id)))
+    throw Error("Проверьте список площадок");
+  if(c.status==="active"&&!destinations(config,c).length) throw Error("Выберите хотя бы один доступный чат");
+}
+export function validateSchedule(c:Schedule){
   if(c.start!==undefined||c.end!==undefined){
     // Both bounds come together: minutes from the Novosibirsk midnight. An earlier end means a time that
     // crosses midnight, and equal bounds cover the whole day.
@@ -59,11 +70,7 @@ export function validateCampaign(c:Mailing,config:Catalog){
   const moment=(value:number|undefined)=>value===undefined||Number.isInteger(value)&&value>=0&&value<=forever;
   if(!moment(c.startsAt)||!moment(c.endsAt)||
     c.startsAt!==undefined&&c.endsAt!==undefined&&c.startsAt>=c.endsAt)
-    throw Error("Окончание действия рассылки должно быть позже начала.");
-  if(!Array.isArray(c.targets)||!Array.isArray(c.muted)||new Set(c.targets).size!==c.targets.length||
-    c.targets.some(id=>!config.chats.some(chat=>chat.id===id))||c.muted.some(id=>!c.targets.includes(id)))
-    throw Error("Проверьте список площадок");
-  if(c.status==="active"&&!destinations(config,c).length) throw Error("Выберите хотя бы один доступный чат");
+    throw Error("Окончание действия должно быть позже начала.");
 }
 function escapeHtml(text:string){
   return text.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");

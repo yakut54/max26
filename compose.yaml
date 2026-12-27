@@ -50,6 +50,7 @@ services:
       - browser_profile:/profile
       - ./channels.json:/app/channels.json:ro
       - ./scripts:/app/scripts:ro
+      - ./images:/app/images:ro
 volumes:
   postgres_data:
   browser_profile:

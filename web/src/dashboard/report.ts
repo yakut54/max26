@@ -30,6 +30,7 @@ export type ChatReport = {
 };
 
 export type Report = {
+  auto?:import("../../../scripts/autopost-model.ts").AutoReport;
   config?:import("../../../scripts/admin-model.ts").Catalog;
   pauses?:Record<number,boolean>;
   queues?:Record<number,{cursor:number;pass:number;nextAt?:number;pausedAt?:number;targets?:string[];checks:Record<string,Check>}>;

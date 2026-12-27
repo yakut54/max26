@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { catalog, db, saveCampaign, material, saveCatalog, validateCampaign } from "./catalog.ts";
-import type { Destination, Mailing } from "./admin-model.ts";
+import { catalog, db, saveCampaign, material, saveCatalog, validateCampaign, validateSchedule } from "./catalog.ts";
+import type { Destination, Mailing, Schedule } from "./admin-model.ts";
+import { inspectTarget, previewAuto } from "./autopost-max.ts";
+import { autoHistory, finishAuto } from "./autopost-store.ts";
+import { pauseRequested } from "./pause.ts";
+import type { Autopost } from "./autopost-model.ts";
 import { maxUrl, verify } from "./verify.ts";
 import { assertWritableChat } from "./read-only-sources.ts";
 
@@ -11,11 +15,54 @@ type Operation={
   campaign:Mailing;
   chat:Destination;
   image?:string|null;
+  schedule?:Schedule;
+  cycle?:Autopost["cycle"];
+  sources?:string[];
+  entryId?:number;
 };
 export async function apply(op:Operation){
   const config=await catalog();
   if(!config||op.revision!==config.revision) throw Error("Обновите страницу. Настройки изменились.");
-  if(op.action==="campaign"){
+  if(op.action.startsWith("autopost")){
+    const auto=config.autopost;
+    if(!auto) throw Error("Автопостинг недоступен.");
+    if(op.action==="autopostPreview"){
+      if(auto.status==="active") throw Error("Приостановите автопостинг перед проверкой.");
+      return previewAuto(auto,config.account);
+    }else if(op.action==="autopostSettings"){
+      const schedule=op.schedule;
+      if(!schedule || !Array.isArray(op.cycle) || op.cycle.length!==10 ||
+        op.cycle.some(kind=>!["listing","image","link"].includes(kind)))
+        throw Error("Проверьте расписание и порядок публикаций.");
+      validateSchedule(schedule);
+      if(!Array.isArray(op.sources) || new Set(op.sources).size!==auto.sources.length ||
+        op.sources.length!==auto.sources.length || op.sources.some(id=>!auto.sources.some(s=>s.id===id)))
+        throw Error("Проверьте порядок источников.");
+      auto.sources=op.sources.map(id=>auto.sources.find(s=>s.id===id)!);
+      auto.cycle=op.cycle;
+      auto.start=schedule.start;
+      auto.end=schedule.end;
+      auto.startsAt=schedule.startsAt;
+      auto.endsAt=schedule.endsAt;
+    }else if(op.action==="autopostCheck"){
+      await inspectTarget(auto,config.account);
+      auto.checkedAt=Date.now();
+    }else if(op.action==="autopostPause"){
+      auto.status="paused";
+    }else if(op.action==="autopostStart"){
+      if(!auto.checkedAt) throw Error("Сначала проверьте инфоканал в MAX.");
+      if(auto.status==="active") throw Error("Автопостинг уже работает.");
+      if(await pauseRequested("all")) throw Error("Сначала снимите общую паузу.");
+      if((await autoHistory(auto)).some(entry=>entry.state==="pending"))
+        throw Error("Сначала сверьте последнюю публикацию.");
+      await inspectTarget(auto,config.account);
+      auto.status="active";
+      auto.activatedAt=Date.now();
+    }else if(op.action==="autopostConfirm"||op.action==="autopostCancel"){
+      if(auto.status!=="paused"||!Number.isSafeInteger(op.entryId)) throw Error("Приостановите автопостинг.");
+      await finishAuto(auto,op.entryId!,op.action==="autopostConfirm"?"confirmed":"cancelled");
+    }else throw Error("Недоступная команда.");
+  }else if(op.action==="campaign"){
     const data=op.campaign;
     const old=config.campaigns.find(c=>c.id===data.id);
     if(!old&&data.id!==0) throw Error("Рассылка не найдена");
@@ -83,8 +130,8 @@ if(import.meta.main) try{
   }else{
     const chunks:Buffer[]=[];
     for await(const chunk of process.stdin) chunks.push(chunk);
-    await apply(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-    console.log(JSON.stringify({ok:true}));
+    const preview=await apply(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+    console.log(JSON.stringify({ok:true,preview}));
   }
 }catch(error){
   if(process.argv[2]==="image"){process.exitCode=1;}

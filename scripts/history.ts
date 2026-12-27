@@ -8,6 +8,7 @@ import { catalog, db, workspace } from "./catalog.ts";
 import { postRef, validPostUrl } from "./post-ref.ts";
 import { queue, queues } from "./dual.ts";
 import type { Catalog } from "./admin-model.ts";
+import { autoReport } from "./autopost-store.ts";
 
 export const statePath = "/profile/max26-publications-Y.json";
 
@@ -78,7 +79,12 @@ async function follow() {
         const result=await db.query("SELECT ref,url FROM max26_post_link WHERE workspace=$1",[workspace]);
         for(const row of result.rows) links.set(row.ref,row.url);
       }
-      console.log(raw ? JSON.stringify({...report(JSON.parse(raw),config,links),pauses,pause,pauseSecond,pauseAll,workerOnline}) : "null");
+      const state:State|undefined=raw?JSON.parse(raw):undefined;
+      const activity=state?.autopost;
+      const current=activity?.revision===config?.revision?activity:undefined;
+      const auto=config?.autopost && await autoReport(config.autopost,
+        !!current?.busy && workerOnline,current?.error,current?.retryAt);
+      console.log(state ? JSON.stringify({...report(state,config,links),pauses,pause,pauseSecond,pauseAll,workerOnline,auto}) : "null");
       previous = version;
       lastUpdate = Date.now();
     }

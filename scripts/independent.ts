@@ -120,9 +120,13 @@ export async function scheduleIndependent(
     }
     if (changed) await adapter.save(state);
     const now = clock.now();
+    if (config.autopost?.status === "active" && await adapter.autopost?.(config.autopost,now,revision)) {
+      await clock.wait(1000,true);
+      continue;
+    }
     if (!next) {
       // Nothing is active: wait without touching MAX. An old process starts anew from here.
-      if (now - started >= restartAfter) return "restart";
+      if (now - started >= restartAfter && config.autopost?.status!=="active") return "restart";
       await clock.wait(1000, true);
       continue;
     }

@@ -18,7 +18,13 @@ export type Destination={
   manuallyApproved?:boolean;
   check:Verification;
 };
-export type Mailing={
+export type Schedule={
+  start?:number;
+  end?:number;
+  startsAt?:number;
+  endsAt?:number;
+};
+export type Mailing=Schedule & {
   id:number;
   name:string;
   version:string;
@@ -28,11 +34,6 @@ export type Mailing={
   max:number;
   // Daily sending time in minutes from the Novosibirsk midnight. An end not later than the start crosses midnight;
   // an equal start and end cover the whole day. Missing values keep the default.
-  start?:number;
-  end?:number;
-  // Lifetime in Unix milliseconds. A missing bound is open.
-  startsAt?:number;
-  endsAt?:number;
   targets:string[];
   muted:string[];
   status:"draft"|"active"|"archived";
@@ -41,6 +42,7 @@ export type Catalog={
   revision:number;
   account:string;
   campaigns:Mailing[];
+  autopost?:import("./autopost-model.ts").Autopost;
   chats:Destination[];
 };
 
@@ -63,19 +65,19 @@ const dayMs=86400000;
 const offset=7*3600000;
 const hhmm=(minutes:number)=>String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0");
 
-export function windowMinutes(m:Mailing){
+export function windowMinutes(m:Schedule){
   return {start:m.start??defaultWindow.start,end:m.end??defaultWindow.end};
 }
 // Duration of the daily sending time in minutes; 1440 for the whole day.
-export function windowLength(m:Mailing){
+export function windowLength(m:Schedule){
   const {start,end}=windowMinutes(m);
   return (end-start+day)%day||day;
 }
-export function windowLabel(m:Mailing){
+export function windowLabel(m:Schedule){
   return windowLength(m)===day?"круглосуточно":hhmm(windowMinutes(m).start)+"–"+hhmm(windowMinutes(m).end);
 }
 // True when the daily sending time ends after the midnight.
-export const crossesMidnight=(m:Mailing)=>{
+export const crossesMidnight=(m:Schedule)=>{
   const {start,end}=windowMinutes(m);
   return end<=start&&windowLength(m)<day;
 };
@@ -91,7 +93,7 @@ export type ScheduleState={
   next?:number;
 };
 // The campaign sends only inside its lifetime and its daily sending time.
-export function scheduleState(m:Mailing,now:number):ScheduleState{
+export function scheduleState(m:Schedule,now:number):ScheduleState{
   if(m.startsAt!==undefined&&now<m.startsAt) return {open:false,reason:"not_started",next:m.startsAt};
   if(m.endsAt!==undefined&&now>=m.endsAt) return {open:false,reason:"expired"};
   const {start}=windowMinutes(m);
@@ -102,13 +104,13 @@ export function scheduleState(m:Mailing,now:number):ScheduleState{
   if(next<=now) next+=dayMs;
   return {open:false,reason:"outside_window",next};
 }
-export function sendingAllowed(m:Mailing,now:number){
+export function sendingAllowed(m:Schedule,now:number){
   return scheduleState(m,now).open;
 }
 
 const dates=new Intl.DateTimeFormat("ru-RU",{timeZone:"Asia/Novosibirsk",day:"2-digit",month:"2-digit",year:"numeric"});
 export const dateLabel=(now:number)=>dates.format(now);
-export function scheduleLabel(m:Mailing){
+export function scheduleLabel(m:Schedule){
   const parts=[windowLength(m)===day?"круглосуточно":"ежедневно "+windowLabel(m)];
   if(m.startsAt!==undefined) parts.push("с "+dateLabel(m.startsAt));
   if(m.endsAt!==undefined) parts.push("до "+dateLabel(m.endsAt));

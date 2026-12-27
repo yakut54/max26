@@ -1,0 +1,143 @@
+import { chromium, type BrowserContext, type Page } from "playwright";
+import { openChat, readMessages, getImages, prepareMessage, confirmMessage } from "./max-messages.ts";
+import { fingerprint, isRepeat, parseTrip, defaultMessageLimit, type Message, type Trip } from "./passenger.ts";
+import { alternatives, autoProgress, channel, dayStart, type Autopost, type Kind } from "./autopost-model.ts";
+import { autoHistory, pictures, type StoredEntry } from "./autopost-store.ts";
+import { waitForChat } from "./max-ready.ts";
+import { captureLink } from "./post-link.ts";
+
+type Material = {
+  kind: Kind | "greeting";
+  source: string;
+  fingerprint: string;
+  message: Message;
+  images: Awaited<ReturnType<typeof getImages>>;
+  trip?: Trip;
+};
+
+export async function targetPage(context:BrowserContext, config:Autopost, account:string) {
+  const page = await openChat(context,config.target,account,true);
+  await waitForChat(page,config.target.id);
+  const main = page.getByRole("main");
+  const box = main.getByRole("textbox");
+  if (!await box.isEditable() || (await box.innerText()).trim() ||
+      await main.getByRole("button",{name:"Delete attachment"}).count())
+    throw Error("Проверьте права публикации и черновик в инфоканале.");
+  return page;
+}
+
+export async function inspectTarget(config:Autopost, account:string) {
+  const browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
+  try {
+    await targetPage(browser.contexts()[0],config,account);
+  } finally {
+    await browser.close();
+  }
+}
+
+export async function previewAuto(config:Autopost,account:string) {
+  const browser=await chromium.connectOverCDP("http://127.0.0.1:9222");
+  try {
+    const entries=await autoHistory(config);
+    const progress=autoProgress(entries);
+    const material=await chooseMaterial(browser.contexts()[0],config,config.cycle[progress.slot],entries,account);
+    if(!material) throw Error("Нет подходящих материалов.");
+    return {kind:material.kind,source:material.source,text:material.message.text,photoCount:material.images.length};
+  } finally {
+    await browser.close();
+  }
+}
+
+export function postKey(url:string) {
+  const match = /^https:\/\/max\.ru\/channel_gruzidogruzipereezdKrai\/([\w-]{11})$/.exec(url);
+  if (!match) throw Error("Проверьте ссылку на исходный пост.");
+  const key = Buffer.from(match[1],"base64url");
+  if (key.length!==8 || key.toString("base64url")!==match[1]) throw Error("Неверный ID поста.");
+  return key.readBigUInt64BE().toString();
+}
+
+export async function readPost(context:BrowserContext, url:string, greeting:boolean):Promise<Material> {
+  const key=postKey(url);
+  const page=await context.newPage();
+  try {
+    await page.evaluate(()=>{window.name="max26-listings-repost"});
+    page.setDefaultTimeout(8000);
+    await page.goto(url.replace("https://max.ru/","https://web.max.ru/"),{waitUntil:"domcontentloaded"});
+    const row=page.locator('main [data-window-chat-key="'+key+'"]');
+    await row.waitFor();
+    if (new URL(page.url()).pathname!==channel || await row.count()!==1)
+      throw Error("MAX открыл другой пост.");
+    const photos=row.locator("button.tile img");
+    if(await row.locator("video,audio,button.tile:not(:has(img))").count())
+      throw Error("Проверьте тип вложения в исходном посте.");
+    if(await photos.count()) await photos.first().waitFor();
+    const [message]=await readMessages(page,true,1,key);
+    if (!message || !message.text && !message.images?.length)
+      throw Error("MAX не загрузил исходный пост.");
+    const images=await getImages(page,message);
+    return {kind:greeting?"greeting":"link",source:url,fingerprint:key,message,images};
+  } finally {
+    await page.close();
+  }
+}
+
+async function findListing(context:BrowserContext, config:Autopost, entries:StoredEntry[], account:string) {
+  const known = entries.filter(e=>e.state!=="cancelled" && e.trip).map(e=>e.trip!);
+  const seen = new Set(entries.filter(e=>e.kind==="listing" && e.state!=="cancelled").map(e=>e.fingerprint));
+  const target=await targetPage(context,config,account);
+  const recent=await readMessages(target,false,25);
+  for(const message of recent) {
+    if(message.text) seen.add(fingerprint(message.text));
+    const trip=parseTrip(message,Date.now());
+    if(trip) known.push(trip);
+  }
+  for(const source of config.sources) {
+    const page=await openChat(context,source,account);
+    await waitForChat(page,source.id);
+    const messages=await readMessages(page,true,defaultMessageLimit);
+    for(const message of messages.reverse()) {
+      const trip=parseTrip(message,Date.now());
+      if(!trip || seen.has(trip.fingerprint) || known.some(previous=>isRepeat(trip,previous))) continue;
+      return {kind:"listing" as const, source:"https://web.max.ru"+source.id,
+        fingerprint:trip.fingerprint,trip,message,images:await getImages(page,message)};
+    }
+  }
+}
+
+export async function chooseMaterial(context:BrowserContext, config:Autopost, kind:Kind|"greeting",
+  entries:StoredEntry[], account:string):Promise<Material|undefined> {
+  if(kind==="greeting") return readPost(context,config.greeting,true);
+  const today=entries.filter(e=>e.state!=="cancelled" && dayStart(e.at)===dayStart(Date.now()));
+  for(const type of alternatives(kind)){
+    if(type==="listing"){
+      const listing=await findListing(context,config,entries,account);
+      if(listing) return listing;
+    } else if(type==="image"){
+      const available=await pictures();
+      for(const [hash,image] of available){
+        if(today.some(e=>e.kind==="image" && e.fingerprint===hash)) continue;
+        return {kind:type,source:image.name,fingerprint:hash,
+          message:{key:hash,forwarded:false,text:"",images:[hash]},images:[image]};
+      }
+    } else {
+      const link=config.links.find(url=>!today.some(e=>e.kind==="link" && e.source===url));
+      if(link) return readPost(context,link,false);
+    }
+  }
+}
+
+export async function prepareAuto(page:Page,config:Autopost,material:Material){
+  const before=await readMessages(page,false,25);
+  if(material.trip && before.some(m=>fingerprint(m.text)===material.trip?.fingerprint))
+    throw Error("В инфоканале уже есть это объявление.");
+  const previous=new Set(before.map(m=>m.key));
+  const send=await prepareMessage(page,material.message,material.images,config.target);
+  return async () => {
+    if (new URL(page.url()).pathname!==config.target.id ||
+        material.trip && Date.now()>=material.trip.start)
+      throw Error("Проверьте канал и время выезда.");
+    await send.click({timeout:3000});
+    const key=await confirmMessage(page,config.target.id,material.message,previous);
+    return captureLink(page,{chatId:config.target.id,key}).catch(()=>undefined);
+  };
+}

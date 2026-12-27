@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { migrate,queue,type Adapter } from "./dual.ts";
 import { checkCounts } from "./dual-count.ts";
 import { syncQueues,scheduleIndependent } from "./independent.ts";
+import { initialAutopost } from "./autopost-model.ts";
 import { validateCampaign } from "./catalog.ts";
 import {crossesMidnight,destinations,scheduleLabel,scheduleState,sendingAllowed,windowLabel,type Catalog,type Mailing} from "./admin-model.ts";
 import { approvedAfterCheck, maxUrl,rulesFor, sameRules, needsDailyCheck, applyVerification } from "./verify.ts";
@@ -36,6 +37,26 @@ test("each mailing runs on its own clock with one shared account floor",async()=
   assert.equal(sent.filter(([id])=>id===1).length,9);
   assert.equal(dual.second.nextAt,14460000);
   for(let i=1;i<sent.length;i++) assert.ok(sent[i][1]-sent[i-1][1]>=60000);
+});
+test("the account chooses autoposting before a mailing, and global pause stops both",async()=>{
+  const {adapter,config,run,dual,sent}=fixture();
+  config.autopost={...initialAutopost(),status:"active"};
+  let blocked=true;
+  let posted=false;
+  adapter.pausedAll=async()=>blocked;
+  adapter.autopost=async(_,now)=>{
+    if(posted) return false;
+    posted=true;
+    dual.nextAt=now+60000;
+    return true;
+  };
+  await run(1000);
+  assert.equal(posted,false);
+  assert.deepEqual(sent,[]);
+  blocked=false;
+  await run(61001);
+  assert.equal(posted,true);
+  assert.deepEqual(sent,[[1,61000]]);
 });
 test("pause, restart and interval edits preserve history and deadlines",async()=>{
   const {adapter,dual,run,config,sent}=fixture();

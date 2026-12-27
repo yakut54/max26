@@ -94,7 +94,7 @@ export function scheduleView(data:Report, now:number):Schedule {
 }
 
 export function stats(data:Report, now:number) {
-  const records=buildRecords(data);
+  const records=buildRecords(data).filter(record=>!record.auto);
   const today=dayStamp(now);
   const sent=records.filter(record=>record.at&&dayStamp(record.at)===today);
   return {

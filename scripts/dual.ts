@@ -66,6 +66,7 @@ export function migrate(state:State, first:Material, second:Material) {
 }
 
 export type Adapter = {
+  autopost?: (config:import("./autopost-model.ts").Autopost, now:number, revision:number)=>Promise<boolean>;
   prepare(chat:Chat,id:Campaign):Promise<Omit<Check,"at">>;
   send(chat:Chat,id:Campaign,allowed:()=>boolean):Promise<string>;
   save(state:State):Promise<void>;

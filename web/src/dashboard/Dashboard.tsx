@@ -31,6 +31,8 @@ import type { Check, ChatReport, Report } from "./report.ts";
 import styles from "./Dashboard.module.css";
 
 import { Mailings, ChatSettings } from "./Admin.tsx";
+import { AutopostCard, AutopostPanel } from "./Autopost.tsx";
+import { kindLabels } from "../../../scripts/autopost-model.ts";
 import {
   crossesMidnight,
   destinations,
@@ -40,7 +42,7 @@ import {
   windowLabel,
 } from "../../../scripts/admin-model.ts";
 
-const pages = ["Обзор", "Рассылки", "Чаты", "Журнал"] as const;
+const pages = ["Обзор", "Рассылки", "Автопостинг", "Чаты", "Журнал"] as const;
 type Page = (typeof pages)[number];
 function active(report?:Report|null) {
   return report?.config?.campaigns.filter(c=>c.status==="active").map(c=>c.id) ?? [1,2];
@@ -98,7 +100,7 @@ function CampaignCard({
     (report.dual?.active ?? 1) === id;
   const sent = buildRecords(report).filter(
     (record) =>
-      (record.campaign ?? 1) === id &&
+      !record.auto && (record.campaign ?? 1) === id &&
       record.at &&
       dayStamp(record.at) === dayStamp(now),
   );
@@ -330,11 +332,13 @@ export function Dashboard() {
     window.scrollTo(0, 0);
   };
   const records = report ? buildRecords(report) : [];
-  const latest = records.find((record) => record.source === "confirmed");
+  const latest = records.find((record) => record.source === "confirmed" && (!record.auto || record.auto.state==="confirmed"));
+  const openAutoJournal=()=>{navigate("Журнал");setCampaign("auto")};
+  const showAuto=!!report?.config?.autopost && !!report.auto;
   const matches = records.filter(
     (record) =>
       (!chatId || record.id === chatId) &&
-      (!campaign || String(record.campaign ?? 1) === campaign) &&
+      (!campaign || (record.auto?"auto":String(record.campaign ?? 1)) === campaign) &&
       (!date ||
         (record.at &&
           dayStamp(record.at) ===
@@ -411,7 +415,7 @@ export function Dashboard() {
                 <div className={styles.global}>
                   <span role="status">
                     {globalControl.error ?? (stopping || globalControl.requested === "pause"
-                      ? "Останавливаем все рассылки…"
+                      ? "Останавливаем все публикации…"
                       : globalControl.requested === "resume" || (!report.pauseAll && locked)
                         ? "Возобновляем…"
                         : report.pauseAll ? "Общая пауза" : "")}
@@ -430,6 +434,8 @@ export function Dashboard() {
               )}
               {!campaigns.length&&<p>Нет активных рассылок. Создайте или запустите рассылку в разделе «Рассылки».</p>}
               <div className={styles.cards}>
+                {showAuto && <AutopostCard report={report} online={online} now={now}
+                  open={()=>navigate("Автопостинг")} journal={openAutoJournal}/>}
                 {campaigns.map((id) => (
                   <CampaignCard
                     key={id}
@@ -453,10 +459,10 @@ export function Dashboard() {
               {latest && (
                 <Button variant="plain"
                   className={styles.last}
-                  onClick={() => navigate("Журнал", latest.id)}
+                  onClick={() => latest.auto?openAutoJournal():navigate("Журнал", latest.id)}
                 >
                   <small>
-                    Последняя отправка · Рассылка {latest.campaign ?? 1}
+                    Последняя отправка · {latest.auto?"Автопостинг":"Рассылка "+(latest.campaign ?? 1)}
                   </small>
                   <b>{latest.name}</b>
                   <span>{stamp(latest.at)}</span>
@@ -465,6 +471,7 @@ export function Dashboard() {
             </>
           )}
           {page === "Рассылки" && (report.config?<Mailings config={report.config}/>:<p>Пока нет связи с каталогом рассылок.</p>)}
+          {page === "Автопостинг" && (showAuto?<AutopostPanel report={report} online={online} now={now} journal={openAutoJournal}/>:<p>Автопостинг недоступен для этого аккаунта.</p>)}
           {page === "Чаты" && report.config && <div className={styles.tools}>
             <Button variant={!manage?"primary":"secondary"} onClick={()=>setManage(false)}>Мониторинг</Button>
             <Button variant={manage?"primary":"secondary"} onClick={()=>setManage(true)}>Управление чатами</Button>
@@ -487,6 +494,7 @@ export function Dashboard() {
                   onChange={setFilter}
                   options={[
                     { value: "", label: "Все чаты" },
+                    ...(showAuto?[{value:report.config!.autopost!.target.id,label:report.config!.autopost!.target.name}]:[]),
                     { value: "ready", label: "Готовы к отправке" },
                     { value: "review", label: "Нужна проверка" },
                   ]}
@@ -529,14 +537,15 @@ export function Dashboard() {
                   ]}
                 />
                 <Select
-                  aria-label="Рассылка"
+                  aria-label="Тип публикации"
                   value={campaign}
                   onChange={(value) => {
                     setCampaign(value);
                     setNumber(1);
                   }}
                   options={[
-                    { value: "", label: "Все рассылки" },
+                    { value: "", label: "Все публикации" },
+                    ...(showAuto?[{value:"auto",label:"Автопостинг"}]:[]),
                     ...(report.config?.campaigns.map(c=>c.id)??campaigns).map((id) => ({
                       value: String(id),
                       label: "Рассылка " + id,
@@ -556,6 +565,24 @@ export function Dashboard() {
               </div>
               <section className={styles.list} aria-label="История публикаций">
                 {journal.rows.map((record, index) => {
+                  if(record.auto){
+                    const entry=record.auto;
+                    return <Disclosure key={"auto-"+entry.id} className={styles.entry} title={<>
+                      <b>{record.name}</b>
+                      <span>{kindLabels[entry.kind]}</span>
+                      <span>{stamp(entry.at)}</span>
+                      <Badge variant={entry.state==="confirmed"?"success":"warning"}>
+                        {entry.state==="pending"?"Нужна сверка":entry.state==="cancelled"?"Отменено":"Подтверждено"}
+                      </Badge>
+                      <Link href={entry.postUrl??"https://web.max.ru"+record.id} target="_blank" rel="noreferrer"
+                        onClick={event=>event.stopPropagation()}>{entry.postUrl?"Открыть пост":"Открыть канал"}</Link>
+                    </>}>
+                      <div className={styles.material}>
+                        <p>План · {stamp(entry.plannedAt)} (Нск)<br/>{entry.slot===null?"Утреннее приветствие":"Позиция "+(entry.slot+1)+" из 10"}<br/>{entry.content}</p>
+                        {entry.kind==="image"?<span>{entry.source}</span>:<Link href={entry.source} target="_blank" rel="noreferrer">Источник</Link>}
+                      </div>
+                    </Disclosure>;
+                  }
                   const material =
                     record.version && report.dual?.materials[record.version];
                   return (

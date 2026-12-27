@@ -1,0 +1,76 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { initialAutopost, autoTiming, autoProgress, alternatives, dayStart, type AutoEntry } from "./autopost-model.ts";
+import { postKey } from "./autopost-max.ts";
+import { db } from "./catalog.ts";
+
+const time=(clock:string)=>Date.parse("2026-12-27T"+clock+"+07:00");
+const config={...initialAutopost(),status:"active" as const};
+const entry=(slot:number|null,at:number):AutoEntry=>({
+  id:1,slot,kind:slot===null?"greeting":"listing",at,plannedAt:at,state:"confirmed",
+  source:"test",content:"",photoCount:0,fingerprint:"test"
+});
+
+test("the configured links match the approved list and resolve to distinct MAX post keys",async()=>{
+  const plan=await readFile(new URL("../PLAN.md",import.meta.url),"utf8");
+  const urls=plan.split("### Ссылки на публикации нашего канала")[1].match(/https:\/\/max.ru\/channel_gruzidogruzipereezdKrai\/[\w-]+/g);
+  assert.deepEqual(config.links,urls);
+  assert.equal(new Set(config.links.map(postKey)).size,20);
+  assert.equal(postKey(config.greeting),"117821392097463516");
+  assert.throws(()=>postKey("https://example.org/post/AaKV7o7pTNw"));
+  assert.equal(config.sources.length,4);
+  assert.equal(initialAutopost().status,"draft");
+});
+
+test("two complete cycles keep the position and delay after restart",()=>{
+  const history:AutoEntry[]=[];
+  let now=time("10:00:00");
+  for(let i=0;i<20;i++){
+    const progress=autoProgress(history);
+    assert.equal(progress.slot,i%10);
+    const timing=autoTiming(config,progress,now,0);
+    assert.equal(timing.due,true);
+    assert.equal(timing.kind,config.cycle[i%10]);
+    history.unshift(entry(progress.slot,now));
+    assert.equal(autoTiming(config,autoProgress(history),now+359999,0).due,false);
+    now+=360000;
+  }
+  assert.equal(autoProgress(history).slot,0);
+});
+
+test("the greeting reserves the last minute and runs outside the daily window",()=>{
+  const restricted={...config,start:600,end:1200};
+  const before=autoProgress([entry(4,time("07:58:00"))]);
+  const reserved=autoTiming(restricted,before,time("08:01:00"),0);
+  assert.equal(reserved.reserved,true);
+  assert.equal(reserved.due,false);
+  const greeting=autoTiming(restricted,before,time("08:02:00"),0);
+  assert.equal(greeting.kind,"greeting");
+  assert.equal(greeting.due,true);
+  const next=autoProgress([entry(null,time("08:02:04")),entry(4,time("07:58:00"))]);
+  assert.equal(next.slot,5);
+  assert.equal(autoTiming(restricted,next,time("08:02:10"),0).due,false);
+  assert.equal(autoTiming(restricted,next,time("08:02:10"),0).nextAt,time("10:00:00"));
+  assert.equal(autoTiming({...config,status:"paused"},before,time("08:02:00"),0).due,false);
+  assert.equal(autoTiming(config,before,time("08:02:00"),time("08:02:24")).due,false);
+  assert.equal(autoTiming(config,before,time("08:02:24"),time("08:02:24")).due,true);
+});
+
+test("an uncertain send blocks retries and cancelled entries do not advance the cycle",()=>{
+  const history=[{...entry(1,time("10:10:00")),state:"pending" as const},entry(0,time("10:04:00"))];
+  const progress=autoProgress(history);
+  assert.equal(autoTiming(config,progress,time("11:00:00"),0).due,false);
+  assert.equal(autoProgress([{...history[0],state:"cancelled"},history[1]]).slot,1);
+  assert.equal(autoProgress([{...history[0],state:"confirmed"},history[1]]).slot,2);
+});
+
+test("daily limits change at local midnight and fallback keeps the scheduled position",()=>{
+  assert.equal(dayStart(time("00:00:00"))-dayStart(time("00:00:00")-1),86400000);
+  assert.deepEqual(alternatives("listing"),["listing","image","link"]);
+  assert.deepEqual(alternatives("image"),["image","listing","link"]);
+  assert.deepEqual(alternatives("link"),["link","listing","image"]);
+  assert.equal(autoProgress([{...entry(3,time("10:00:00")),kind:"image"}]).slot,4);
+});
+
+test.after(async()=>db.end());

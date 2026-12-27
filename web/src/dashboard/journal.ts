@@ -1,14 +1,18 @@
 import type { Entry, Report } from "./report.ts";
 import { stamp } from "../lib/format.ts";
 
-export type JournalRecord = Entry & {id:string; name:string};
+export type JournalRecord = Entry & {id:string; name:string;auto?:import("../../../scripts/autopost-model.ts").AutoEntry};
 export const journalPageSize = 10;
 
 export const normalize = (value:string) => value.toLocaleLowerCase("ru-RU").replaceAll("ё","е").replace(/\s+/gu," ").trim();
 
 export function buildRecords(report:Report):JournalRecord[] {
-  return report.chats.flatMap(chat=>chat.entries.map(entry=>({...entry,id:chat.id,name:chat.name})))
-    .sort((a,b)=>(b.at??0)-(a.at??0));
+  const records:JournalRecord[]=report.chats.flatMap(chat=>chat.entries.map(entry=>({...entry,id:chat.id,name:chat.name})));
+  const target=report.config?.autopost?.target;
+  if(target && report.auto) for(const auto of report.auto.entries){
+    records.push({id:target.id,name:target.name,auto,at:auto.at,source:"confirmed",threshold:0});
+  }
+  return records.sort((a,b)=>(b.at??0)-(a.at??0));
 }
 
 export const sourceLabel = (source:Entry["source"]) => source==="snapshot"?"Из состояния":"Подтверждено";

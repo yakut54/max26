@@ -17,6 +17,7 @@ import { inspect, needsDailyCheck, applyVerification } from "./verify.ts";
 import { waitForChat, LoadingTimeout } from "./max-ready.ts";
 import { captureLink } from "./post-link.ts";
 import { scheduleIndependent } from "./independent.ts";
+import { createAutopost } from "./autopost-run.ts";
 import { destinations, type Catalog } from "./admin-model.ts";
 
 type Message = {text:string;html:string;image:{data:number[]};version:string;mime:string;filename:string;bold:number};
@@ -30,11 +31,13 @@ const href = "https://max.ru/channel_gruzidogruzipereezdKrai";
 const live = process.argv.includes("--live");
 let end = 0;
 let stopped = false;
-process.on("SIGTERM",()=>{stopped=true;});
-process.on("SIGINT",()=>{stopped=true;});
+let closing = false;
+process.on("SIGTERM",()=>{closing=true;});
+process.on("SIGINT",()=>{closing=true;});
 
 // Emergency stop files and a termination request stop the scheduler, also while it is idle.
 async function guard() {
+  if(closing) throw Error("Scheduler shutdown");
   if (stopped || await access("/tmp/max26-stop").then(()=>true,()=>false) ||
       await access("/profile/max26-stop").then(()=>true,()=>false)) {
     stopped=true;
@@ -270,6 +273,7 @@ async function run(page: Page, input: Input) {
     await rename(file+".tmp",file);
   }
   const adapter={
+    autopost:managed?createAutopost(page,state,settings!.account,save,check):undefined,
     async prepare(chat:Chat,id:Campaign){
       if(managed){
         const post=await material(state.dual!.versions[id]).catch(error=>{
@@ -367,7 +371,7 @@ async function run(page: Page, input: Input) {
     }else await schedule(state,rules,{prepare,send,save,pauseRequested},end,clock);
     state.run.status="finished";
   } catch (error) {
-    if(!(error instanceof errors.TimeoutError) || state.pending || stopped) state.run.status="stopped";
+    if(state.pending || stopped || !closing && !(error instanceof errors.TimeoutError)) state.run.status="stopped";
     throw error;
   } finally {
     await save(state);

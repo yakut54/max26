@@ -1,0 +1,101 @@
+import { createHash } from "node:crypto";
+import { readFile, readdir, stat } from "node:fs/promises";
+import { db, workspace } from "./catalog.ts";
+import { autoProgress, dayStart, type AutoEntry, type Autopost, type AutoReport } from "./autopost-model.ts";
+import type { Trip } from "./passenger.ts";
+
+let initialized = false;
+const cachedPictures = new Map<string,{signature:string; hash:string; image:{name:string;type:string;data:string}}>();
+export async function ensureAutoStore() {
+  if (initialized) return;
+  const sql = await readFile(new URL("./003-autopost.sql", import.meta.url), "utf8");
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('max26-autopost-schema'))");
+    await client.query(sql);
+    await client.query("COMMIT");
+    initialized = true;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function pictures() {
+  const root = new URL("../images/", import.meta.url);
+  const files = await readdir(root, {withFileTypes:true}).catch((error:NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  const result = new Map<string,{name:string; type:string; data:string}>();
+  const names=new Set<string>();
+  for (const file of files.sort((a,b)=>a.name.localeCompare(b.name,"ru"))) {
+    if (!file.isFile() || !/\.(jpe?g|png|webp)$/i.test(file.name)) continue;
+    const path = new URL(encodeURIComponent(file.name), root);
+    const metadata=await stat(path);
+    if (metadata.size < 16 || metadata.size > 5 * 1024 * 1024) continue;
+    names.add(file.name);
+    const signature=metadata.size+":"+metadata.mtimeMs+":"+metadata.ctimeMs;
+    const cached=cachedPictures.get(file.name);
+    if (cached?.signature===signature) {
+      if(!result.has(cached.hash)) result.set(cached.hash,cached.image);
+      continue;
+    }
+    const bytes = await readFile(path);
+    const type = bytes.readUInt16BE() === 0xffd8 ? "image/jpeg" :
+      bytes.readUInt32BE() === 0x89504e47 ? "image/png" :
+      bytes.toString("ascii",0,4) === "RIFF" && bytes.toString("ascii",8,12) === "WEBP" ? "image/webp" : "";
+    if (!type) continue;
+    const hash = createHash("sha256").update(bytes).digest("hex");
+    const image={name:file.name,type,data:bytes.toString("base64")};
+    cachedPictures.set(file.name,{signature,hash,image});
+    if (!result.has(hash)) result.set(hash,image);
+  }
+  for(const name of cachedPictures.keys()) if(!names.has(name)) cachedPictures.delete(name);
+  return result;
+}
+
+export type StoredEntry = AutoEntry & {trip?: Trip};
+export async function autoHistory(config:Autopost) {
+  await ensureAutoStore();
+  const result = await db.query<StoredEntry>(`SELECT id,kind,slot,planned_at::float8 AS "plannedAt",
+    at::float8 AS at,state,source,fingerprint,content,photo_count AS "photoCount",trip,post_url AS "postUrl"
+    FROM max26_autopost WHERE workspace=$1 AND target=$2
+    ORDER BY id DESC LIMIT 500`, [workspace,config.target.id]);
+  return result.rows;
+}
+
+export async function autoReport(config:Autopost, busy:boolean, error?:string,retryAt?:number): Promise<AutoReport> {
+  const entries = await autoHistory(config);
+  const today = entries.filter(e=>e.state!=="cancelled" && dayStart(e.at)===dayStart(Date.now()));
+  const available = await pictures();
+  const usedPictures = new Set(today.filter(e=>e.kind==="image").map(e=>e.fingerprint));
+  const progress = autoProgress(entries);
+  progress.error = error;
+  progress.nextAt=Math.max(progress.nextAt,retryAt??0);
+  return {
+    progress, busy, pictures:available.size,
+    usedPictures:[...available.keys()].filter(hash=>usedPictures.has(hash)).length,
+    usedLinks:today.filter(e=>e.kind==="link").length,
+    entries:entries.map(({trip,...entry})=>entry)
+  };
+}
+
+export async function reserveAuto(config: Autopost, entry: Omit<StoredEntry,"id"|"state">) {
+  const result = await db.query(`INSERT INTO max26_autopost
+    (workspace,target,kind,slot,planned_at,at,state,source,fingerprint,content,photo_count,trip)
+    VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11) RETURNING id`,
+    [workspace,config.target.id,entry.kind,entry.slot,entry.plannedAt,entry.at,entry.source,
+      entry.fingerprint,entry.content,entry.photoCount,entry.trip]);
+  return Number(result.rows[0].id);
+}
+
+export async function finishAuto(config:Autopost,id:number,status:"confirmed"|"cancelled",postUrl?:string) {
+  const result=await db.query(`UPDATE max26_autopost SET state=$3,post_url=$4,at=$5
+    WHERE workspace=$1 AND target=$2 AND id=$6 AND state='pending'`,
+    [workspace,config.target.id,status,postUrl,Date.now(),id]);
+  if (!result.rowCount) throw Error("Публикация уже проверена.");
+}
