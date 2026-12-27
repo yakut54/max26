@@ -37,6 +37,9 @@
 .calendar+.columns{margin-left:auto}
 /* A short viewport scrolls the panel; the columns keep their own scroll inside it. */
 .panel{overflow-y:auto}
+.dateOnly{width:min(308px,calc(100vw - 16px))}
+.dateOnly .calendar,.dateOnly .grid{width:100%}
+.dateOnly .day{width:auto;height:36px}
 @media(max-width:560px){
   .panel{gap:8px;padding:8px}
   /* The month and year header spans the whole panel; the calendar and the time share the next row. */

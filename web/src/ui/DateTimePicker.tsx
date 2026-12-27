@@ -90,9 +90,7 @@ export function DateTimePicker(props: DateTimePickerProps) {
   };
   const [view, setView] = useState(() => monthOf(dayOf(value)));
   const [cursor, setCursor] = useState(() => dayOf(value));
-  const popover = useAnchoredPopover(open, control, panel, root, () =>
-    setOpen(false),
-  );
+  const popover = useAnchoredPopover(open, control, panel, root, () => setOpen(false), !dateOnly);
 
   const day = datetime ? cursor : 0;
   const hour = datetime ? Math.floor(minuteOf(value) / 60) : Math.floor(value / 60);
@@ -310,7 +308,7 @@ export function DateTimePicker(props: DateTimePickerProps) {
       {hint && <small id={id + "-hint"} className={styles.hint}>{hint}</small>}
       {(layered || open) && (
         <div ref={panel} id={id + "-panel"} role="dialog" {...(layered ? { popover: "auto" as const } : {})}
-          className={[styles.panel, !layered && styles.fallback].filter(Boolean).join(" ")}
+          className={[styles.panel, !layered && styles.fallback, dateOnly && styles.dateOnly].filter(Boolean).join(" ")}
           aria-labelledby={label ? id + "-label" : undefined}
           aria-label={label ? undefined : ariaLabel ?? (dateOnly ? "Дата" : datetime ? "Дата и время" : "Время")}
           onKeyDown={onPanelKeyDown}>

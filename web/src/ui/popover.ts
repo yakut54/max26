@@ -14,6 +14,7 @@ export function useAnchoredPopover(
   panel: RefObject<HTMLElement | null>,
   owner: RefObject<HTMLElement | null>,
   onDismiss: () => void,
+  matchTriggerWidth = true,
 ) {
   const dismiss = useRef(onDismiss);
   useLayoutEffect(() => {
@@ -38,7 +39,7 @@ export function useAnchoredPopover(
       // instead of shrinking.
       popup.style.maxWidth = "none";
       const width = Math.min(popup.offsetWidth, innerWidth - 16);
-      popup.style.minWidth = rect.width + "px";
+      popup.style.minWidth = matchTriggerWidth ? rect.width + "px" : "0";
       popup.style.maxWidth = width + "px";
       popup.style.left = Math.max(8, Math.min(rect.left, innerWidth - width - 8)) + "px";
       popup.style.right = "auto";
@@ -56,7 +57,7 @@ export function useAnchoredPopover(
       removeEventListener("resize", place);
       removeEventListener("scroll", place, true);
     };
-  }, [open]);
+  }, [open, matchTriggerWidth]);
 
   useEffect(() => {
     const popup = panel.current;
