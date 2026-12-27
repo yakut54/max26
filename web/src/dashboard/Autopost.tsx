@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Banner, Button, Card, ConfirmDialog, Countdown, NumberInput, Grid, Heading, Link, Progress, Row, Select, Stack, StatusPill, SummaryCard } from "../ui/index.ts";
+import { Banner, Button, Card, ConfirmDialog, Countdown, NumberInput, Grid, Heading, Link, Progress, Row, SaveBar, Select, Stack, StatusPill, SummaryCard } from "../ui/index.ts";
 import { autoTiming, dayStart, kindLabels, maxPostsPerHour, cycleInterval, type Autopost, type Kind } from "../../../scripts/autopost-model.ts";
 import { scheduleLabel, scheduleState } from "../../../scripts/admin-model.ts";
 import { clock, stamp } from "../lib/format.ts";
@@ -91,10 +91,6 @@ export function AutopostPanel({report,now,online,journal}:Props) {
   const positions=Math.ceil(windowMinutes*60000/cycleInterval(length));
   const usedLinks=edited.links.filter(link=>used.has(link)).length;
   return <Panel {...admin}>
-    {draft && <Row className={styles.actions}>
-      <Button variant="primary" disabled={!online||auto.busy||admin.busy||!!pending} onClick={save}>Сохранить настройки</Button>
-      <Button onClick={()=>setDraft(undefined)}>Отменить изменения</Button>
-    </Row>}
     <Grid>
       <Stack>
         <AutopostCard report={report} now={now} online={online} journal={journal}/>
@@ -169,6 +165,10 @@ export function AutopostPanel({report,now,online,journal}:Props) {
         </Card>
       </Stack>
     </Grid>
+    {draft && <SaveBar>
+      <Button variant="primary" disabled={!online||auto.busy||admin.busy||!!pending} onClick={save}>Сохранить настройки</Button>
+      <Button onClick={()=>setDraft(undefined)}>Отмена</Button>
+    </SaveBar>}
     {resolution && pending && <ConfirmDialog title="Подтвердить результат?" confirmLabel={resolution==="autopostConfirm"?"Пост опубликован":"Поста нет"}
       onCancel={()=>setResolution(undefined)} onConfirm={async()=>{
         const saved=await admin.execute(resolution,{entryId:pending.id});

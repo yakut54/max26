@@ -17,6 +17,18 @@
   gap: 10px;
 }
 .spread { justify-content: space-between; }
+.saveBar {
+  position: sticky;
+  bottom: 8px;
+  z-index: 1;
+  margin: 12px 0;
+  padding: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+.saveBar > button { line-height: 1.4; padding-block: 6px; }
 .row > button {
   white-space: normal;
   height: auto;
@@ -25,6 +37,8 @@
   overflow-wrap: anywhere;
 }
 @media (max-width: 760px) {
+  .saveBar { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .saveBar > button { flex: 1 1 auto; }
   .responsive, .editor { grid-template-columns: 1fr; }
   .pair { gap: 10px; }
   .stack { gap: 12px; }

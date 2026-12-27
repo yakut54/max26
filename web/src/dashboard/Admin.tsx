@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Badge, Banner, Button, Card, Checkbox, ConfirmDialog, Disclosure, FilePicker, Grid, Heading, Input, Link, NumberInput, PreviewImage, Row, Select, Textarea } from "../ui/index.ts";
+import { Badge, Banner, Button, Card, Checkbox, ConfirmDialog, Disclosure, FilePicker, Grid, Heading, Input, Link, NumberInput, PreviewImage, Row, SaveBar, Select, Textarea } from "../ui/index.ts";
 import {
   dailyLimit,
   defaultWindow,
@@ -282,14 +282,14 @@ function Editor({
             </div>
           );
         })}
-      <Row className={styles.save}>
+      <SaveBar>
         <Button variant={removeBanner ? "danger" : "primary"} type="submit" disabled={!!error || (!!banner || !item.id) && !src}>
           {removeBanner || replacing ? actionLabel : active
             ? "Применить к активной рассылке"
             : "Сохранить черновик"}
         </Button>
         <Button onClick={cancel}>Отмена</Button>
-      </Row>
+      </SaveBar>
       {confirming && <ConfirmDialog
         title={removeBanner ? "Удалить баннер?" : "Заменить баннер?"}
         confirmLabel={actionLabel}
