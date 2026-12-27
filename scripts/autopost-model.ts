@@ -1,7 +1,7 @@
 import { defaultWindow, scheduleState, type Schedule } from "./admin-model.ts";
 
 export type Kind = "listing" | "image" | "link";
-export type Source = {id: string; name: string};
+export type Source = {id: string; name: string; paused?: boolean; limit?: number};
 export type Autopost = Schedule & {
   target: Source;
   sources: Source[];
@@ -16,6 +16,8 @@ export type Autopost = Schedule & {
 export const kindLabels = {
   listing: "Объявление", image: "Картинка", link: "Перепост", greeting: "Приветствие"
 };
+export const maxPostsPerHour = 30;
+export const cycleInterval = (length: number) => Math.ceil(3600000 / length);
 export const interval = 6 * 60000;
 export const accountInterval = 60000;
 export const greetingMinute = 8 * 60 + 2;
@@ -64,6 +66,7 @@ export type AutoEntry = {
   id: number;
   kind: Kind | "greeting";
   slot: number | null;
+  cycleSize?: number;
   plannedAt: number;
   at: number;
   state: "pending" | "confirmed" | "cancelled";
@@ -93,12 +96,12 @@ export function dayStart(at: number) {
   return Math.floor((at + 7 * 3600000) / 86400000) * 86400000 - 7 * 3600000;
 }
 
-export function autoProgress(entries: AutoEntry[]): AutoProgress {
+export function autoProgress(entries: AutoEntry[], length = 10): AutoProgress {
   const last = entries.find(e => e.state === "confirmed" && e.slot !== null);
   const greeting = entries.find(e => e.state === "confirmed" && e.kind === "greeting");
   return {
-    slot: last ? (last.slot! + 1) % 10 : 0,
-    nextAt: last ? last.at + interval : 0,
+    slot: last ? (last.slot! + 1 < length ? last.slot! + 1 : 0) : 0,
+    nextAt: last ? last.at + cycleInterval(length) : 0,
     greetingDay: greeting && dayStart(greeting.plannedAt),
     pending: entries.find(e => e.state === "pending")
   };

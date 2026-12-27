@@ -85,4 +85,17 @@ test("daily limits change at local midnight and fallback keeps the scheduled pos
   assert.equal(autoProgress([{...entry(3,time("10:00:00")),kind:"image"}]).slot,4);
 });
 
+test("resizing a running cycle uses the new cadence and preserves pending receipts",()=>{
+  const sent=time("10:00:00");
+  const history=[{...entry(8,sent),cycleSize:10}];
+  assert.equal(autoProgress(history,6).slot,0);
+  assert.equal(autoProgress(history,6).nextAt,sent+600000);
+  assert.equal(autoProgress(history,20).slot,9);
+  assert.equal(autoProgress(history,20).nextAt,sent+180000);
+  assert.equal(autoProgress([entry(19,sent)],20).slot,0);
+  assert.equal(autoProgress([entry(null,sent),...history],1).nextAt,sent+3600000);
+  const pending={...entry(9,sent),state:"pending" as const};
+  assert.equal(autoProgress([pending,...history],1).pending,pending);
+});
+
 test.after(async()=>db.end());

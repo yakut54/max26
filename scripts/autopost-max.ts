@@ -3,7 +3,8 @@ import { openChat, readMessages, readDraft, getImages, prepareMessage, confirmMe
 import { fingerprint, formatListing, isRepeat, parseTrip, defaultMessageLimit, type Message, type Trip } from "./passenger.ts";
 import { alternatives, autoProgress, channel, dayStart, type Autopost, type Kind } from "./autopost-model.ts";
 import { autoHistory, pictures, type StoredEntry } from "./autopost-store.ts";
-import { waitForChat } from "./max-ready.ts";
+import { waitForChat, waitForContent } from "./max-ready.ts";
+import { maxUrl } from "./verify.ts";
 import { captureLink } from "./post-link.ts";
 
 type Material = {
@@ -39,13 +40,48 @@ export async function previewAuto(config:Autopost,account:string) {
   const browser=await chromium.connectOverCDP("http://127.0.0.1:9222");
   try {
     const entries=await autoHistory(config);
-    const progress=autoProgress(entries);
+    const progress=autoProgress(entries, config.cycle.length);
     const material=await chooseMaterial(browser.contexts()[0],config,config.cycle[progress.slot],entries,account);
     if(!material) throw Error("Нет подходящих материалов.");
     return {kind:material.kind,source:material.source,text:material.message.text,photoCount:material.images.length};
   } finally {
     await browser.close();
   }
+}
+
+export async function inspectAutoInput(kind: "link" | "source", input: string, account: string) {
+  const url = kind === "source" ? maxUrl(input) : input.trim();
+  if (kind === "link") postKey(url);
+  const browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
+  const context = browser.contexts()[0];
+  try {
+    if (kind === "link") {
+      const post = await readPost(context, url, false);
+      return { url, text: post.message.text, photoCount: post.images.length };
+    }
+    const page = await context.newPage();
+    try {
+      page.setDefaultTimeout(8000);
+      await page.goto("https://web.max.ru/:settings/profile", {waitUntil:"domcontentloaded"});
+      await page.getByText(account,{exact:true}).waitFor();
+      await page.goto(url, {waitUntil:"domcontentloaded"});
+      if (new URL(page.url()).hostname === "max.ru") {
+        const href = await page.locator('a[href^="https://web.max.ru/"]').first().getAttribute("href");
+        if (!href || new URL(href).origin !== "https://web.max.ru") throw Error("Откройте чат и скопируйте его адрес из web.max.ru.");
+        await page.goto(href, {waitUntil:"domcontentloaded"});
+      }
+      const profile = page.getByRole("main").getByRole("button",{name:/^Open .+'s profile$/}).first();
+      await profile.waitFor();
+      const actual = new URL(page.url());
+      if (actual.origin !== "https://web.max.ru" || !/^\/-\d+$/.test(actual.pathname))
+        throw Error("Не удалось определить чат MAX.");
+      await waitForContent(page.getByRole("main"),"source");
+      await page.locator("main [data-window-chat-key] [data-bubbles-variant]").first().waitFor();
+      const name = (await profile.getAttribute("aria-label"))?.slice(5,-10);
+      if (!name) throw Error("Не удалось прочитать название чата.");
+      return {id:actual.pathname,name};
+    } finally { await page.close(); }
+  } finally { await browser.close(); }
 }
 
 export function postKey(url:string) {
@@ -92,10 +128,10 @@ async function findListing(context:BrowserContext, config:Autopost, entries:Stor
     const trip=parseTrip(message,Date.now());
     if(trip) known.push(trip);
   }
-  for(const source of config.sources) {
+  for(const source of config.sources.filter(item=>!item.paused)) {
     const page=await openChat(context,source,account);
-    await waitForChat(page,source.id);
-    const messages=await readMessages(page,true,defaultMessageLimit);
+    await waitForContent(page.getByRole("main"),"source");
+    const messages=await readMessages(page,true,source.limit ?? defaultMessageLimit);
     for(const message of messages.reverse()) {
       const text=formatListing(message.text);
       if(draft && (text!==draft || message.images?.length)) continue;

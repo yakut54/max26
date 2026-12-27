@@ -21,7 +21,7 @@ export async function stableValue<T>(read:()=>Promise<T|undefined>,quietMs=800,t
   throw new LoadingTimeout("MAX did not finish loading");
 }
 
-export async function waitForContent(root:Locator,mode:"chat"|"profile"|"pin",expectedPin=false){
+export async function waitForContent(root:Locator,mode:"chat"|"profile"|"pin"|"source",expectedPin=false){
   return stableValue(()=>root.evaluate((element,{mode,expectedPin})=>{
     const visible=(node:Element)=>node.getClientRects().length>0;
     const loading=element.querySelectorAll('[aria-busy="true"],[role="progressbar"],.spinner,.skeleton,.loader');
@@ -37,13 +37,13 @@ export async function waitForContent(root:Locator,mode:"chat"|"profile"|"pin",ex
     const rows=element.querySelectorAll("[data-window-chat-key]");
     const editor=element.querySelector('[role="textbox"]');
     const pin=element.querySelector(".pinbar");
-    if(!rows.length||!editor||!visible(editor)||expectedPin&&!pin) return;
+    if(!rows.length || mode!=="source" && (!editor||!visible(editor)) || expectedPin&&!pin) return;
     return {
       path:location.pathname,
       first:rows[0].getAttribute("data-window-chat-key"),
       last:rows[rows.length-1].getAttribute("data-window-chat-key"),
       count:rows.length,
-      editor:editor.textContent,
+      editor:editor?.textContent,
       pin:expectedPin?pin?.textContent:undefined,
       attachments:element.querySelectorAll('[aria-label="Delete attachment"]').length
     };

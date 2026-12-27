@@ -14,6 +14,7 @@ export async function ensureAutoStore() {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(hashtext('max26-autopost-schema'))");
     await client.query(sql);
+    await client.query(await readFile(new URL("./004-autopost-cycle.sql", import.meta.url), "utf8"));
     await client.query("COMMIT");
     initialized = true;
   } catch (error) {
@@ -58,13 +59,27 @@ export async function pictures() {
   return result;
 }
 
+export async function withAutopostLock<T>(work:()=>Promise<T>) {
+  const client=await db.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",["autopost:"+workspace]);
+    const result=await work();
+    await client.query("COMMIT");
+    return result;
+  } catch(error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally { client.release(); }
+}
+
 export type StoredEntry = AutoEntry & {trip?: Trip};
 export async function autoHistory(config:Autopost) {
   await ensureAutoStore();
-  const result = await db.query<StoredEntry>(`SELECT id,kind,slot,planned_at::float8 AS "plannedAt",
+  const result = await db.query<StoredEntry>(`SELECT id,kind,slot,cycle_size AS "cycleSize",planned_at::float8 AS "plannedAt",
     at::float8 AS at,state,source,fingerprint,content,photo_count AS "photoCount",trip,post_url AS "postUrl"
     FROM max26_autopost WHERE workspace=$1 AND target=$2
-    ORDER BY id DESC LIMIT 500`, [workspace,config.target.id]);
+    AND (at >= $3 OR id IN (SELECT id FROM max26_autopost WHERE workspace=$1 AND target=$2 ORDER BY id DESC LIMIT 500)) ORDER BY id DESC`, [workspace,config.target.id,dayStart(Date.now())]);
   return result.rows;
 }
 
@@ -73,23 +88,23 @@ export async function autoReport(config:Autopost, busy:boolean, error?:string,re
   const today = entries.filter(e=>e.state!=="cancelled" && dayStart(e.at)===dayStart(Date.now()));
   const available = await pictures();
   const usedPictures = new Set(today.filter(e=>e.kind==="image").map(e=>e.fingerprint));
-  const progress = autoProgress(entries);
+  const progress = autoProgress(entries, config.cycle.length);
   progress.error = error;
   progress.nextAt=Math.max(progress.nextAt,retryAt??0);
   return {
     progress, busy, pictures:available.size,
     usedPictures:[...available.keys()].filter(hash=>usedPictures.has(hash)).length,
-    usedLinks:today.filter(e=>e.kind==="link").length,
+    usedLinks:config.links.filter(url=>today.some(e=>e.kind==="link" && e.source===url)).length,
     entries:entries.map(({trip,...entry})=>entry)
   };
 }
 
 export async function reserveAuto(config: Autopost, entry: Omit<StoredEntry,"id"|"state">) {
   const result = await db.query(`INSERT INTO max26_autopost
-    (workspace,target,kind,slot,planned_at,at,state,source,fingerprint,content,photo_count,trip)
-    VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11) RETURNING id`,
+    (workspace,target,kind,slot,planned_at,at,state,source,fingerprint,content,photo_count,trip,cycle_size)
+    VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11,$12) RETURNING id`,
     [workspace,config.target.id,entry.kind,entry.slot,entry.plannedAt,entry.at,entry.source,
-      entry.fingerprint,entry.content,entry.photoCount,entry.trip]);
+      entry.fingerprint,entry.content,entry.photoCount,entry.trip,config.cycle.length]);
   return Number(result.rows[0].id);
 }
 

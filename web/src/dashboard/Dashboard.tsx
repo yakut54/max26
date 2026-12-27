@@ -578,7 +578,7 @@ export function Dashboard() {
                         onClick={event=>event.stopPropagation()}>{entry.postUrl?"Открыть пост":"Открыть канал"}</Link>
                     </>}>
                       <div className={styles.material}>
-                        <p>План · {stamp(entry.plannedAt)} (Нск)<br/>{entry.slot===null?"Утреннее приветствие":"Позиция "+(entry.slot+1)+" из 10"}<br/>{entry.content}</p>
+                        <p>План · {stamp(entry.plannedAt)} (Нск)<br/>{entry.slot===null?"Утреннее приветствие":"Позиция "+(entry.slot+1)+" из "+(entry.cycleSize??10)}<br/>{entry.content}</p>
                         {entry.kind==="image"?<span>{entry.source}</span>:<Link href={entry.source} target="_blank" rel="noreferrer">Источник</Link>}
                       </div>
                     </Disclosure>;

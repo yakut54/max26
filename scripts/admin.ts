@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { catalog, db, saveCampaign, material, saveCatalog, validateCampaign, validateSchedule } from "./catalog.ts";
 import type { Destination, Mailing, Schedule } from "./admin-model.ts";
-import { inspectTarget, previewAuto } from "./autopost-max.ts";
-import { autoHistory, finishAuto } from "./autopost-store.ts";
+import { inspectAutoInput, inspectTarget, postKey, previewAuto } from "./autopost-max.ts";
+import { autoHistory, finishAuto, withAutopostLock } from "./autopost-store.ts";
 import { pauseRequested } from "./pause.ts";
-import type { Autopost } from "./autopost-model.ts";
+import { maxPostsPerHour, type Autopost } from "./autopost-model.ts";
 import { maxUrl, verify } from "./verify.ts";
 import { assertWritableChat } from "./read-only-sources.ts";
 
@@ -17,28 +17,51 @@ type Operation={
   image?:string|null;
   schedule?:Schedule;
   cycle?:Autopost["cycle"];
-  sources?:string[];
+  sources?:Array<string | Autopost["sources"][number]>;
+  links?:string[];
+  url?:string;
   entryId?:number;
 };
 export async function apply(op:Operation){
+  if(op.action==="autopostSettings") return withAutopostLock(()=>applyOperation(op));
+  return applyOperation(op);
+}
+
+async function applyOperation(op:Operation){
   const config=await catalog();
   if(!config||op.revision!==config.revision) throw Error("Обновите страницу. Настройки изменились.");
   if(op.action.startsWith("autopost")){
     const auto=config.autopost;
     if(!auto) throw Error("Автопостинг недоступен.");
+    if(op.action==="autopostInspectLink" || op.action==="autopostInspectSource"){
+      if(typeof op.url!=="string") throw Error("Укажите ссылку MAX.");
+      return inspectAutoInput(op.action==="autopostInspectLink"?"link":"source",op.url,config.account);
+    }
     if(op.action==="autopostPreview"){
       if(auto.status==="active") throw Error("Приостановите автопостинг перед проверкой.");
       return previewAuto(auto,config.account);
     }else if(op.action==="autopostSettings"){
+      if((await autoHistory(auto)).some(e=>e.state==="pending")) throw Error("Сначала сверьте последнюю публикацию.");
       const schedule=op.schedule;
-      if(!schedule || !Array.isArray(op.cycle) || op.cycle.length!==10 ||
+      if(!schedule || !Array.isArray(op.cycle) || op.cycle.length<1 || op.cycle.length>maxPostsPerHour ||
         op.cycle.some(kind=>!["listing","image","link"].includes(kind)))
         throw Error("Проверьте расписание и порядок публикаций.");
       validateSchedule(schedule);
-      if(!Array.isArray(op.sources) || new Set(op.sources).size!==auto.sources.length ||
-        op.sources.length!==auto.sources.length || op.sources.some(id=>!auto.sources.some(s=>s.id===id)))
-        throw Error("Проверьте порядок источников.");
-      auto.sources=op.sources.map(id=>auto.sources.find(s=>s.id===id)!);
+      if(!Array.isArray(op.sources)) throw Error("Проверьте список источников.");
+      const sources = op.sources.map(value => {
+        const source = typeof value==="string" ? auto.sources.find(item=>item.id===value) : value;
+        if (!source || !/^\/-\d+$/.test(source.id) || source.id===auto.target.id || typeof source.name!=="string" ||
+            !source.name.trim() || source.paused!==undefined && typeof source.paused!=="boolean" ||
+            source.limit!==undefined && (!Number.isInteger(source.limit)||source.limit<1||source.limit>100))
+          throw Error("Проверьте адрес, название и глубину поиска источника.");
+        return {id:source.id,name:source.name.trim(),paused:!!source.paused,limit:source.limit??25};
+      });
+      if(new Set(sources.map(s=>s.id)).size!==sources.length) throw Error("Источник уже есть в списке.");
+      const links=op.links??auto.links;
+      if(!Array.isArray(links) || new Set(links.map(postKey)).size!==links.length || links.includes(auto.greeting))
+        throw Error("Уберите повторные ссылки и ссылку на приветствие.");
+      auto.sources=sources;
+      auto.links=links;
       auto.cycle=op.cycle;
       auto.start=schedule.start;
       auto.end=schedule.end;

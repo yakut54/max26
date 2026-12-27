@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Banner, Button, Card, ConfirmDialog, Countdown, Disclosure, Grid, Heading, Link, Progress, Row, Select, Stack, StatusPill, SummaryCard } from "../ui/index.ts";
-import { autoTiming, dayStart, kindLabels, type Autopost, type Kind } from "../../../scripts/autopost-model.ts";
+import { Banner, Button, Card, ConfirmDialog, Countdown, NumberInput, Grid, Heading, Link, Progress, Row, Select, Stack, StatusPill, SummaryCard } from "../ui/index.ts";
+import { autoTiming, dayStart, kindLabels, maxPostsPerHour, cycleInterval, type Autopost, type Kind } from "../../../scripts/autopost-model.ts";
 import { scheduleLabel, scheduleState } from "../../../scripts/admin-model.ts";
 import { clock, stamp } from "../lib/format.ts";
 import { Panel, useAdmin } from "./Admin.tsx";
+import { AutopostList } from "./AutopostList.tsx";
 import { ScheduleFields } from "./ScheduleFields.tsx";
 import type { Report } from "./report.ts";
 import styles from "./Autopost.module.css";
@@ -34,11 +35,11 @@ export function AutopostCard({report,now,online,open,journal}:Props) {
   };
   return <SummaryCard title="Автопостинг" subtitle={item.target.name}
     status={<StatusPill tone={progress.pending||progress.error?"danger":enabled?"success":"neutral"}>{status}</StatusPill>}
-    metrics={[{label:"Постов сегодня",value:today.length},{label:"Следующая позиция",value:(progress.slot+1)+" из 10"}]}
+    metrics={[{label:"Постов сегодня",value:today.length},{label:"Следующая позиция",value:(progress.slot+1)+" из "+item.cycle.length}]}
     detail={{label:enabled?"Следующий пост":"Расписание цикла",
       value:enabled?<>{kindLabels[timing.kind]} · <Countdown deadline={timing.nextAt} now={now} zero="Сейчас"/></>:scheduleLabel(item),
       note:enabled?stamp(timing.nextAt)+" · Новосибирск":"Приветствие · 08:02 по Новосибирску"}}>
-    <Progress label="Цикл публикаций" value={progress.slot} max={10}/>
+    <Progress label="Цикл публикаций" value={progress.slot} max={item.cycle.length}/>
     {enabled && report.nextAt>now && <small>Аккаунт доступен с {clock(report.nextAt)} по Новосибирску</small>}
     {progress.error && <Banner tone="warning">{progress.error}</Banner>}
     {admin.notice && <span role="status">{admin.notice}</span>}
@@ -68,6 +69,7 @@ export function AutopostPanel({report,now,online,journal}:Props) {
   const [draft,setDraft]=useState<Autopost>();
   const [revision,setRevision]=useState(config.revision);
   const [resolution,setResolution]=useState<"autopostConfirm"|"autopostCancel">();
+  const [smaller,setSmaller]=useState<number>();
   const pending=auto.progress.pending;
   const edited=draft??item;
   const used=new Set(auto.entries.filter(e=>e.state!=="cancelled"&&dayStart(e.at)===dayStart(now)).map(e=>e.source));
@@ -76,11 +78,23 @@ export function AutopostPanel({report,now,online,journal}:Props) {
     setDraft({...edited,...patch});
   };
   const save=async()=>{
-    const {start,end,startsAt,endsAt,cycle,sources}=edited;
-    if(await admin.execute("autopostSettings",{revision,schedule:{start,end,startsAt,endsAt},cycle,sources:sources.map(s=>s.id)}))
+    const {start,end,startsAt,endsAt,cycle,sources,links}=edited;
+    if(await admin.execute("autopostSettings",{revision,schedule:{start,end,startsAt,endsAt},cycle,sources,links}))
       setDraft(undefined);
   };
+  function resize(size:number) {
+    update({cycle:Array.from({length:size},(_,i)=>edited.cycle[i]??"listing")});
+    setSmaller(undefined);
+  }
+  const length=edited.cycle.length;
+  const windowMinutes=((edited.end??1380)-(edited.start??360)+1440)%1440||1440;
+  const positions=Math.ceil(windowMinutes*60000/cycleInterval(length));
+  const usedLinks=edited.links.filter(link=>used.has(link)).length;
   return <Panel {...admin}>
+    {draft && <Row className={styles.actions}>
+      <Button variant="primary" disabled={!online||auto.busy||admin.busy||!!pending} onClick={save}>Сохранить настройки</Button>
+      <Button onClick={()=>setDraft(undefined)}>Отменить изменения</Button>
+    </Row>}
     <Grid>
       <Stack>
         <AutopostCard report={report} now={now} online={online} journal={journal}/>
@@ -111,19 +125,25 @@ export function AutopostPanel({report,now,online,journal}:Props) {
         </Card>
         <Card title="Материалы на сегодня">
           <span>Картинки из images · {auto.pictures-auto.usedPictures} из {auto.pictures} доступны</span>
-          <Disclosure title={"Ссылки · "+(item.links.length-auto.usedLinks)+" из "+item.links.length+" доступны"}>
-            <ol className={styles.links}>{item.links.map((url,index)=><li key={url}>
-              <Link href={url} target="_blank" rel="noreferrer">Пост {index+1}</Link>
-              <small>{used.has(url)?"Использован":"Доступен"}</small>
-            </li>)}</ol>
-          </Disclosure>
+          <AutopostList title={"Ссылки · "+(edited.links.length-usedLinks)+" из "+edited.links.length+" доступны"}
+            type="link" revision={draft?revision:config.revision}
+            entries={edited.links.map(url=>({url,name:"Пост",status:used.has(url)?"Использован":"Доступен"}))}
+            onChange={rows=>update({links:rows.map(row=>row.url)})}/>
           <Link href={item.greeting} target="_blank" rel="noreferrer">Приветствие · 08:02 по Новосибирску</Link>
           <small>Приветствие выходит вне расписания цикла. Общая пауза останавливает все посты.</small>
         </Card>
       </Stack>
       <Stack>
         <Card title="Порядок публикаций">
-          <p>10 постов в час · интервал 6 минут</p>
+          <NumberInput label="Публикаций в час" value={length} min={1} max={maxPostsPerHour}
+            onChange={size=>{if(typeof size==="number" && Number.isInteger(size) && size>=1 && size<=maxPostsPerHour){
+              if(size<length)setSmaller(size);else resize(size);
+            }}}/>
+          {smaller!==undefined && <ConfirmDialog title="Сократить цикл?" confirmLabel="Сократить" onCancel={()=>setSmaller(undefined)}
+            onConfirm={async()=>{resize(smaller);return true;}}>
+            В черновике останутся первые {smaller} позиций. Будет удалено позиций · {length-smaller}.
+          </ConfirmDialog>}
+          <small>Интервал · {Math.floor(cycleInterval(length)/60000)} мин {Math.floor(cycleInterval(length)/1000)%60} сек</small>
           <Grid columns="pair">
             {edited.cycle.map((kind,index)=><Select key={index} label={"Пост "+(index+1)}
               options={options} value={kind} onChange={value=>update({cycle:edited.cycle.map((k,i)=>i===index?value as Kind:k)})}/>)}
@@ -131,22 +151,21 @@ export function AutopostPanel({report,now,online,journal}:Props) {
           <small>Если материал закончился, планировщик выберет другой доступный пост.</small>
         </Card>
         <Card title="Источники объявлений">
-          {edited.sources.map((source,index)=><Row key={source.id} spread className={styles.source}>
-            <Link href={"https://web.max.ru"+source.id} target="_blank" rel="noreferrer">{index+1}. {source.name}</Link>
-            <Button disabled={index===0} size="sm" aria-label={"Поднять "+source.name} onClick={()=>{
-              const sources=[...edited.sources];
-              sources.splice(index,1);
-              sources.splice(index-1,0,source);
-              update({sources});
-            }}>Выше</Button>
-          </Row>)}
+          <AutopostList type="source" revision={draft?revision:config.revision} title={"Чаты · "+edited.sources.length}
+            entries={edited.sources.map(source=>({source,name:source.name,url:"https://web.max.ru"+source.id,status:source.paused?"На паузе":"В поиске"}))}
+            onChange={rows=>update({sources:rows.map(row=>row.source!)})}/>
         </Card>
         <Card>
           <ScheduleFields item={edited} update={update}/>
-          {draft && <Row className={styles.actions}>
-            <Button variant="primary" disabled={!online||auto.busy} onClick={save}>Сохранить настройки</Button>
-            <Button onClick={()=>setDraft(undefined)}>Отменить изменения</Button>
-          </Row>}
+        </Card>
+        <Card title="Расход за полное дневное окно">
+          {options.map(({value,label})=>{
+            const count=edited.cycle.filter(kind=>kind===value).length;
+            const total=Math.floor(positions/length)*count+edited.cycle.slice(0,positions%length).filter(kind=>kind===value).length;
+            const stock=value==="image"?auto.pictures:value==="link"?edited.links.length:undefined;
+            return <Row key={value} spread><b>{label}</b><span>{count} в час · {total} за окно{stock!==undefined?" · В запасе "+stock:""}</span></Row>;
+          })}
+          <small>План с первой позиции. Замены и задержки могут изменить расход.</small>
         </Card>
       </Stack>
     </Grid>

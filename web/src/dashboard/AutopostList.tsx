@@ -1,0 +1,103 @@
+import { useState } from "react";
+import { Banner, Button, Checkbox, Disclosure, Link, NumberInput, Row, Stack, Textarea } from "../ui/index.ts";
+import styles from "./Autopost.module.css";
+import type { Source } from "../../../scripts/autopost-model.ts";
+
+type Entry = {url:string; name:string; source?:Source; status?:string};
+type Check = {url?:string; text?:string; photoCount?:number; id?:string; name?:string};
+type Props = {
+  title:string; type:"link"|"source"; entries:Entry[]; revision:number;
+  onChange:(entries:Entry[])=>void;
+};
+
+export function AutopostList({title,type,entries,revision,onChange}:Props) {
+  const [edit,setEdit]=useState<number|null>(null);
+  const [input,setInput]=useState("");
+  const [checked,setChecked]=useState<Check[]>([]);
+  const [error,setError]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [drag,setDrag]=useState<number|null>(null);
+  const source=type==="source";
+  function start(index:number) {
+    setEdit(index);
+    setInput(entries[index]?.url??"");
+    setChecked([]);
+    setError("");
+  }
+  function move(from:number,to:number) {
+    if(to<0||to>=entries.length||from===to) return;
+    const next=[...entries];
+    next.splice(to,0,...next.splice(from,1));
+    onChange(next);
+  }
+  async function check() {
+    setBusy(true);
+    setError("");
+    setChecked([]);
+    try {
+      const urls=input.trim().split(/\s+/);
+      if(!input.trim() || ((source || edit!==-1) && urls.length!==1)) throw Error("Укажите одну ссылку MAX.");
+      const others=entries.filter((_,i)=>i!==edit);
+      const results:Check[]=[];
+      for(const url of urls) {
+        if(others.some(item=>item.url===url)||results.some(item=>item.url===url)) throw Error("Ссылка уже есть в списке.");
+        const response=await fetch("/admin",{method:"POST",headers:{"Content-Type":"application/json","X-Max26-Control":"1"},
+          body:JSON.stringify({action:source?"autopostInspectSource":"autopostInspectLink",revision,url}),signal:AbortSignal.timeout(65000)});
+        if(!response.ok) throw Error("Не удалось проверить ссылку в MAX.");
+        const data=await response.json();
+        if(!data.ok) throw Error(data.error);
+        const item:Check=data.preview;
+        if(source && others.some(entry=>entry.source?.id===item.id)) throw Error("Чат уже есть в списке.");
+        results.push({...item,url:source?"https://web.max.ru"+item.id:url});
+      }
+      setChecked(results);
+    } catch(e) { setError(e instanceof Error?e.message:"Ошибка проверки."); }
+    finally { setBusy(false); }
+  }
+  function accept() {
+    if(edit===null) return;
+    const next=[...entries];
+    const rows=checked.map(item=>({url:item.url!,name:item.name??"Пост",source:source?
+      {...entries[edit]?.source,id:item.id!,name:item.name!}:undefined}));
+    next.splice(edit===-1?next.length:edit,edit===-1?0:1,...rows);
+    onChange(next);
+    setEdit(null);
+  }
+  return <Disclosure title={title}>
+    <Stack>
+      <Button disabled={edit!==null} onClick={()=>start(-1)}>{source?"Добавить источник":"Добавить ссылки"}</Button>
+      {entries.map((entry,index)=><div className={styles.entry} key={entry.url} draggable={source && edit===null}
+        onDragStart={()=>setDrag(index)} onDragEnd={()=>setDrag(null)} onDragOver={event=>{if(drag!==null)event.preventDefault();}}
+        onDrop={event=>{event.preventDefault();if(drag!==null)move(drag,index);setDrag(null);}}>
+        <Row spread><Link href={entry.url} target="_blank" rel="noreferrer">{source?entry.name:"Пост "+(index+1)}</Link><small>{entry.status}</small></Row>
+        <Row>
+          <Button size="sm" disabled={edit!==null} onClick={()=>start(index)}>Изменить</Button>
+          <Button size="sm" disabled={edit!==null} onClick={()=>onChange(entries.filter((_,i)=>index!==i))}>Удалить</Button>
+          {source && <>
+            <Button size="sm" disabled={edit!==null||index===0} onClick={()=>move(index,index-1)}>Выше</Button>
+            <Button size="sm" disabled={edit!==null||index===entries.length-1} onClick={()=>move(index,index+1)}>Ниже</Button>
+          </>}
+        </Row>
+        {entry.source && <SourceFields item={entry.source} update={patch=>onChange(entries.map((row,i)=>
+          i===index?{...row,source:{...entry.source!,...patch}}:row))}/>}
+      </div>)}
+      {edit!==null && <Stack>
+        <Textarea label={source||edit!==-1?"Ссылка MAX":"Ссылки MAX, по одной в строке"} value={input} disabled={busy}
+          onChange={value=>{setInput(value);setChecked([]);setError("");}}/>
+        {error && <Banner tone="warning">{error}</Banner>}
+        {checked.map(item=><small key={item.url}>{source?item.name:(item.text?.slice(0,200)||"Без подписи")+" · Фото "+item.photoCount}</small>)}
+        <Row><Button loading={busy} onClick={check}>Проверить в MAX</Button>
+          <Button disabled={busy||!checked.length} onClick={accept}>Применить к списку</Button>
+          <Button disabled={busy} onClick={()=>setEdit(null)}>Отмена</Button></Row>
+      </Stack>}
+    </Stack>
+  </Disclosure>;
+}
+
+function SourceFields({item,update}:{item:Source;update:(patch:Partial<Source>)=>void}) {
+  return <Disclosure title="Настройки источника">
+    <Checkbox checked={!item.paused} onChange={value=>update({paused:!value})}>Искать объявления</Checkbox>
+    <NumberInput label="Искать среди последних загруженных сообщений" min={1} max={100} value={item.limit??25}
+      onChange={value=>{if(typeof value==="number" && Number.isInteger(value) && value>=1 && value<=100)update({limit:value});}}/>
+  </Disclosure>;
+}
