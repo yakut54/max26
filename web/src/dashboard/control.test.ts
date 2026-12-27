@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deriveControl, schedulerLabel, type Action } from "./control.ts";
+import { deriveControl, failureNotice, schedulerLabel, type Action } from "./control.ts";
 import type { Report } from "./report.ts";
 
 const now=Date.parse("2026-12-25T09:00:00+07:00");
@@ -24,6 +24,14 @@ test("control offers nothing when acting would be unsafe or impossible",()=>{
   assert.equal(schedulerLabel({...running,pending:"1",workerOnline:false},now),"Нужна сверка");
 });
 
+test("the dashboard distinguishes a scheduled retry from a stopped worker",()=>{
+  const retry:Report={...running,workerOnline:true,workerFailure:{at:now,reason:"browser",retryAt:now+15000}};
+  assert.equal(deriveControl(retry,null,now).text,"Восстановление");
+  assert.match(failureNotice(retry)!,/Chromium недоступен.*09:00:15/);
+  const stopped:Report={...running,workerOnline:false,workerFailure:{at:now,reason:"timeout"}};
+  assert.equal(deriveControl(stopped,null,now).button?.action,"resume");
+  assert.match(failureNotice(stopped)!,/Истекло время ожидания.*Продолжить/);
+});
 test("a running schedule offers pause and a frozen pause offers resume",()=>{
   assert.deepEqual(deriveControl(running,null,now),{tone:"success",text:"Работает",button:pauseButton,hint:"Пауза сохраняет очередь и остаток времени шага."});
   const paused=deriveControl({...running,pause:true,pausedAt},null,now);

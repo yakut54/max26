@@ -4,13 +4,13 @@ import { createServer } from "node:net";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 import { statePath } from "./history.ts";
-import { canRecover, forever, workWindow } from "./recovery.ts";
+import { canRecover, consecutiveFailures, failureLimit, forever, workWindow } from "./recovery.ts";
+import { workerPath, type WorkerFailure } from "./worker-status.ts";
 import { formatTime, type State } from "./scheduler.ts";
 import { catalog, seed, db } from "./catalog.ts";
 
-const configPath="/profile/max26-worker.json";
 const stopPath="/profile/max26-stop";
-type Config={payload:string; end:number; startHour:number; stopHour:number; failures:number; continuous?:true};
+type Config={payload:string; end:number; startHour:number; stopHour:number; failures:number; continuous?:true; failure?:WorkerFailure};
 const exists=(path:string)=>access(path).then(()=>true,()=>false);
 const stopped=async()=>await exists(stopPath)||await exists("/tmp/max26-stop");
 const state=async():Promise<State>=>JSON.parse(await readFile(statePath,"utf8"));
@@ -18,8 +18,15 @@ const decode=(payload:string)=>JSON.parse(Buffer.from(payload,"base64").toString
 const browserReady=()=>fetch("http://127.0.0.1:9222/json/version",{signal:AbortSignal.timeout(3000)})
   .then(response=>response.ok,()=>false);
 async function save(config:Config){
-  await writeFile(configPath+".tmp",JSON.stringify(config),{mode:0o600,flush:true});
-  await rename(configPath+".tmp",configPath);
+  await writeFile(workerPath+".tmp",JSON.stringify(config),{mode:0o600,flush:true});
+  await rename(workerPath+".tmp",workerPath);
+}
+
+async function recordFailure(config:Config, reason:WorkerFailure["reason"], retry:boolean){
+  const at=Date.now();
+  config.failure={at,reason,...(retry?{retryAt:at+15000}:{})};
+  await save(config);
+  console.error(formatTime(at),"Сбой планировщика",reason,config.failures);
 }
 // True for the managed scheduler. Its campaigns carry their own schedules, so it works around the clock
 // instead of the daily window of the account.
@@ -54,12 +61,16 @@ async function supervise(config:Config) {
       }
     }
     const current=await state();
-    if(!canRecover(current,config.end,now)||config.failures>=3) return;
+    if(!canRecover(current,config.end,now)||config.failures>=failureLimit) return;
     if(!await browserReady()){
-      config.failures++;
-      await save(config);
+      // Wait for Chromium without spending the publication process retry budget.
+      await recordFailure(config,"browser",true);
       await sleep(15000);
       continue;
+    }
+    if(config.failure){
+      delete config.failure;
+      await save(config);
     }
     const child=spawn(process.execPath,["scripts/publications.ts","--live"],{
       env:{...process.env,MAX26_DEADLINE:String(config.end)},stdio:["pipe","inherit","inherit"]
@@ -68,13 +79,20 @@ async function supervise(config:Config) {
     child.stdin.end(config.payload);
     const [code,signal]=await once(child,"exit");
     if(code===0){
+      if(config.failures){
+        config.failures=0;
+        await save(config);
+      }
       await sleep(1000);
       continue;
     }
-    if(code!==75 && signal!=="SIGKILL") return;
-    config.failures++;
-    await save(config);
-    console.log(formatTime(Date.now()),"Восстановление",config.failures);
+    const reason=code===75?"timeout":signal==="SIGKILL"?"killed":"exit";
+    const latest=await state();
+    config.failures=consecutiveFailures(config.failures,current,latest);
+    const retry=reason!=="exit" && config.failures<failureLimit &&
+      canRecover(latest,config.end,Date.now()) && !await stopped();
+    await recordFailure(config,reason,retry);
+    if(!retry) return;
     await sleep(15000);
   }
 }
@@ -105,8 +123,8 @@ async function main(){
       console.log(managed?"Круглосуточно":"Начало "+formatTime(start)+" Остановка "+formatTime(end));
       return;
     }
-    if(await exists(configPath)){
-      const config:Config=JSON.parse(await readFile(configPath,"utf8"));
+    if(await exists(workerPath)){
+      const config:Config=JSON.parse(await readFile(workerPath,"utf8"));
       const current=await state();
       config.payload=await managedPayload(config.payload,current);
       // A scheduler saved before the continuous mode changes to it on its first start.
@@ -115,9 +133,9 @@ async function main(){
         config.end=forever;
         await save(config);
       }
-      // Only a manual resume may reset the retry budget after the browser has recovered.
-      if(process.argv.includes("--resume")&&config.failures>=3){
-        if(!canRecover(current,config.end,Date.now())||!await browserReady()) return;
+      // A manual resume starts a new streak after the retry limit.
+      if(process.argv.includes("--resume")&&config.failures>=failureLimit){
+        if(!canRecover(current,config.end,Date.now())) return;
         config.failures=0;
         await save(config);
       }

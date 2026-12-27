@@ -25,9 +25,9 @@ export function AutopostCard({report,now,online}:Props) {
   const today=entries.filter(e=>e.state==="confirmed"&&dayStart(e.at)===dayStart(now));
   const status=progress.pending?"Нужна сверка":item.status==="draft"?"Черновик":
     !active?"На паузе":paused?"Общая пауза":stopped?"Планировщик остановлен":
-    busy?"Готовим пост":progress.error?"Ошибка подготовки":timing.reserved?"Ждём ежедневный пост":
+    report.workerFailure?"Восстановление":busy?"Готовим пост":progress.error?"Ошибка подготовки":timing.reserved?"Ждём ежедневный пост":
     !scheduleState(item,now).open?"Вне расписания цикла":timing.nextAt>now?"Ожидает отправки":"Работает";
-  const enabled=active&&!paused&&!stopped&&!progress.pending;
+  const enabled=active&&!paused&&!stopped&&!progress.pending&&!report.workerFailure;
   const label=item.status==="draft"?"Запустить автопостинг":"Продолжить автопостинг";
   const start=async()=>{
     const saved=await admin.execute("autopostStart",{});
@@ -35,7 +35,7 @@ export function AutopostCard({report,now,online}:Props) {
     return saved;
   };
   return <PublicationCard title="Автопостинг" subtitle={item.target.name} initial="А"
-    status={status} tone={progress.pending||progress.error?"danger":enabled?"success":"neutral"}
+    status={status} tone={progress.pending||progress.error?"danger":active&&report.workerFailure?"warning":enabled?"success":"neutral"}
     metrics={[{label:"Постов сегодня",value:today.length},{label:"Следующая позиция",value:(progress.slot+1)+" из "+item.cycle.length}]}
     progress={{label:"Цикл публикаций",value:progress.slot,max:item.cycle.length}}
     timer={enabled && Number.isFinite(timing.nextAt) ? {

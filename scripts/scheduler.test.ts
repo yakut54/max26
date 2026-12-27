@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { schedule, nextPassAt, countAfter, restorePublication, updateThresholds, type State } from "./scheduler.ts";
 import { report } from "./history.ts";
 import { continuous, prepend, reachedThreshold, accumulate, firstPublicationCount } from "./chat-history.ts";
-import { canRecover, workWindow } from "./recovery.ts";
+import { canRecover, consecutiveFailures, workWindow } from "./recovery.ts";
+import { migrate } from "./dual.ts";
 import { prohibitsLinks } from "./pinned-rules.ts";
 
 test("first publication counts incoming messages excluding our advertisements",()=>{
@@ -74,6 +75,21 @@ test("lowering the range changes only out-of-range thresholds and keeps counts",
   assert.deepEqual(state.checks["1"],{reason:"ready",at:200,count:28});
   updateThresholds(state,rules.messagesBetweenPublications,()=>25);
   assert.equal(state.history["1"].threshold,27);
+});
+test("only failures without progress count towards the recovery limit",()=>{
+  const before=initial();
+  const material={version:"one",text:"",mime:""};
+  migrate(before,material,{...material,version:"two"});
+  const after=structuredClone(before);
+  assert.equal(consecutiveFailures(2,before,after),3);
+  after.dual!.first.cursor++;
+  assert.equal(consecutiveFailures(2,before,after),1);
+  after.dual!.first.cursor=0;
+  after.dual!.second.pass++;
+  assert.equal(consecutiveFailures(2,before,after),1);
+  after.dual!.second.pass--;
+  after.journal=[{chatId:"1",at:100,key:"sent",threshold:25,source:"confirmed"}];
+  assert.equal(consecutiveFailures(2,before,after),1);
 });
 test("recovery keeps the original cutoff and never retries an uncertain send",()=>{
   const now=Date.parse("2026-12-25T06:00:00+07:00");

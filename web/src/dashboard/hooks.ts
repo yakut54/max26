@@ -43,7 +43,7 @@ export function useReport(): Feed {
 export function useControl(data: Report | null, campaign: number | "all" = 1) {
   const [requested, setRequested] = useState<Action | null>(null);
   const notify = useToast();
-  const resumed = data?.pause === false && data.workerOnline !== false && data.pausedAt == null;
+  const resumed = data?.pause === false && data.workerOnline !== false && !data.workerFailure && data.pausedAt == null;
   useEffect(() => {
     if (requested === "pause" ? data?.pause === true : requested === "resume" && resumed) {
       setRequested(null);

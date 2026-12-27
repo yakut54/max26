@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Badge,
+  Banner,
   Button,
   Countdown,
   DateTimePicker,
@@ -17,7 +18,7 @@ import {
 import { useNow } from "../lib/hooks.ts";
 import { clock, dayStamp, stamp } from "../lib/format.ts";
 import { dayOf } from "../lib/calendar.ts";
-import { needsReview } from "./control.ts";
+import { failureNotice, isActive, needsReview } from "./control.ts";
 import { PublicationCard, PublicationControl } from "./PublicationCard.tsx";
 import { useControl, useMailingControl, useReport } from "./hooks.ts";
 import {
@@ -95,11 +96,7 @@ function CampaignCard({
     report.pending &&
     !needsReview(report) &&
     (report.dual?.pending ?? 1) === id;
-  const running =
-    enabled &&
-    report.run?.status === "running" &&
-    report.run.end > now &&
-    report.workerOnline !== false;
+  const running = enabled && isActive(report, now);
   const current =
     running &&
     !locked &&
@@ -578,6 +575,9 @@ export function Dashboard() {
           )}
           {page === "Обзор" && (
             <>
+              {online && report.workerFailure && !needsReview(report) && (
+                <Banner tone="warning">{failureNotice(report)}</Banner>
+              )}
               {unavailable > 0 && (
                 <Button
                   variant="plain"

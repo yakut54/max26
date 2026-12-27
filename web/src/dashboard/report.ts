@@ -62,6 +62,7 @@ export type Report = {
   chats: ChatReport[];
   pause?: boolean;
   workerOnline?: boolean;
+  workerFailure?: import("../../../scripts/worker-status.ts").WorkerFailure;
 };
 
 export type FeedEvent = {

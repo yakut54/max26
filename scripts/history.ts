@@ -9,6 +9,7 @@ import { postRef, validPostUrl } from "./post-ref.ts";
 import { queue, queues } from "./dual.ts";
 import type { Catalog } from "./admin-model.ts";
 import { autoReport } from "./autopost-store.ts";
+import { workerPath, type WorkerFailure } from "./worker-status.ts";
 
 export const statePath = "/profile/max26-publications-Y.json";
 
@@ -75,6 +76,9 @@ async function follow() {
         socket.once("connect",()=>{ socket.destroy(); resolve(true); });
         socket.once("error",()=>resolve(false));
       });
+      const workerFailure = await readFile(workerPath,"utf8")
+        .then(raw => (JSON.parse(raw) as {failure?:WorkerFailure}).failure)
+        .catch(() => undefined);
       const links=new Map<string,string>();
       if(config){
         const result=await db.query("SELECT ref,url FROM max26_post_link WHERE workspace=$1",[workspace]);
@@ -85,7 +89,7 @@ async function follow() {
       const current=activity?.revision===config?.revision?activity:undefined;
       const auto=config?.autopost && await autoReport(config.autopost,
         !!current?.busy && workerOnline,current?.error,current?.retryAt);
-      console.log(state ? JSON.stringify({...report(state,config,links),pauses,pause,pauseSecond,pauseAll,workerOnline,auto}) : "null");
+      console.log(state ? JSON.stringify({...report(state,config,links),pauses,pause,pauseSecond,pauseAll,workerOnline,workerFailure,auto}) : "null");
       previous = version;
       lastUpdate = Date.now();
     }
