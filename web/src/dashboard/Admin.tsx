@@ -16,6 +16,7 @@ import { stamp } from "../lib/format.ts";
 import styles from "./Admin.module.css";
 import { ScheduleFields, TimeWindowFields } from "./ScheduleFields.tsx";
 import { ChatTargets } from "./ChatTargets.tsx";
+import { ChatPages } from "./ChatPages.tsx";
 import { useMailingControl } from "./hooks.ts";
 import { PublicationControl } from "./PublicationCard.tsx";
 import type { Report } from "./report.ts";
@@ -129,6 +130,8 @@ function Editor({
     end: campaign.end ?? defaultWindow.end,
   });
   const [item, setItem] = useState(original);
+  const [formVersion, setFormVersion] = useState(0);
+  const [closing, setClosing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [addedUrl, setAddedUrl] = useState("");
   const added = config.chats.find(chat => chat.url === addedUrl);
@@ -156,10 +159,17 @@ function Editor({
     setItem((prev) => ({ ...prev, ...patch }));
   const src = banner ? image : item.version && !removeBanner ? "/banner/" + item.version : "";
   const active = item.status === "active";
-  const changed = !item.id || !!banner || removeBanner ||
+  const changed = !!banner || removeBanner ||
     editableFields.some(key => item[key] !== original[key]) ||
     !sameSelection(item.targets,original.targets) || !sameSelection(item.muted,original.muted);
   const canSave = changed && !busy && !error && (!!src || (!banner && !!item.id));
+  function discard() {
+    setItem(original);
+    setHours(original.min % 60 === 0 && original.max % 60 === 0);
+    setBanner(null);
+    setRemoveBanner(false);
+    setFormVersion(version=>version+1);
+  }
   async function changeChat(action:"chat"|"verify"|"approve", chat:ChatEdit) {
     if(!await execute(action,{revision,chat})) return;
     setRevision(revision+1);
@@ -182,6 +192,7 @@ function Editor({
   return (
     <>
     <form
+      key={formVersion}
       onSubmit={async (event) => {
         event.preventDefault();
         if (!canSave) return;
@@ -191,7 +202,7 @@ function Editor({
     >
       <Row className={styles.line}>
         <Heading level={2}>{item.id ? "Редактирование рассылки" : "Новая рассылка"}</Heading>
-        <Button onClick={cancel}>Отмена</Button>
+        <Button onClick={()=>changed?setClosing(true):cancel()}>Закрыть</Button>
       </Row>
       <Grid columns="editor" className={styles.editorGrid}>
         <Card as="div" className={styles.form}>
@@ -276,14 +287,15 @@ function Editor({
           <Button onClick={()=>setAddedUrl("")}>Закрыть</Button>
         </Banner>}
       </ChatTargets>
-      <SaveBar>
+      {changed && <SaveBar onDiscard={discard}>
         <Button variant={removeBanner ? "danger" : "primary"} type="submit" disabled={!canSave}>
-          {removeBanner || replacing ? actionLabel : active
-            ? "Применить к активной рассылке"
-            : "Сохранить черновик"}
+          Сохранить
         </Button>
-        <Button onClick={cancel}>Отмена</Button>
-      </SaveBar>
+      </SaveBar>}
+      {closing && <ConfirmDialog title="Закрыть без сохранения?" confirmLabel="Закрыть без сохранения"
+        onConfirm={async()=>{cancel();return true;}} onCancel={()=>setClosing(false)}>
+        <p>Несохранённые изменения рассылки будут потеряны.</p>
+      </ConfirmDialog>}
       {confirming && <ConfirmDialog
         title={removeBanner ? "Удалить баннер?" : "Заменить баннер?"}
         confirmLabel={actionLabel}
@@ -511,6 +523,7 @@ export function ChatSettings({ config,archive,onArchiveChange }: { config: Catal
         <Input
           value={query}
           onChange={setQuery}
+          clearable
           placeholder="Поиск по названию"
           aria-label="Найти площадку"
         />
@@ -531,7 +544,8 @@ export function ChatSettings({ config,archive,onArchiveChange }: { config: Catal
           if(await admin.execute("chat",{chat,revision:chat.revision})) setEdit(undefined);
         }} onCancel={()=>setEdit(undefined)}/>}
       {!items.length&&<p>{review?"Нет чатов для проверки":"Чаты не найдены"}</p>}
-      {items.map((chat) => {
+      <ChatPages key={JSON.stringify([query,review])} items={items} pageSize={4}>
+      {rows=>rows.map((chat) => {
         const check = chat.check;
         const allowed = permitted(chat);
         const action = (name: string) => admin.execute(name, { chat });
@@ -630,6 +644,7 @@ export function ChatSettings({ config,archive,onArchiveChange }: { config: Catal
           </Card>
         );
       })}
+      </ChatPages>
     </Panel>
   );
 }

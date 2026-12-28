@@ -144,7 +144,7 @@ function SourceFields({item,update,onSearchChange,searchDisabled}:Pick<Props,"on
       ? <Switch ref={control} checked={!item.paused} disabled={searchDisabled}
           onChange={changeSearch}>Искать объявления</Switch>
       : <Checkbox checked={!item.paused} onChange={value=>update({paused:!value})}>Искать объявления</Checkbox>}
-    <small>{onSearchChange?"Изменение сохраняется сразу.":"Нажмите «Сохранить настройки», чтобы применить изменения."}</small>
+    <small>{onSearchChange?"Изменение сохраняется сразу.":"Нажмите «Сохранить», чтобы применить изменения."}</small>
     <NumberInput label="Искать среди последних загруженных сообщений" min={1} max={100} value={item.limit??25}
       onChange={value=>{if(typeof value==="number" && Number.isInteger(value) && value>=1 && value<=100)update({limit:value});}}/>
   </Disclosure>;

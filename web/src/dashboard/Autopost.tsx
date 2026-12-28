@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Banner, Button, Card, ConfirmDialog, Countdown, NumberInput, Grid, Heading, Link, Progress, Row, SaveBar, Select, Stack } from "../ui/index.ts";
 import { autoTiming, dayStart, kindLabels, maxPostsPerCycle, maxPeriodHours, cycleInterval, type Autopost, type Kind } from "../../../scripts/autopost-model.ts";
-import { scheduleLabel, scheduleState, windowLength } from "../../../scripts/admin-model.ts";
+import { scheduleLabel, scheduleState, windowLength, windowMinutes } from "../../../scripts/admin-model.ts";
 import { formatCountdown, stamp } from "../lib/format.ts";
 import { PublicationCard, PublicationControl } from "./PublicationCard.tsx";
 import { Panel, useAdmin } from "./Admin.tsx";
@@ -73,29 +73,44 @@ const hourOptions=Array.from({length:maxPeriodHours},(_,index)=>{
   return {value:String(hours),label:hours+" "+(hours===1?"час":hours===5?"часов":"часа")};
 });
 
+function settingsOf(item:Autopost) {
+  const {start,end}=windowMinutes(item);
+  return {
+    schedule:{start,end,startsAt:item.startsAt,endsAt:item.endsAt},
+    periodHours:item.periodHours??1,
+    cycle:item.cycle,
+    links:item.links,
+    sources:item.sources.map(source=>({
+      id:source.id,name:source.name,paused:!!source.paused,limit:source.limit??25,
+    })),
+  };
+}
+
 export function AutopostPanel({report,now,online}:Props) {
   const config=report.config!;
   const item=config.autopost!;
   const auto=report.auto!;
   const admin=useAdmin(config);
-  const [draft,setDraft]=useState<Autopost>();
+  const [draft,setDraft]=useState<{original:Autopost;item:Autopost;revision:number}>();
   const [saved,setSaved]=useState<{item:Autopost;revision:number}>();
-  const [revision,setRevision]=useState(config.revision);
   const [resolution,setResolution]=useState<"autopostConfirm"|"autopostCancel">();
   const [smaller,setSmaller]=useState<number>();
   const [sizeInput,setSizeInput]=useState<number|"">();
   const [expanded,setExpanded]=useState(false);
   const pending=auto.progress.pending;
   const waiting=saved?.revision===config.revision;
-  const edited=draft??(waiting?saved.item:item);
+  const current=waiting?saved.item:item;
+  const edited=draft?.item??current;
+  const revision=draft?.revision??config.revision;
   const used=new Set(auto.entries.filter(e=>e.state!=="cancelled"&&dayStart(e.at)===dayStart(now)).map(e=>e.source));
   const update=(patch:Partial<Autopost>)=>{
-    if(!draft) setRevision(config.revision);
-    setDraft({...edited,...patch});
+    const original=draft?.original??current;
+    const next={...edited,...patch};
+    const changed=JSON.stringify(settingsOf(next))!==JSON.stringify(settingsOf(original));
+    setDraft(changed?{original,item:next,revision}:undefined);
   };
   const save=async(settings:Autopost)=>{
-    const {start,end,startsAt,endsAt,cycle,sources,links,periodHours}=settings;
-    if(await admin.execute("autopostSettings",{revision:draft?revision:config.revision,schedule:{start,end,startsAt,endsAt},cycle,sources,links,periodHours})){
+    if(await admin.execute("autopostSettings",{revision,...settingsOf(settings)})){
       setSaved({item:settings,revision:config.revision});
       setDraft(undefined);
     }
@@ -147,7 +162,7 @@ export function AutopostPanel({report,now,online}:Props) {
         <Card title="Материалы на сегодня">
           <span>Картинки из images · {materialCount(auto.usedPictures,auto.pictures)}</span>
           <AutopostList title={"Ссылки · "+materialCount(usedLinks,edited.links.length)}
-            type="link" revision={draft?revision:config.revision}
+            type="link" revision={revision}
             entries={edited.links.map(url=>({url,name:"Пост",status:used.has(url)?"Использован":"Доступен"}))}
             onChange={rows=>update({links:rows.map(row=>row.url)})}/>
           <Link href={item.greeting} target="_blank" rel="noreferrer">Приветствие · 08:02 по Новосибирску</Link>
@@ -180,7 +195,7 @@ export function AutopostPanel({report,now,online}:Props) {
           <small>Если материал закончился, планировщик выберет другой доступный пост.</small>
         </Card>
         <Card title="Источники объявлений">
-          <AutopostList type="source" revision={draft?revision:config.revision} title={"Чаты · "+edited.sources.length}
+          <AutopostList type="source" revision={revision} title={"Чаты · "+edited.sources.length}
             onSearchChange={draft?undefined:(id,enabled)=>save({...edited,
               sources:edited.sources.map(source=>source.id===id?{...source,paused:!enabled}:source)})}
             searchDisabled={!online||auto.busy||!!pending||waiting}
@@ -202,9 +217,8 @@ export function AutopostPanel({report,now,online}:Props) {
         </Card>
       </Stack>
     </Grid>
-    {draft && <SaveBar>
-      <Button variant="primary" disabled={!online||auto.busy||admin.busy||!!pending||waiting} onClick={()=>save(edited)}>Сохранить настройки</Button>
-      <Button onClick={()=>setDraft(undefined)}>Отмена</Button>
+    {draft && <SaveBar onDiscard={()=>setDraft(undefined)}>
+      <Button variant="primary" disabled={!online||auto.busy||admin.busy||!!pending||waiting} onClick={()=>save(edited)}>Сохранить</Button>
     </SaveBar>}
     {resolution && pending && <ConfirmDialog title="Подтвердить результат?" confirmLabel={resolution==="autopostConfirm"?"Пост опубликован":"Поста нет"}
       onCancel={()=>setResolution(undefined)} onConfirm={async()=>{

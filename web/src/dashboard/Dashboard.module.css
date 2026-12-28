@@ -21,6 +21,10 @@
 .alert{background:var(--color-danger-soft);color:var(--color-danger-text);border-radius:12px;font-weight:600}
 .tools{flex-wrap:wrap;margin-bottom:16px;gap:12px}
 .tools>div{flex:1;min-width:200px}
+.chatPages{scroll-margin-top:16px;min-width:0}
+.chatPages>nav:first-child{margin:12px 0}
+.chatPages>nav:last-child{margin-top:16px}
+.chatPages .list>p{padding:16px 20px;margin:0}
 .columns,.chat,.entry summary{display:grid;grid-template-columns:1.5fr .8fr 1fr 1fr;gap:18px;padding:16px 20px;align-items:center}
 .columns{background:var(--color-surface-sunken);border-radius:16px 16px 0 0;font-size:14px}
 .chat,.entry+.entry{border-top:1px solid var(--color-border)}

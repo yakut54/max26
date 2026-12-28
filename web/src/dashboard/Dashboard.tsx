@@ -32,6 +32,7 @@ import type { Check, ChatReport, Report } from "./report.ts";
 import styles from "./Dashboard.module.css";
 
 import { Mailings, ChatSettings } from "./Admin.tsx";
+import { ChatPages } from "./ChatPages.tsx";
 import { AutopostCard, AutopostPanel } from "./Autopost.tsx";
 import { EventLog } from "./EventLog.tsx";
 import { pageUrl, pages, useDashboardNavigation } from "./navigation.ts";
@@ -719,7 +720,8 @@ export function Dashboard() {
                   ]}
                 />
               </div>
-              <section
+              <ChatPages key={JSON.stringify([query,filter])} items={chats} pageSize={8}>
+                {rows => <section
                 className={styles.list}
                 aria-label="Чаты"
                 style={{ "--count": campaigns.length } as React.CSSProperties}
@@ -731,7 +733,7 @@ export function Dashboard() {
                     <b key={id}>Рассылка {id}</b>
                   ))}
                 </div>
-                {chats.map((chat) => (
+                {rows.map((chat) => (
                   <ChatRow
                     key={chat.id}
                     chat={chat}
@@ -740,7 +742,8 @@ export function Dashboard() {
                   />
                 ))}
                 {!chats.length && <p>Чатов с такими условиями нет.</p>}
-              </section>
+                </section>}
+              </ChatPages>
             </>
           )}
           {page === "Журнал" && (

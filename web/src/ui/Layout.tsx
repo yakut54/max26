@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Button } from "./Button.tsx";
 import styles from "./Layout.module.css";
 
 type LayoutProps = {children:ReactNode; className?:string};
@@ -17,6 +18,9 @@ export function Row({children,className,spread=false}:LayoutProps & {spread?:boo
   return <div className={[styles.row,spread&&styles.spread,className].filter(Boolean).join(" ")}>{children}</div>;
 }
 
-export function SaveBar({children}:LayoutProps) {
-  return <Row className={styles.saveBar}>{children}</Row>;
+export function SaveBar({children,onDiscard}:LayoutProps & {onDiscard:()=>void}) {
+  return <Row className={styles.saveBar}>
+    {children}
+    <Button onClick={onDiscard}>Отменить изменения</Button>
+  </Row>;
 }
