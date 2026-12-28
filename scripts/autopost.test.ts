@@ -159,6 +159,23 @@ test("the cycle uses its period after restart and ignores fixed daily posts",()=
   assert.equal(autoProgress([entry(0,sent)],7).nextAt,sent+cycleInterval(7,1));
 });
 
+test("seven posts in three hours keep the same spacing when the order repeats",()=>{
+  const settings={...config,cycle:config.cycle.slice(0,7),periodHours:3,banner:undefined};
+  const history:AutoEntry[]=[];
+  const spacing=1542858;
+  let now=time("10:00:00");
+  for(let index=0;index<21;index++){
+    const progress=autoProgress(history,settings.cycle.length,settings.periodHours);
+    assert.equal(progress.slot,index%7);
+    assert.equal(autoTiming(settings,progress,now,0).due,true);
+    history.unshift(entry(progress.slot,now));
+    now+=spacing;
+    const next=autoProgress(history,settings.cycle.length,settings.periodHours);
+    assert.equal(next.nextAt,now);
+    assert.equal(autoTiming(settings,next,now-1,0).due,false);
+  }
+});
+
 test("only whole periods of one to five hours are valid",()=>{
   for(const value of [1,2,3,4,5]) assert.equal(validatePeriodHours(value),value);
   for(const value of [0,6,1.5,NaN,Infinity]) assert.throws(()=>validatePeriodHours(value));
