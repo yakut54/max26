@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Button, Checkbox, Disclosure, Link, NumberInput, Row, Stack, Textarea, useToast } from "../ui/index.ts";
+import { Button, Checkbox, Disclosure, Link, NumberInput, Pagination, Row, Stack, Textarea, useToast } from "../ui/index.ts";
+import { slicePage } from "../lib/pagination.ts";
 import styles from "./Autopost.module.css";
 import type { Source } from "../../../scripts/autopost-model.ts";
 
@@ -9,6 +10,7 @@ type Props = {
   title:string; type:"link"|"source"; entries:Entry[]; revision:number;
   onChange:(entries:Entry[])=>void;
 };
+const linksPerPage = 10;
 
 export function AutopostList({title,type,entries,revision,onChange}:Props) {
   const [edit,setEdit]=useState<number|null>(null);
@@ -17,7 +19,9 @@ export function AutopostList({title,type,entries,revision,onChange}:Props) {
   const notify=useToast();
   const [busy,setBusy]=useState(false);
   const [drag,setDrag]=useState<number|null>(null);
+  const [page,setPage]=useState(1);
   const source=type==="source";
+  const visible=source ? {rows:entries,start:0,page:1,pages:1} : slicePage(entries,page,linksPerPage);
   function start(index:number) {
     setEdit(index);
     setInput(entries[index]?.url??"");
@@ -66,37 +70,50 @@ export function AutopostList({title,type,entries,revision,onChange}:Props) {
     const rows=checked.map(item=>({url:item.url!,name:item.name??"Пост",source:source?
       {...entries[edit]?.source,id:item.id!,name:item.name!}:undefined}));
     next.splice(edit===-1?next.length:edit,edit===-1?0:1,...rows);
+    if(!source && edit===-1) setPage(Math.ceil(next.length/linksPerPage));
     onChange(next);
     setEdit(null);
   }
   const editor = <Stack className={styles.review}>
-    <Textarea autoFocus label={source||edit!==-1?"Ссылка MAX":"Ссылки MAX, по одной в строке"} value={input} disabled={busy}
+    <Textarea autoFocus label={source?"Ссылка MAX":edit===-1?"Ссылки MAX, по одной в строке":"Пост "+(edit!+1)+" · Ссылка MAX"} value={input} disabled={busy}
       onChange={value=>{setInput(value);setChecked([]);}}/>
     {checked.map(item=><small key={item.url}>{source?item.name:(item.text?.slice(0,200)||"Без подписи")+" · Фото "+item.photoCount}</small>)}
     <Row><Button loading={busy} onClick={check}>Проверить в MAX</Button>
       <Button disabled={busy||!checked.length} onClick={accept}>Применить к списку</Button>
       <Button disabled={busy} onClick={()=>setEdit(null)}>Отмена</Button></Row>
   </Stack>;
-  return <Disclosure title={title}>
+  return <Disclosure title={title} className={styles.list}>
     <Stack>
       <Button disabled={edit!==null} onClick={()=>start(-1)}>{source?"Добавить источник":"Добавить ссылки"}</Button>
       {edit===-1 && editor}
-      {entries.map((entry,index)=><div className={styles.entry} key={entry.url} draggable={source && edit===null}
+      {!source && edit!==null && edit>=0 && editor}
+      <div className={source?styles.sources:styles.links}>
+      {visible.rows.map((entry,offset)=>{
+        const index=visible.start+offset;
+        const label=source?entry.name:"Пост "+(index+1);
+        return <div className={source?styles.entry:styles.post} key={entry.url} draggable={source && edit===null}
         onDragStart={()=>setDrag(index)} onDragEnd={()=>setDrag(null)} onDragOver={event=>{if(drag!==null)event.preventDefault();}}
         onDrop={event=>{event.preventDefault();if(drag!==null)move(drag,index);setDrag(null);}}>
-        <Row spread><Link href={entry.url} target="_blank" rel="noreferrer">{source?entry.name:"Пост "+(index+1)}</Link><small>{entry.status}</small></Row>
+        <Row spread><Link href={entry.url} target="_blank" rel="noreferrer">{label}</Link><small>{entry.status}</small></Row>
         <Row>
-          <Button size="sm" disabled={edit!==null} onClick={()=>start(index)}>Изменить</Button>
-          <Button size="sm" disabled={edit!==null} onClick={()=>onChange(entries.filter((_,i)=>index!==i))}>Удалить</Button>
+          <Button size="sm" aria-label={"Изменить · "+label} disabled={edit!==null} onClick={()=>start(index)}>Изменить</Button>
+          <Button size="sm" aria-label={"Удалить · "+label} disabled={edit!==null} onClick={()=>{
+            const next=entries.filter((_,i)=>index!==i);
+            if(!source) setPage(Math.min(visible.page,Math.max(1,Math.ceil(next.length/linksPerPage))));
+            onChange(next);
+          }}>Удалить</Button>
           {source && <>
             <Button size="sm" disabled={edit!==null||index===0} onClick={()=>move(index,index-1)}>Выше</Button>
             <Button size="sm" disabled={edit!==null||index===entries.length-1} onClick={()=>move(index,index+1)}>Ниже</Button>
           </>}
         </Row>
-        {edit===index && editor}
+        {source && edit===index && editor}
         {entry.source && <SourceFields item={entry.source} update={patch=>onChange(entries.map((row,i)=>
           i===index?{...row,source:{...entry.source!,...patch}}:row))}/>}
-      </div>)}
+      </div>})}
+      </div>
+      {visible.pages>1 && edit===null && <Pagination compact ariaLabel="Страницы ссылок"
+        page={visible.page} pageSize={linksPerPage} total={entries.length} onChange={setPage}/>}
     </Stack>
   </Disclosure>;
 }

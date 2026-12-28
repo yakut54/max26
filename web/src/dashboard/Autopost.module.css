@@ -1,8 +1,21 @@
-.links li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.source:not(:last-child) { padding-bottom: 12px; border-bottom: 1px solid var(--color-border); }
-.source a { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .actions button { min-height: 42px; }
-.links { display: grid; gap: 10px; padding: 0; }
+.list { container-type: inline-size; }
+.sources, .links { display: grid; gap: 10px; min-width: 0; }
+.links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.post { display: grid; gap: 5px; padding: 9px 10px; background: var(--color-surface-sunken); border: 1px solid var(--color-border); border-radius: 12px; }
+.post > div { gap: 6px; }
+.post > div:last-child > button { flex: 1; padding-inline: 6px; min-height: var(--control-height-sm); }
+.post > div:first-child > a { font-weight: 600; }
+.post > div:first-child > small { font-size: 12px; }
+.post > div:last-child > button:last-child { color: var(--color-danger-text); }
+.post > div:last-child > button:last-child:hover:not(:disabled) { background: var(--color-danger-soft); }
+.post > div:last-child > button:disabled { color: var(--color-text-muted); }
+@container (max-width: 429px) {
+  .links { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .post > div:last-child > button { min-height: var(--control-height); }
+}
 .review { padding-top: 12px; border-top: 1px solid var(--color-border); }
 .review p { margin: 0; }
 @media(max-width:760px) {

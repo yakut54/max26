@@ -1,4 +1,7 @@
 .pagination{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;padding:12px 20px;border-top:1px solid var(--color-border-light)}
+.compact{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap}
+.compact .pages{max-width:100%;flex-wrap:wrap}
+.compact .page{min-width:30px;padding:0 5px}
 .range{font-size:13.5px;color:var(--color-text-muted);font-variant-numeric:tabular-nums}
 .pages{display:flex;align-items:center;gap:2px}
 .page{min-width:34px;height:34px;padding:0 8px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:14px;font-weight:600;color:var(--color-text-muted);cursor:pointer;font-variant-numeric:tabular-nums;transition:background-color var(--transition),color var(--transition)}

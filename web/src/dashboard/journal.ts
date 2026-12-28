@@ -1,5 +1,6 @@
 import type { Entry, Report } from "./report.ts";
 import { stamp } from "../lib/format.ts";
+import { slicePage as paginate } from "../lib/pagination.ts";
 
 export type JournalRecord = Entry & {id:string; name:string;auto?:import("../../../scripts/autopost-model.ts").AutoEntry};
 export const journalPageSize = 10;
@@ -28,8 +29,5 @@ export function searchJournal(records:JournalRecord[], chatId:string, query:stri
 }
 
 export function slicePage<T>(items:T[], page:number, size=journalPageSize) {
-  const pages=Math.ceil(items.length/size);
-  const current=Math.max(1,Math.min(page,pages));
-  const start=(current-1)*size;
-  return {page:current,pages,start,rows:items.slice(start,start+size)};
+  return paginate(items,page,size);
 }

@@ -1,6 +1,13 @@
 // Page numbers shown by the pagination component. Pure, so the rules are tested without a DOM.
 export type PageItem = number | "…";
 
+export function slicePage<T>(items:T[], page:number, size:number) {
+  const pages=Math.ceil(items.length/size);
+  const current=Math.max(1,Math.min(page,pages));
+  const start=(current-1)*size;
+  return {page:current,pages,start,rows:items.slice(start,start+size)};
+}
+
 export function pageItems(page:number, pages:number):PageItem[] {
   if(pages<=0) return [];
   if(pages<=7) return Array.from({length:pages},(_,index)=>index+1);
