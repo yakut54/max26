@@ -309,6 +309,7 @@ function Editor({
   );
 }
 
+type ArchiveProps = { archive:boolean; onArchiveChange:()=>void };
 type MailingProps = { report: Report; online: boolean; now: number; locked: boolean };
 
 function MailingActions({report,online,now,locked,item}:MailingProps & {item:Mailing}) {
@@ -319,12 +320,12 @@ function MailingActions({report,online,now,locked,item}:MailingProps & {item:Mai
     onClick={()=>run(button.action)}/> : null;
 }
 
-export function Mailings(props: MailingProps) {
+export function Mailings(props: MailingProps & ArchiveProps) {
   const config=props.report.config!;
   const [removing,setRemoving]=useState<Mailing>();
   const admin = useAdmin(config);
   const [edit, setEdit] = useState<Mailing>();
-  const [archive, setArchive] = useState(false);
+  const {archive,onArchiveChange}=props;
   const start = (item: Mailing) => {
     setEdit(item);
     window.scrollTo(0, 0);
@@ -344,7 +345,7 @@ export function Mailings(props: MailingProps) {
             <Button variant="primary" onClick={() => start(empty)}>
               Создать рассылку
             </Button>
-            <Button onClick={() => setArchive(!archive)}>
+            <Button onClick={onArchiveChange}>
               {archive ? "К рассылкам" : "Архив"}
             </Button>
           </Row>
@@ -437,12 +438,11 @@ export function Mailings(props: MailingProps) {
   );
 }
 
-export function ChatSettings({ config }: { config: Catalog }) {
+export function ChatSettings({ config,archive,onArchiveChange }: { config: Catalog } & ArchiveProps) {
   const admin = useAdmin(config);
   const [edit, setEdit] = useState<ChatEdit & {revision:number;campaignIds:number[]}>();
   const active=config.campaigns.filter(c=>c.status==="active");
   const [query, setQuery] = useState("");
-  const [archive, setArchive] = useState(false);
   const [review, setReview] = useState(false);
   const items = config.chats.filter(
     (c) =>
@@ -468,7 +468,7 @@ export function ChatSettings({ config }: { config: Catalog }) {
           aria-label="Найти площадку"
         />
         {!archive&&<Button onClick={()=>setReview(!review)}>{review?"Все чаты":"Нужна проверка"}</Button>}
-        <Button onClick={() => {setArchive(!archive);setReview(false)}}>
+        <Button onClick={() => {onArchiveChange();setReview(false)}}>
           {archive ? "К площадкам" : "Архив"}
         </Button>
         <Link

@@ -34,6 +34,7 @@ import styles from "./Dashboard.module.css";
 import { Mailings, ChatSettings } from "./Admin.tsx";
 import { AutopostCard, AutopostPanel } from "./Autopost.tsx";
 import { EventLog } from "./EventLog.tsx";
+import { pageUrl, pages, useDashboardNavigation } from "./navigation.ts";
 import { kindLabels } from "../../../scripts/autopost-model.ts";
 import {
   crossesMidnight,
@@ -44,8 +45,6 @@ import {
   windowLabel,
 } from "../../../scripts/admin-model.ts";
 
-const pages = ["Обзор", "Рассылки", "Автопостинг", "Чаты", "Журнал"] as const;
-type Page = (typeof pages)[number];
 function active(report?: Report | null) {
   return (
     report?.config?.campaigns
@@ -437,7 +436,8 @@ export function Dashboard() {
     report?.config?.chats.filter(
       (c) => !c.archived && !c.disabled && !permitted(c),
     ).length ?? 0;
-  const [manage, setManage] = useState(false);
+  const {route,navigate,filterJournal}=useDashboardNavigation();
+  const {page,manage,events,archive,chatId,campaign,date,number}=route;
   const online = feed.online && !feed.lost;
   const globalControl = useControl(
     report && online
@@ -460,35 +460,14 @@ export function Dashboard() {
     report.run?.status === "running"
   );
   const globalAction = report?.pauseAll ? "resume" : "pause";
-  const [page, setPage] = useState<Page>("Обзор");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
-  const [chatId, setChatId] = useState("");
-  const [campaign, setCampaign] = useState("");
-  const [date, setDate] = useState<number>();
-  const [number, setNumber] = useState(1);
-  const [events, setEvents] = useState(false);
-  const navigate = (target: Page, id = "") => {
-    setPage(target);
-    setEvents(false);
-    setChatId(id);
-    setQuery("");
-    setFilter("");
-    setCampaign("");
-    setDate(undefined);
-    setNumber(1);
-    window.scrollTo(0, 0);
-  };
   const records = report ? buildRecords(report) : [];
   const latest = records.find(
     (record) =>
       record.source === "confirmed" &&
       (!record.auto || record.auto.state === "confirmed"),
   );
-  const openAutoJournal = () => {
-    navigate("Журнал");
-    setCampaign("auto");
-  };
   const showAuto = !!report?.config?.autopost && !!report.auto;
   const attempts =
     (!campaign || campaign === "auto") &&
@@ -546,7 +525,11 @@ export function Dashboard() {
               variant="plain"
               key={name}
               aria-current={page === name ? "page" : undefined}
-              onClick={() => navigate(name)}
+              onClick={() => {
+                setQuery("");
+                setFilter("");
+                navigate(pageUrl(name));
+              }}
             >
               {name}
             </Button>
@@ -572,7 +555,7 @@ export function Dashboard() {
             <Button
               variant="plain"
               className={styles.alert}
-              onClick={() => navigate("Журнал", report.pending)}
+              onClick={() => navigate(pageUrl("Журнал",{chatId:report.pending}))}
             >
               Нужна сверка ·{" "}
               {report.chats.find((chat) => chat.id === report.pending)?.name} ·
@@ -589,8 +572,7 @@ export function Dashboard() {
                   variant="plain"
                   className={styles.alert}
                   onClick={() => {
-                    setManage(true);
-                    navigate("Чаты");
+                    navigate("#chats/manage");
                   }}
                 >
                   Требуют проверки в MAX · {unavailable}. Открыть управление
@@ -673,9 +655,7 @@ export function Dashboard() {
                   variant="plain"
                   className={styles.last}
                   onClick={() =>
-                    latest.auto
-                      ? openAutoJournal()
-                      : navigate("Журнал", latest.id)
+                    navigate(pageUrl("Журнал",latest.auto?{campaign:"auto"}:{chatId:latest.id}))
                   }
                 >
                   <small>
@@ -693,6 +673,9 @@ export function Dashboard() {
           {page === "Рассылки" &&
             (report.config ? (
               <Mailings
+                key={String(archive)}
+                archive={archive}
+                onArchiveChange={()=>navigate(archive?"#mailings":"#mailings/archive")}
                 report={report}
                 online={online}
                 now={now}
@@ -711,20 +694,21 @@ export function Dashboard() {
             <div className={styles.tools}>
               <Button
                 variant={!manage ? "primary" : "secondary"}
-                onClick={() => setManage(false)}
+                onClick={() => navigate(pageUrl("Чаты"))}
               >
                 Мониторинг
               </Button>
               <Button
                 variant={manage ? "primary" : "secondary"}
-                onClick={() => setManage(true)}
+                onClick={() => navigate("#chats/manage")}
               >
                 Управление чатами
               </Button>
             </div>
           )}
           {page === "Чаты" && manage && report.config && (
-            <ChatSettings config={report.config} />
+            <ChatSettings config={report.config} key={String(archive)} archive={archive}
+              onArchiveChange={()=>navigate(archive?"#chats/manage":"#chats/archive")} />
           )}
           {page === "Чаты" && !manage && (
             <>
@@ -773,7 +757,7 @@ export function Dashboard() {
                     key={chat.id}
                     chat={chat}
                     report={report}
-                    open={() => navigate("Журнал", chat.id)}
+                    open={() => navigate(pageUrl("Журнал",{chatId:chat.id}))}
                   />
                 ))}
                 {!chats.length && <p>Чатов с такими условиями нет.</p>}
@@ -782,8 +766,8 @@ export function Dashboard() {
           )}
           {page === "Журнал" && (
             <div className={styles.tools}>
-              <Button variant={events?"secondary":"primary"} aria-pressed={!events} onClick={()=>setEvents(false)}>Публикации</Button>
-              <Button variant={events?"primary":"secondary"} aria-pressed={events} onClick={()=>setEvents(true)}>События</Button>
+              <Button variant={events?"secondary":"primary"} aria-pressed={!events} onClick={()=>navigate(pageUrl("Журнал"))}>Публикации</Button>
+              <Button variant={events?"primary":"secondary"} aria-pressed={events} onClick={()=>navigate("#journal/events")}>События</Button>
             </div>
           )}
           {page === "Журнал" && events && <EventLog report={report} online={online} />}
@@ -793,10 +777,7 @@ export function Dashboard() {
                 <Select
                   aria-label="Чат"
                   value={chatId}
-                  onChange={(value) => {
-                    setChatId(value);
-                    setNumber(1);
-                  }}
+                  onChange={chatId=>filterJournal({chatId})}
                   options={[
                     { value: "", label: "Все чаты" },
                     ...report.chats.map((chat) => ({
@@ -808,10 +789,7 @@ export function Dashboard() {
                 <Select
                   aria-label="Тип публикации"
                   value={campaign}
-                  onChange={(value) => {
-                    setCampaign(value);
-                    setNumber(1);
-                  }}
+                  onChange={campaign=>filterJournal({campaign})}
                   options={[
                     { value: "", label: "Все публикации" },
                     ...(showAuto
@@ -836,12 +814,9 @@ export function Dashboard() {
                   placeholder="Все даты"
                   aria-label="Дата отправки"
                   value={date}
-                  onChange={(value) => {
-                    setDate(value);
-                    setNumber(1);
-                  }}
+                  onChange={date=>filterJournal({date})}
                 />
-                <Button onClick={() => navigate("Журнал")}>Сбросить</Button>
+                <Button onClick={() => navigate(pageUrl("Журнал"),true)}>Сбросить</Button>
               </div>
               {visits.length > 0 && (
                 <Disclosure
@@ -1054,7 +1029,7 @@ export function Dashboard() {
                 page={journal.page}
                 total={matches.length}
                 pageSize={journalPageSize}
-                onChange={setNumber}
+                onChange={number=>filterJournal({number})}
               />
             </>
           )}
