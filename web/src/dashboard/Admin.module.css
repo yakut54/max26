@@ -12,6 +12,7 @@
 .line>div,.grow{flex:1;min-width:160px}
 form.form{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-card);box-shadow:var(--shadow-card)}
 .item,form.form{margin:14px 0}
+.editorGrid{margin-top:16px}
 .form{gap:16px}
 form.form{display:grid;min-width:0;padding:20px}
 .form small{font-weight:400}

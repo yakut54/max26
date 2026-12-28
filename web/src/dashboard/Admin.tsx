@@ -163,7 +163,7 @@ function Editor({
         <Heading level={2}>{item.id ? "Редактирование рассылки" : "Новая рассылка"}</Heading>
         <Button onClick={cancel}>Отмена</Button>
       </Row>
-      <Grid columns="editor">
+      <Grid columns="editor" className={styles.editorGrid}>
         <Card as="div" className={styles.form}>
           <Input label="Название" required maxLength={100} value={item.name}
             onChange={name => update({ name })} />
