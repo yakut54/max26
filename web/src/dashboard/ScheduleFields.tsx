@@ -1,4 +1,5 @@
-import { Checkbox, DateTimePicker, Heading } from "../ui/index.ts";
+import { useRef } from "react";
+import { Checkbox, DateTimePicker, Heading, RadioGroup } from "../ui/index.ts";
 import { crossesMidnight, defaultWindow, type Schedule } from "../../../scripts/admin-model.ts";
 import styles from "./Admin.module.css";
 
@@ -25,12 +26,19 @@ export function ScheduleFields({item, update}: {item: Schedule; update: (patch: 
   const start = item.start ?? defaultWindow.start;
   const end = item.end ?? defaultWindow.end;
   const limited = start !== end;
+  const previousWindow = useRef(limited ? {start,end} : defaultWindow);
+  const changeMode = (mode:string) => {
+    if(mode==="all"){
+      previousWindow.current={start,end};
+      update({start:0,end:0});
+    }else update(previousWindow.current);
+  };
   return (
     <>
-      <Heading level={3}>Расписание</Heading>
+      <Heading level={3} className={styles.scheduleHeading}>Срок действия</Heading>
       <Checkbox checked={item.startsAt !== undefined}
-        onChange={on => update({ startsAt: on ? nextQuarter() : undefined })}>
-        Начать в указанное время
+        onChange={on => update({ startsAt: on ? Math.min(nextQuarter(),(item.endsAt??Infinity)-60000) : undefined })}>
+        Указать дату и время запуска
       </Checkbox>
       {item.startsAt !== undefined && (
         <DateTimePicker kind="datetime" label="Начало действия" value={item.startsAt}
@@ -41,19 +49,16 @@ export function ScheduleFields({item, update}: {item: Schedule; update: (patch: 
         onChange={on => update({ endsAt: on
           ? (item.startsAt ?? nextQuarter()) + month
           : undefined })}>
-        Остановить в указанное время
+        Указать дату и время остановки
       </Checkbox>
       {item.endsAt !== undefined && (
         <DateTimePicker kind="datetime" label="Окончание действия" value={item.endsAt}
           min={item.startsAt === undefined ? undefined : item.startsAt + 60000}
           onChange={endsAt => update({ endsAt })} />
       )}
-      <Checkbox checked={limited}
-        onChange={on => update(on
-          ? { start: defaultWindow.start, end: defaultWindow.end }
-          : { start: 0, end: 0 })}>
-        Отправлять только в указанное время
-      </Checkbox>
+      <Heading level={3} className={styles.scheduleHeading}>Часы отправки каждый день</Heading>
+      <RadioGroup label="Часы отправки каждый день" value={limited?"window":"all"} onChange={changeMode}
+        options={[{value:"all",label:"Круглосуточно"},{value:"window",label:"По часам"}]} />
       {limited && <TimeWindowFields start={start} end={end} update={update} />}
       <small>Новосибирск · UTC+7</small>
     </>

@@ -180,6 +180,7 @@ export function AutopostPanel({report,now,online}:Props) {
         </Card>
         <Card>
           <ScheduleFields item={edited} update={update}/>
+          <small>Приветствие и ежедневный баннер выходят отдельно от этого расписания.</small>
         </Card>
         <Card title="Расход за полное дневное окно">
           {options.map(({value,label})=>{
