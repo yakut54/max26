@@ -12,6 +12,10 @@ import styles from "./Autopost.module.css";
 
 type Props = { report: Report; now:number; online:boolean };
 
+function materialCount(used:number,total:number) {
+  return "Сегодня использовано "+used+" из "+total+" · Осталось "+(total-used);
+}
+
 export function AutopostCard({report,now,online}:Props) {
   const config=report.config!;
   const item=config.autopost!;
@@ -135,8 +139,8 @@ export function AutopostPanel({report,now,online}:Props) {
           </Stack>}
         </Card>
         <Card title="Материалы на сегодня">
-          <span>Картинки из images · {auto.pictures-auto.usedPictures} из {auto.pictures} доступны</span>
-          <AutopostList title={"Ссылки · "+(edited.links.length-usedLinks)+" из "+edited.links.length+" доступны"}
+          <span>Картинки из images · {materialCount(auto.usedPictures,auto.pictures)}</span>
+          <AutopostList title={"Ссылки · "+materialCount(usedLinks,edited.links.length)}
             type="link" revision={draft?revision:config.revision}
             entries={edited.links.map(url=>({url,name:"Пост",status:used.has(url)?"Использован":"Доступен"}))}
             onChange={rows=>update({links:rows.map(row=>row.url)})}/>
