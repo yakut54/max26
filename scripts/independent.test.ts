@@ -1,8 +1,9 @@
 import { test } from "node:test";
+import { editChat } from "./admin.ts";
 import assert from "node:assert/strict";
 import { migrate,queue,type Adapter } from "./dual.ts";
 import { checkCounts } from "./dual-count.ts";
-import { syncQueues,scheduleIndependent } from "./independent.ts";
+import { syncQueues,scheduleIndependent,placementBlock } from "./independent.ts";
 import { initialAutopost } from "./autopost-model.ts";
 import { deleteArchivedCampaign, validateCampaign } from "./catalog.ts";
 import { nextCampaignId } from "./admin-model.ts";
@@ -135,6 +136,53 @@ test("a daily placement limit applies across all mailings",async()=>{
   await run(120000);
   assert.deepEqual(sent,[[1,0]]);
   assert.equal(dual.second.checks["/-1"].reason,"daily_limit");
+});
+test("daily chat setup selects campaigns but does not grant access before verification",()=>{
+  const {config,item}=fixture();
+  const chat=editChat(config,{name:"Новый чат",url:"https://max.ru/join/test",
+    dailyWindow:{start:1140,end:1200},campaignIds:[item.id]});
+  assert.ok(item.targets.includes(chat.id));
+  assert.ok(!destinations(config,item).includes(chat.id));
+  assert.equal(chat.check.status,"unknown");
+  assert.throws(()=>editChat(config,{...chat,dailyWindow:{start:1200,end:1200},campaignIds:[item.id]}));
+  assert.throws(()=>editChat(config,{...chat,campaignIds:[999]}));
+  assert.deepEqual(chat.dailyWindow,{start:1140,end:1200});
+});
+test("editing a daily window retains approval and the individual pause",()=>{
+  const {config,item}=fixture();
+  const chat=config.chats[0];
+  chat.manuallyApproved=true;
+  item.muted=[chat.id];
+  const updated=editChat(config,{...chat,dailyWindow:{start:600,end:660},campaignIds:[item.id]});
+  assert.ok(updated.approved && updated.manuallyApproved);
+  assert.deepEqual(item.muted,[chat.id]);
+  assert.deepEqual(config.campaigns[1].targets,[]);
+  const regular=editChat(config,{...updated,dailyWindow:null});
+  assert.equal(regular.dailyWindow,undefined);
+  assert.ok(regular.approved);
+  assert.ok(item.targets.includes(chat.id));
+});
+test("a daily window prioritizes the chat and blocks a second campaign for 24 hours",async()=>{
+  const {config,run,sent,state,dual}=fixture();
+  config.chats[0].dailyWindow={start:421,end:480};
+  await run(59000);
+  assert.deepEqual(sent,[]);
+  await run(125000);
+  assert.deepEqual(sent,[[1,60000]]);
+  assert.equal(placementBlock(config.chats[0],state,125000),"daily_limit");
+  assert.equal(placementBlock(config.chats[0],state,86400000+60000),undefined);
+  assert.equal(dual.second.history["/-1"],undefined);
+  assert.equal(state.journal?.length,1);
+});
+test("a daily placement can run before the next regular chat without moving its cursor",async()=>{
+  const {config,run,sent,dual,item}=fixture();
+  config.campaigns[1].status="archived";
+  config.chats.push({...config.chats[0],id:"/-2",dailyWindow:{start:420,end:480}});
+  item.targets.push("/-2");
+  await run(1000);
+  assert.deepEqual(sent,[[1,0]]);
+  assert.equal(dual.first.history["/-2"].key,"1");
+  assert.equal(dual.first.cursor,0);
 });
 test("daily rules are shared across visits and expire at Novosibirsk midnight",()=>{
   const check=fixture().config.chats[0].check;

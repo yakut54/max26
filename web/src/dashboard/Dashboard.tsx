@@ -314,6 +314,7 @@ function CampaignCard({
 const reasons: Record<string, string> = {
   material_unavailable: "Баннер недоступен",
   daily_limit: "Не чаще раза в сутки",
+  daily_window: "Вне времени отправки в чат",
   wrong_chat: "Проверьте адрес чата",
   access_unknown: "Не удалось проверить доступ",
   incomplete: "История неполная",
@@ -395,11 +396,13 @@ function ChatRow({
   open: () => void;
 }) {
   const shared = report.dual ? chat.shared : undefined;
+  const daily=report.config?.chats.find(c=>c.id===chat.id)?.dailyWindow;
   const pending = needsReview(report) && report.pending === chat.id;
   return (
     <div className={styles.chat}>
       <Button variant="plain" className={styles.chatName} onClick={open}>
         {chat.name}
+        {daily && <small>{windowLabel(daily)} · Один пост за 24 часа</small>}
         <small>
           {pending ? "Нужна сверка" : "История · " + chat.entries.length}{" "}
           <Icon name="arrow-right" size={13} />

@@ -5,10 +5,19 @@ import {
   sendingAllowed,
   scheduleState,
   type Catalog,
+  type Destination,
 } from "./admin-model.ts";
 import { nextPassAt, type Rules, type State } from "./scheduler.ts";
 import { needsDailyCheck } from "./verify.ts";
 import { chatCheckEvent } from "./event-model.ts";
+
+// A manually configured limit applies across campaigns, including during a daily rules refresh.
+export function placementBlock(chat:Destination,state:State,now:number){
+  if(chat.dailyWindow && !sendingAllowed(chat.dailyWindow,now)) return "daily_window";
+  if(!chat.dailyWindow && (needsDailyCheck(chat.check,now)||!dailyLimit(chat.check))) return;
+  const last=state.journal?.findLast(entry=>entry.chatId===chat.id);
+  if(last && (last.at===null || now-last.at<86400000)) return "daily_limit";
+}
 
 type Clock = {
   now: () => number;
@@ -145,12 +154,20 @@ export async function scheduleIndependent(
       await clock.wait(1000, true);
       continue;
     }
-    if (Math.max(dual.nextAt, queue(dual, next.id).nextAt ?? 0) > now) {
+    const q = queue(dual, next.id);
+    // Give a due daily placement priority without losing the position of the regular round.
+    const priority=config.chats.find(c=>c.dailyWindow && q.targets!.includes(c.id) &&
+      !placementBlock(c,state,now) &&
+      (q.checks[c.id]?.reason==="daily_window" || (q.checks[c.id]?.at??-Infinity)+600000<=now));
+    // A round break may delay a normal check. A daily placement still respects both send intervals.
+    const due=priority ? Math.min(q.nextAt??0,(q.lastSent??-Infinity)+next.max*60000) : q.nextAt??0;
+    if(Math.max(dual.nextAt,due)>now){
       await clock.wait(1000);
       continue;
     }
-    const q = queue(dual, next.id);
-    const chat = state.chats.find((c) => c.id === q.targets![q.cursor])!;
+    const chat = state.chats.find((c) => c.id === (priority?.id ?? q.targets![q.cursor]))!;
+    const window=config.chats.find(c=>c.id===chat.id)?.dailyWindow;
+    const inWindow=!window||sendingAllowed(window,now);
     const scoped = {
       ...rules,
       sendIntervalSeconds: { min: next.min * 60, max: next.max * 60 },
@@ -161,17 +178,10 @@ export async function scheduleIndependent(
         (await adapter.paused(id)) || (await load()).revision !== revision,
       prepare: async (target, id) => {
         const destination = config.chats.find((c) => c.id === target.id)!;
-        if (
-          !needsDailyCheck(destination.check, clock.now()) &&
-          dailyLimit(destination.check)
-        ) {
-          const last = state.journal?.findLast(
-            (entry) => entry.chatId === target.id,
-          );
-          if (last && (last.at === null || clock.now() - last.at < 86400000)){
-            await adapter.log?.(chatCheckEvent(id,target,q.pass,{reason:"daily_limit"}));
-            return { reason: "daily_limit" };
-          }
+        const reason=placementBlock(destination,state,clock.now());
+        if(reason){
+          await adapter.log?.(chatCheckEvent(id,target,q.pass,{reason}));
+          return {reason};
         }
         const first = await adapter.prepare(target,id);
         if (first.reason!=="incomplete" && first.reason!=="feed_changed"){
@@ -207,9 +217,13 @@ export async function scheduleIndependent(
       end,
       clock.now,
       clock.draw,
-      () => sendingAllowed(next, clock.now()),
+      () => sendingAllowed(next, clock.now()) && (!window || !inWindow || sendingAllowed(window,clock.now())),
     );
     if (!processed) continue;
+    if(chat.id!==q.targets![q.cursor]){
+      await adapter.save(state);
+      continue;
+    }
     q.cursor++;
     if (q.cursor >= q.targets!.length) {
       await adapter.log?.({scope:"mailing",level:"info",campaign:next.id,stage:"Обход",

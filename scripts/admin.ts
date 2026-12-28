@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { catalog, db, saveCampaign, deleteArchivedCampaign, material, saveCatalog, validateCampaign, validateSchedule } from "./catalog.ts";
 import { nextCampaignId } from "./admin-model.ts";
-import type { Destination, Mailing, Schedule } from "./admin-model.ts";
+import type { Catalog, ChatEdit, Destination, Mailing, Schedule } from "./admin-model.ts";
 import { inspectAutoInput, inspectTarget, postKey, previewAuto } from "./autopost-max.ts";
 import { autoHistory, finishAuto, withAutopostLock } from "./autopost-store.ts";
 import { pauseRequested } from "./pause.ts";
@@ -17,7 +17,7 @@ type Operation={
   revision:number;
   action:string;
   campaign:Mailing;
-  chat:Destination;
+  chat:ChatEdit & Partial<Pick<Destination,"approved"|"check">>;
   image?:string|null;
   schedule?:Schedule;
   cycle?:Autopost["cycle"];
@@ -36,6 +36,7 @@ const commands:Record<string,string>={
   archive:"Рассылка перенесена в архив",deleteCampaign:"Рассылка удалена",
   chat:"Чат сохранён",verify:"Проверка чата завершена",approve:"Разрешение подтверждено вручную",
   toggle:"Изменена доступность чата",archiveChat:"Изменён статус чата в архиве",
+  dailyPlacement:"Настроена одна публикация за 24 часа",
 };
 
 export async function apply(op:Operation){
@@ -49,14 +50,55 @@ export async function apply(op:Operation){
   try{
     const result=await (["autopostSettings","autopostStart","autopostPreview","autopostCheck"].includes(op.action)
       ? withAutopostLock(()=>applyOperation(op)) : applyOperation(op));
-    const detail=op.action==="verify"?op.chat.check.reason:
+    const detail=op.action==="verify"?op.chat.check?.reason:
       Number.isSafeInteger(op.entryId)?"Публикация №"+op.entryId:undefined;
     await logEvent({...context,level:op.action==="verify"&&!op.chat.approved?"warning":"info",message:command,detail});
-    return result;
+    return op.action==="chat"?{check:{status:op.chat.check?.status}}:result;
   }catch(error){
     await logEvent({...context,level:"error",message:errorLabel(error),detail:command});
     throw error;
   }
+}
+
+function setDailyPlacement(config:Catalog, chat:Destination, window:Schedule, ids:number[]){
+  const {start,end}=window;
+  if(start===undefined || end===undefined || start===end)
+    throw Error("Укажите время отправки в чат.");
+  validateSchedule({start,end});
+  if(!Array.isArray(ids) || !ids.length || ids.some(id=>!config.campaigns.some(c=>c.id===id && c.status==="active")))
+    throw Error("Выберите активную рассылку.");
+  chat.dailyWindow={start,end};
+  for(const campaign of config.campaigns){
+    if(campaign.status!=="active") continue;
+    if(ids.includes(campaign.id)){
+      if(!campaign.targets.includes(chat.id)) campaign.targets.push(chat.id);
+    }else{
+      campaign.targets=campaign.targets.filter(id=>id!==chat.id);
+      campaign.muted=campaign.muted.filter(id=>id!==chat.id);
+    }
+  }
+}
+
+export function editChat(config:Catalog,data:ChatEdit){
+  const old=config.chats.find(c=>c.id===data.id);
+  if(data.id&&!old) throw Error("Чат не найден");
+  const name=data.name.trim();
+  if(!name||name.length>150||data.url.length>1000) throw Error("Проверьте название и ссылку");
+  const url=maxUrl(data.url);
+  if(config.chats.some(c=>c!==old&&c.url===url)) throw Error("Ссылка уже добавлена");
+  if(old&&old.id.startsWith("/-")&&old.url!==url&&url!=="https://web.max.ru"+old.id)
+    throw Error("Для другой ссылки добавьте новый чат");
+  assertWritableChat(name,old?.id);
+  const item:Destination=old && name===old.name && url===old.url ? {...old} : {
+    id:old?.id??randomUUID(),name,url,approved:false,archived:false,disabled:old?.disabled??false,
+    dailyWindow:old?.dailyWindow,
+    check:{at:0,description:"",pins:[],status:"unknown",reason:"Проверьте чат в MAX",incomplete:true},
+  };
+  if(data.dailyWindow===null) delete item.dailyWindow;
+  if(data.dailyWindow) setDailyPlacement(config,item,data.dailyWindow,data.campaignIds??[]);
+  if(old) config.chats[config.chats.indexOf(old)]=item;
+  else config.chats.push(item);
+  return item;
 }
 
 async function applyOperation(op:Operation){
@@ -146,20 +188,21 @@ async function applyOperation(op:Operation){
     const data=op.chat;
     const old=config.chats.find(c=>c.id===data.id);
     if(op.action==="chat"){
-      const name=data.name.trim();
-      if(!name||name.length>150||data.url.length>1000) throw Error("Проверьте название и ссылку");
-      const url=maxUrl(data.url);
-      if(config.chats.some(c=>c!==old&&c.url===url)) throw Error("Ссылка уже добавлена");
-      if(old&&old.id.startsWith("/-")&&old.url!==url&&url!=="https://web.max.ru"+old.id)
-        throw Error("Для другой ссылки добавьте новый чат");
-      assertWritableChat(name,old?.id);
-      const item:Destination={id:old?.id??randomUUID(),name,url,approved:false,archived:false,disabled:old?.disabled??false,
-        check:{at:0,description:"",pins:[],status:"unknown",reason:"Проверьте чат в MAX",incomplete:true}};
-      if(old) Object.assign(old,item,{manuallyApproved:false});
-      else config.chats.push(item);
+      op.chat=editChat(config,data);
     }else{
       if(!old) throw Error("Чат не найден");
-      if(op.action==="verify"){
+      if(op.action==="dailyPlacement"){
+        const campaign=config.campaigns.find(c=>c.id===op.campaign?.id);
+        const schedule=op.schedule;
+        if(!campaign || campaign.status!=="active" || old.disabled || old.archived ||
+          !old.id.startsWith("/-") || !["ready","review"].includes(old.check.status))
+          throw Error("Проверьте чат и активную рассылку.");
+        if(!schedule) throw Error("Укажите время отправки в чат.");
+        assertWritableChat(old.name,old.id);
+        const ids=config.campaigns.filter(c=>c.status==="active"&&c.targets.includes(old.id)).map(c=>c.id);
+        setDailyPlacement(config,old,schedule,[...ids,campaign.id]);
+        campaign.muted=campaign.muted.filter(id=>id!==old.id);
+      }else if(op.action==="verify"){
         const checked=await verify(old,config.account);
         if(config.chats.some(c=>c!==old&&c.id===checked.id)) throw Error("Этот чат уже добавлен под другой ссылкой");
         if(old.id!==checked.id) for(const campaign of config.campaigns){

@@ -9,6 +9,7 @@ export type Verification={
   reason:string;
 };
 export type Destination={
+  dailyWindow?:{start:number;end:number};
   id:string;
   name:string;
   url:string;
@@ -17,6 +18,11 @@ export type Destination={
   approved:boolean;
   manuallyApproved?:boolean;
   check:Verification;
+};
+export type ChatEdit = Pick<Destination,"name"|"url"> & {
+  id?:string;
+  dailyWindow?:Destination["dailyWindow"]|null;
+  campaignIds?:number[];
 };
 export type Schedule={
   start?:number;

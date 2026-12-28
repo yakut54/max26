@@ -5,6 +5,22 @@ import styles from "./Admin.module.css";
 const nextQuarter = () => Math.floor(Date.now() / 900000) * 900000 + 900000;
 const month = 30 * 86400000;
 
+export function TimeWindowFields({start,end,update}: {
+  start:number;
+  end:number;
+  update:(patch:Schedule)=>void;
+}) {
+  return (
+    <div className={styles.window}>
+      <DateTimePicker kind="time" label="С" value={start} exclude={end}
+        onChange={start => update({ start })} />
+      <DateTimePicker kind="time" label="До" value={end} exclude={start}
+        hint={crossesMidnight({ start, end }) ? "На следующий день" : undefined}
+        onChange={end => update({ end })} />
+    </div>
+  );
+}
+
 export function ScheduleFields({item, update}: {item: Schedule; update: (patch: Schedule) => void}) {
   const start = item.start ?? defaultWindow.start;
   const end = item.end ?? defaultWindow.end;
@@ -38,15 +54,7 @@ export function ScheduleFields({item, update}: {item: Schedule; update: (patch: 
           : { start: 0, end: 0 })}>
         Отправлять только в указанное время
       </Checkbox>
-      {limited && (
-        <div className={styles.window}>
-          <DateTimePicker kind="time" label="С" value={start} exclude={end}
-            onChange={start => update({ start })} />
-          <DateTimePicker kind="time" label="До" value={end} exclude={start}
-            hint={crossesMidnight({ ...item, start, end }) ? "На следующий день" : undefined}
-            onChange={end => update({ end })} />
-        </div>
-      )}
+      {limited && <TimeWindowFields start={start} end={end} update={update} />}
       <small>Новосибирск · UTC+7</small>
     </>
   );

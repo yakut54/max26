@@ -6,13 +6,15 @@ import {
   destinations,
   minutesLabel,
   permitted,
+  windowLabel,
   scheduleLabel,
   type Catalog,
+  type ChatEdit,
   type Mailing,
 } from "../../../scripts/admin-model.ts";
 import { stamp } from "../lib/format.ts";
 import styles from "./Admin.module.css";
-import { ScheduleFields } from "./ScheduleFields.tsx";
+import { ScheduleFields, TimeWindowFields } from "./ScheduleFields.tsx";
 import { useMailingControl } from "./hooks.ts";
 import { PublicationControl } from "./PublicationCard.tsx";
 import type { Report } from "./report.ts";
@@ -69,7 +71,7 @@ export function useAdmin(config: Catalog) {
         notify("Баннер удалён. Рассылка сохранена в черновиках.");
       } else {
         notify(action === "autopostCheck" ? "Редактор канала доступен" :
-          action === "verify" ? "Проверка завершена" : action==="chat"?"Сохранено. Нажмите «Проверить в MAX» у чата.":"Сохранено");
+          action === "verify" ? "Проверка завершена" : action==="chat" && result.preview?.check?.status==="unknown"?"Сохранено. Нажмите «Проверить в MAX» у чата.":"Сохранено");
       }
       return true;
     } catch (error) {
@@ -261,6 +263,7 @@ function Editor({
                 onChange={checked => choose(chat.id, checked)}>
                 {chat.name}
               </Checkbox>
+              {chat.dailyWindow && <Badge variant="info">Раз в сутки · {windowLabel(chat.dailyWindow)}</Badge>}
               {!permitted(chat) ? (
                 <Badge variant="warning">Недоступен</Badge>
               ) : (
@@ -436,12 +439,8 @@ export function Mailings(props: MailingProps) {
 
 export function ChatSettings({ config }: { config: Catalog }) {
   const admin = useAdmin(config);
-  const [edit, setEdit] = useState<{
-    name: string;
-    url: string;
-    id?: string;
-    revision: number;
-  }>();
+  const [edit, setEdit] = useState<ChatEdit & {revision:number;campaignIds:number[]}>();
+  const active=config.campaigns.filter(c=>c.status==="active");
   const [query, setQuery] = useState("");
   const [archive, setArchive] = useState(false);
   const [review, setReview] = useState(false);
@@ -456,7 +455,8 @@ export function ChatSettings({ config }: { config: Catalog }) {
         <Button
           variant="primary"
           onClick={() =>
-            setEdit({ name: "", url: "", revision: config.revision })
+            setEdit({ name: "", url: "", revision: config.revision,
+              campaignIds:active.length===1?[active[0].id]:[] })
           }
         >
           Добавить чат
@@ -497,8 +497,29 @@ export function ChatSettings({ config }: { config: Catalog }) {
             onChange={name => setEdit({ ...edit, name })} />
           <Input label="Ссылка MAX" required type="url" placeholder="https://web.max.ru/-…" value={edit.url}
             onChange={url => setEdit({ ...edit, url })} />
+          <Select label="Частота отправки" value={edit.dailyWindow?"daily":"regular"}
+            options={[
+              {value:"regular",label:"По расписанию рассылки"},
+              {value:"daily",label:"Один раз в сутки"},
+            ]}
+            onChange={mode=>setEdit({...edit,dailyWindow:mode==="daily"?{start:1140,end:1200}:null})} />
+          {edit.dailyWindow && <>
+            <TimeWindowFields {...edit.dailyWindow}
+              update={patch=>setEdit({...edit,dailyWindow:{...edit.dailyWindow!,...patch}})} />
+            <small>Новосибирск · UTC+7. Один пост за 24 часа на все выбранные рассылки.</small>
+            <Heading level={3}>Рассылки</Heading>
+            {active.map(c=><Checkbox key={c.id} checked={edit.campaignIds.includes(c.id)}
+              onChange={checked=>setEdit({...edit,campaignIds:checked
+                ? [...edit.campaignIds,c.id] : edit.campaignIds.filter(id=>id!==c.id)})}>
+              Рассылка {c.id} · {c.name} · {windowLabel(c)}
+              {edit.id && c.muted.includes(edit.id) && " · На паузе в этом чате"}
+            </Checkbox>)}
+            {!active.length && <Banner tone="warning">Сначала запустите рассылку.</Banner>}
+            {active.length>0 && !edit.campaignIds.length && <small>Выберите хотя бы одну рассылку.</small>}
+            {!edit.id && <small>После сохранения нажмите «Проверить в MAX». До проверки чат не войдёт в очередь.</small>}
+          </>}
           <Row className={styles.line}>
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" disabled={!!edit.dailyWindow&&!edit.campaignIds.length}>
               Сохранить
             </Button>
             <Button onClick={() => setEdit(undefined)}>Отмена</Button>
@@ -514,6 +535,7 @@ export function ChatSettings({ config }: { config: Catalog }) {
           <Card as="article" key={chat.id} className={styles.item}>
             <Row className={styles.line}>
               <Heading level={3} className={styles.grow}>{chat.name}</Heading>
+              {chat.dailyWindow && <Badge variant="info">Раз в сутки · {windowLabel(chat.dailyWindow)}</Badge>}
               <Badge
                 variant={
                   chat.disabled
@@ -552,7 +574,8 @@ export function ChatSettings({ config }: { config: Catalog }) {
               )}
             </Row>
             <Disclosure title={<>Описание и закрепы · {check.pins.length}</>}>
-              {dailyLimit(check)&&<p>Лимит на все рассылки вместе — один пост за 24 часа.</p>}
+              {(chat.dailyWindow||dailyLimit(check))&&<p>Лимит на все рассылки вместе — один пост за 24 часа.</p>}
+              {chat.dailyWindow&&<p>Время отправки {windowLabel(chat.dailyWindow)} по Новосибирску.</p>}
               <p>{check.description || "Описание недоступно"}</p>
               {check.pins.map((pin, index) => (
                 <p key={index}>Закреп {index+1} · {pin==="Photo"?"Фото без текста":pin}</p>
@@ -583,7 +606,9 @@ export function ChatSettings({ config }: { config: Catalog }) {
                   )}
                   <Button
                     onClick={() => {
-                      setEdit({ ...chat, revision: config.revision });
+                      setEdit({id:chat.id,name:chat.name,url:chat.url,dailyWindow:chat.dailyWindow,
+                        campaignIds:active.filter(c=>c.targets.includes(chat.id)).map(c=>c.id),
+                        revision:config.revision});
                       window.scrollTo(0, 0);
                     }}
                   >
