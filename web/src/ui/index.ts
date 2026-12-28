@@ -45,7 +45,7 @@ export type { TextProps } from "./Text.tsx";
 export type { Tone } from "./types.ts";
 export { Field } from "./Field.tsx";
 export type { FieldProps } from "./Field.tsx";
-export { Checkbox } from "./Checkbox.tsx";
+export { Checkbox, Switch } from "./Checkbox.tsx";
 export type { CheckboxProps } from "./Checkbox.tsx";
 export { RadioGroup } from "./RadioGroup.tsx";
 export type { RadioGroupProps } from "./RadioGroup.tsx";

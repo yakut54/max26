@@ -77,22 +77,26 @@ export function AutopostPanel({report,now,online}:Props) {
   const auto=report.auto!;
   const admin=useAdmin(config);
   const [draft,setDraft]=useState<Autopost>();
+  const [saved,setSaved]=useState<{item:Autopost;revision:number}>();
   const [revision,setRevision]=useState(config.revision);
   const [resolution,setResolution]=useState<"autopostConfirm"|"autopostCancel">();
   const [smaller,setSmaller]=useState<number>();
   const [sizeInput,setSizeInput]=useState<number|"">();
   const [expanded,setExpanded]=useState(false);
   const pending=auto.progress.pending;
-  const edited=draft??item;
+  const waiting=saved?.revision===config.revision;
+  const edited=draft??(waiting?saved.item:item);
   const used=new Set(auto.entries.filter(e=>e.state!=="cancelled"&&dayStart(e.at)===dayStart(now)).map(e=>e.source));
   const update=(patch:Partial<Autopost>)=>{
     if(!draft) setRevision(config.revision);
     setDraft({...edited,...patch});
   };
-  const save=async()=>{
-    const {start,end,startsAt,endsAt,cycle,sources,links,periodHours}=edited;
-    if(await admin.execute("autopostSettings",{revision,schedule:{start,end,startsAt,endsAt},cycle,sources,links,periodHours}))
+  const save=async(settings:Autopost)=>{
+    const {start,end,startsAt,endsAt,cycle,sources,links,periodHours}=settings;
+    if(await admin.execute("autopostSettings",{revision:draft?revision:config.revision,schedule:{start,end,startsAt,endsAt},cycle,sources,links,periodHours})){
+      setSaved({item:settings,revision:config.revision});
       setDraft(undefined);
+    }
   };
   function resize(size:number) {
     update({cycle:Array.from({length:size},(_,i)=>edited.cycle[i]??"listing")});
@@ -175,6 +179,9 @@ export function AutopostPanel({report,now,online}:Props) {
         </Card>
         <Card title="Источники объявлений">
           <AutopostList type="source" revision={draft?revision:config.revision} title={"Чаты · "+edited.sources.length}
+            onSearchChange={draft?undefined:(id,enabled)=>save({...edited,
+              sources:edited.sources.map(source=>source.id===id?{...source,paused:!enabled}:source)})}
+            searchDisabled={!online||auto.busy||!!pending||waiting}
             entries={edited.sources.map(source=>({source,name:source.name,url:"https://web.max.ru"+source.id,status:source.paused?"На паузе":"В поиске"}))}
             onChange={rows=>update({sources:rows.map(row=>row.source!)})}/>
         </Card>
@@ -194,7 +201,7 @@ export function AutopostPanel({report,now,online}:Props) {
       </Stack>
     </Grid>
     {draft && <SaveBar>
-      <Button variant="primary" disabled={!online||auto.busy||admin.busy||!!pending} onClick={save}>Сохранить настройки</Button>
+      <Button variant="primary" disabled={!online||auto.busy||admin.busy||!!pending||waiting} onClick={()=>save(edited)}>Сохранить настройки</Button>
       <Button onClick={()=>setDraft(undefined)}>Отмена</Button>
     </SaveBar>}
     {resolution && pending && <ConfirmDialog title="Подтвердить результат?" confirmLabel={resolution==="autopostConfirm"?"Пост опубликован":"Поста нет"}

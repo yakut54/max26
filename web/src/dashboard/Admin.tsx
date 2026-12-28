@@ -15,6 +15,7 @@ import {
 import { stamp } from "../lib/format.ts";
 import styles from "./Admin.module.css";
 import { ScheduleFields, TimeWindowFields } from "./ScheduleFields.tsx";
+import { ChatTargets } from "./ChatTargets.tsx";
 import { useMailingControl } from "./hooks.ts";
 import { PublicationControl } from "./PublicationCard.tsx";
 import type { Report } from "./report.ts";
@@ -135,17 +136,8 @@ function Editor({
     item.min % 60 === 0 && item.max % 60 === 0,
   );
   const unit = hours ? 60 : 1;
-  const ready = destinations(config, item).length;
   const update = (patch: Partial<Mailing>) =>
     setItem((prev) => ({ ...prev, ...patch }));
-  const choose = (id: string, selected: boolean) => {
-    update({
-      targets: selected
-        ? [...item.targets, id]
-        : item.targets.filter((key) => key !== id),
-      muted: item.muted.filter((key) => key !== id),
-    });
-  };
   const src = banner ? image : item.version && !removeBanner ? "/banner/" + item.version : "";
   const active = item.status === "active";
   const replacing = !!item.version && !!banner;
@@ -234,57 +226,7 @@ function Editor({
           <p>{item.text}</p>
         </Card>
       </Grid>
-      <Row className={styles.line}>
-        <Heading level={3}>
-          Доступно {ready} из {item.targets.length} выбранных
-        </Heading>
-        <Button
-          onClick={() =>
-            update({
-              targets: config.chats.filter(permitted).map((chat) => chat.id),
-              muted: [],
-            })
-          }
-        >
-          Выбрать доступные
-        </Button>
-        <Button onClick={() => update({ targets: [], muted: [] })}>
-          Снять выбор
-        </Button>
-      </Row>
-      {config.chats
-        .filter((chat) => !chat.archived)
-        .map((chat) => {
-          const selected = item.targets.includes(chat.id);
-          const muted = item.muted.includes(chat.id);
-          return (
-            <div key={chat.id} className={styles.target}>
-              <Checkbox checked={selected} disabled={!selected && !permitted(chat)}
-                onChange={checked => choose(chat.id, checked)}>
-                {chat.name}
-              </Checkbox>
-              {chat.dailyWindow && <Badge variant="info">Раз в сутки · {windowLabel(chat.dailyWindow)}</Badge>}
-              {!permitted(chat) ? (
-                <Badge variant="warning">Недоступен</Badge>
-              ) : (
-                selected && (
-                  <Button
-                    size="sm"
-                    onClick={() =>
-                      update({
-                        muted: muted
-                          ? item.muted.filter((key) => key !== chat.id)
-                          : [...item.muted, chat.id],
-                      })
-                    }
-                  >
-                    {muted ? "Возобновить здесь" : "Приостановить здесь"}
-                  </Button>
-                )
-              )}
-            </div>
-          );
-        })}
+      <ChatTargets config={config} item={item} update={update} />
       <SaveBar>
         <Button variant={removeBanner ? "danger" : "primary"} type="submit" disabled={!!error || (!!banner || !item.id) && !src}>
           {removeBanner || replacing ? actionLabel : active

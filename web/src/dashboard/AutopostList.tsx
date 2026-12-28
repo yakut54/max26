@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { PostPreview, type PreviewCache } from "./PostPreview.tsx";
-import { Button, Checkbox, Disclosure, Link, NumberInput, Pagination, Row, Stack, Textarea, useToast } from "../ui/index.ts";
+import { Button, Checkbox, Disclosure, Link, NumberInput, Pagination, Row, Stack, Switch, Textarea, useToast } from "../ui/index.ts";
 import { slicePage } from "../lib/pagination.ts";
 import styles from "./Autopost.module.css";
 import type { Source } from "../../../scripts/autopost-model.ts";
@@ -10,10 +10,12 @@ type Check = {url?:string; text?:string; photoCount?:number; id?:string; name?:s
 type Props = {
   title:string; type:"link"|"source"; entries:Entry[]; revision:number;
   onChange:(entries:Entry[])=>void;
+  onSearchChange?:(id:string,enabled:boolean)=>Promise<void>;
+  searchDisabled?:boolean;
 };
 const linksPerPage = 10;
 
-export function AutopostList({title,type,entries,revision,onChange}:Props) {
+export function AutopostList({title,type,entries,revision,onChange,onSearchChange,searchDisabled}:Props) {
   const [edit,setEdit]=useState<number|null>(null);
   const [input,setInput]=useState("");
   const [checked,setChecked]=useState<Check[]>([]);
@@ -116,7 +118,8 @@ export function AutopostList({title,type,entries,revision,onChange}:Props) {
           </>}
         </Row>
         {source && edit===index && editor}
-        {entry.source && <SourceFields item={entry.source} update={patch=>onChange(entries.map((row,i)=>
+        {entry.source && <SourceFields item={entry.source} onSearchChange={onSearchChange}
+          searchDisabled={searchDisabled||edit!==null} update={patch=>onChange(entries.map((row,i)=>
           i===index?{...row,source:{...entry.source!,...patch}}:row))}/>}
       </div>})}
       </div>
@@ -126,9 +129,22 @@ export function AutopostList({title,type,entries,revision,onChange}:Props) {
   </Disclosure>;
 }
 
-function SourceFields({item,update}:{item:Source;update:(patch:Partial<Source>)=>void}) {
+function SourceFields({item,update,onSearchChange,searchDisabled}:Pick<Props,"onSearchChange"|"searchDisabled">&{
+  item:Source;update:(patch:Partial<Source>)=>void;
+}) {
+  const control=useRef<HTMLInputElement>(null);
+  async function changeSearch(value:boolean) {
+    await onSearchChange?.(item.id,value);
+    requestAnimationFrame(()=>{
+      if(document.activeElement===document.body) control.current?.focus({preventScroll:true});
+    });
+  }
   return <Disclosure title="Настройки источника">
-    <Checkbox checked={!item.paused} onChange={value=>update({paused:!value})}>Искать объявления</Checkbox>
+    {onSearchChange
+      ? <Switch ref={control} checked={!item.paused} disabled={searchDisabled}
+          onChange={changeSearch}>Искать объявления</Switch>
+      : <Checkbox checked={!item.paused} onChange={value=>update({paused:!value})}>Искать объявления</Checkbox>}
+    <small>{onSearchChange?"Изменение сохраняется сразу.":"Нажмите «Сохранить настройки», чтобы применить изменения."}</small>
     <NumberInput label="Искать среди последних загруженных сообщений" min={1} max={100} value={item.limit??25}
       onChange={value=>{if(typeof value==="number" && Number.isInteger(value) && value>=1 && value<=100)update({limit:value});}}/>
   </Disclosure>;

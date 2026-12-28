@@ -1,6 +1,22 @@
 .label{position:relative;display:flex;align-items:center;gap:12px;min-height:34px;cursor:pointer;overflow-wrap:anywhere}
 .input{position:absolute;opacity:0;width:20px;height:20px;margin:0;cursor:inherit}
 .box{display:grid;place-items:center;flex:none;width:20px;height:20px;border:1px solid var(--color-border-strong);border-radius:6px;color:transparent;background:var(--color-surface)}
-.input:checked+.box{background:var(--color-brand);border-color:var(--color-brand);color:var(--color-surface)}
+.box{pointer-events:none}
+.input:checked+.box{background:var(--color-neutral-soft);border-color:var(--color-neutral);color:var(--color-text)}
+.input[role="switch"]{width:40px;height:24px}
+.input[role="switch"]+.box{
+  display:flex;width:40px;height:24px;border:0;border-radius:999px;
+  background:var(--color-neutral);padding:3px;transition:background-color var(--transition)
+}
+.input[role="switch"]:checked+.box{background:var(--color-success)}
+.input[role="switch"]+.box svg{display:none}
+.input[role="switch"]+.box::before{
+  content:"";width:18px;height:18px;border-radius:50%;background:var(--color-surface);
+  transition:transform var(--transition)
+}
+.input[role="switch"]:checked+.box::before{transform:translateX(16px)}
+@media(prefers-reduced-motion:reduce){
+  .input[role="switch"]+.box,.input[role="switch"]+.box::before{transition:none}
+}
 .input:focus-visible+.box{box-shadow:var(--ring)}
 .label:has(:disabled){opacity:.55;cursor:default}
