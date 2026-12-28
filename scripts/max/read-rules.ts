@@ -41,13 +41,11 @@ export async function readRules(page: Page, expectPin = false) {
         .catch(() => 1),
     );
     incomplete = total > 20;
+    let previousPin: string | undefined;
     for (let i = 0; i < Math.min(total || 1, 20); i++) {
-      await waitForContent(bar, "pin");
-      const preview =
-        (await bar
-          .locator(".preview")
-          .first()
-          .textContent({ timeout: 1200 })) ?? "";
+      const {text:preview} = await waitForContent(bar, "pin", false, previousPin);
+      if (!preview) throw Error("Не удалось прочитать закреплённое сообщение.");
+      previousPin = preview;
       const normalized = preview.trim().replace(/\s+/g, " ");
       if (
         !normalized ||
@@ -55,7 +53,7 @@ export async function readRules(page: Page, expectPin = false) {
       )
         incomplete = true;
       if (normalized) pins.push(normalized);
-      if (total <= 1) break;
+      if (i+1 >= Math.min(total || 1,20)) break;
       await pin.click();
     }
     if (new Set(pins).size !== total) incomplete = true;

@@ -4,6 +4,7 @@ import { emptyEditor, openChat } from "../max/max-tabs.ts";
 import { readDraft } from "../max/max-editor.ts";
 import { type Autopost } from "./autopost-model.ts";
 import { LoadingTimeout, waitForChat } from "../max/max-ready.ts";
+import { attachmentDraft, textDraft } from "./draft-recovery.ts";
 
 // Only retire tabs created by the previous per-chat reader. A draft always takes priority.
 export async function compactAutopostTabs(
@@ -59,9 +60,9 @@ export function editorIssue(
   allowDraft: boolean,
 ) {
   if (attachments)
-    return "В канале есть черновик с вложением. Проверьте его в MAX.";
+    return attachmentDraft;
   if (draft.trim() && !allowDraft)
-    return "В канале есть текстовый черновик. Проверьте его в MAX.";
+    return textDraft;
   if (!editable)
     return "Редактор канала недоступен для ввода. Проверьте права публикации.";
 }

@@ -5,6 +5,7 @@ import type { Entry, State } from "./scheduler/scheduler.ts";
 import { journalFor } from "./scheduler/scheduler.ts";
 import { db, workspace } from "./db/catalog.ts";
 import { statePath } from "./history.ts";
+import { waitForEarlierRows } from "./max/chat-history.ts";
 
 export async function captureLink(page:Page,entry:Pick<Entry,"chatId"|"key">,channel=false){
   const ref=postRef(entry);
@@ -26,12 +27,24 @@ export async function copyPostLink(page:Page,entry:Pick<Entry,"chatId"|"key">,ch
   await page.evaluate(()=>{
     const clipboard=navigator.clipboard;
     const previous=Object.getOwnPropertyDescriptor(clipboard,"writeText");
-    const target=window as Window & {restoreCopy?:()=>string};
+    const target=window as Window & {restoreCopy?:()=>string; waitForCopy?:()=>Promise<void>};
     let value="";
-    Object.defineProperty(clipboard,"writeText",{configurable:true,value:async(text:string)=>{value=text}});
+    let finish:()=>void;
+    const copied = new Promise<void>(resolve=>{finish=resolve;});
+    Object.defineProperty(clipboard,"writeText",{configurable:true,value:async(text:string)=>{
+      value=text;
+      finish();
+    }});
+    target.waitForCopy=async()=>{
+      const timer=setTimeout(finish,2000);
+      await copied;
+      clearTimeout(timer);
+    };
     target.restoreCopy=()=>{
+      finish();
       if(previous) Object.defineProperty(clipboard,"writeText",previous);
       else Reflect.deleteProperty(clipboard,"writeText");
+      delete target.waitForCopy;
       delete target.restoreCopy;
       return value;
     };
@@ -51,6 +64,7 @@ export async function copyPostLink(page:Page,entry:Pick<Entry,"chatId"|"key">,ch
       if(!await copy.isVisible()&&await actions.isVisible()) await actions.click({timeout:2000});
     }
     await copy.click({timeout:2500});
+    await page.evaluate(()=>(window as Window & {waitForCopy?:()=>Promise<void>}).waitForCopy?.());
   }finally{
     url=await page.evaluate(()=>(window as Window & {restoreCopy?:()=>string}).restoreCopy?.()??"");
     // MAX closes the chat on Escape when the post menu has already disappeared.
@@ -82,7 +96,7 @@ async function lookup(ref:string){
       if(!first||Number(first)>Number(entry.key)) return;
       await rows.first().hover();
       await page.mouse.wheel(0,-500);
-      const moved=await page.waitForFunction(key=>document.querySelector("main [data-window-chat-key]")?.getAttribute("data-window-chat-key")!==key,first,{timeout:1500}).then(()=>true,()=>false);
+      const moved=await waitForEarlierRows(page,first,1500,false);
       if(!moved) return;
     }
   }finally{

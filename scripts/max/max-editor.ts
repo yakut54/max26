@@ -1,11 +1,13 @@
-import { stableValue } from "./max-ready.ts";
+import { LoadingTimeout, waitForDom } from "./dom-events.ts";
 import type { Page } from "playwright";
 import { type Message } from "../passenger/passenger.ts";
-import { readMessages, getImages } from "./max-messages.ts";
+import { readMessages, getImages, normalizeLineBreaks } from "./max-messages.ts";
 
-export function readDraft(page:Page) {
+export const changedDraft = "Текст черновика отличается от объявления.";
+
+export async function readDraft(page:Page) {
   const box = page.getByRole("main").getByRole("textbox");
-  return box.evaluate((el) => {
+  const draft = await box.evaluate((el) => {
     function read(node: Node): string {
       if (node.nodeType === 3) return node.textContent ?? "";
       if (node.nodeName === "BR") {
@@ -35,6 +37,7 @@ export function readDraft(page:Page) {
     }
     return read(el);
   });
+  return normalizeLineBreaks(draft);
 }
 
 export async function prepareMessage(
@@ -46,6 +49,7 @@ export async function prepareMessage(
   const main = page.getByRole("main");
   const box = main.getByRole("textbox");
   const send = main.getByRole("button", { name: "Send message", exact: true });
+  const expected = normalizeLineBreaks(message.text);
   const current = (await readDraft(page)).trim();
   const attachmentsPresent = await main
     .getByRole("button", { name: "Delete attachment" })
@@ -56,8 +60,8 @@ export async function prepareMessage(
     attachmentsPresent
   )
     throw Error("Проверьте адрес или вложение в переписке.");
-  if (current && current === message.text && !images.length) return send;
-  if (current) throw Error("Проверьте адрес или черновик в переписке.");
+  if (current && (current !== expected || images.length))
+    throw Error("Проверьте адрес или черновик в переписке.");
   await box.focus();
   if (images.length) {
     await box.evaluate((el, photos) => {
@@ -84,11 +88,13 @@ export async function prepareMessage(
       name: "Delete attachment",
       exact: true,
     });
-    await attachments.first().waitFor({ timeout: 4000 });
-    if ((await attachments.count()) !== images.length)
-      throw Error("Не все изображения добавлены.");
+    await waitForDom(main, async () => {
+      const count = await attachments.count();
+      if (count > images.length) throw Error("Число вложений изменилось.");
+      if (count === images.length) return true;
+    }, { timeout: 4000 });
   }
-  if (message.text) await box.evaluate((el, text) => {
+  if (!current && expected) await box.evaluate((el, text) => {
     const transfer = new DataTransfer();
     transfer.setData("text/plain", text);
     el.dispatchEvent(
@@ -98,16 +104,25 @@ export async function prepareMessage(
         cancelable: true,
       }),
     );
-  }, message.text);
-  await send.waitFor();
-  const draft = await readDraft(page);
-  if (
-    draft.trim() !== message.text ||
-    new URL(page.url()).pathname !== recipient.id
-  )
-    throw Error("Текст черновика отличается от объявления.");
-  if (await main.getByRole("button", { name: "Delete attachment" }).count() !== images.length)
-    throw Error("Число вложений изменилось.");
+  }, expected);
+  const attachments = main.getByRole("button", { name: "Delete attachment" });
+  let draft = "";
+  let count = 0;
+  try {
+    await waitForDom(main, async () => {
+      if (new URL(page.url()).pathname !== recipient.id) throw Error("Открыта другая переписка.");
+      if (await page.locator('main[aria-busy="true"], main :is([aria-busy="true"],[role="progressbar"])').count()) return;
+      draft = (await readDraft(page)).trim();
+      count = await attachments.count();
+      if (draft !== expected || count !== images.length) return;
+      if (await send.isVisible() && await send.isEnabled() && await box.isEditable()) return true;
+    }, { quiet: 250, timeout: 4000 });
+  } catch (error) {
+    if (!(error instanceof LoadingTimeout)) throw error;
+    if (draft !== expected) throw Error(changedDraft);
+    if (count !== images.length) throw Error("Число вложений изменилось.");
+    throw error;
+  }
   return send;
 }
 
@@ -122,9 +137,9 @@ export function matchingMessage(messages:Message[], message:Message, oldKeys:Set
 }
 
 export async function confirmMessage(page:Page, target:string, message:Message, oldKeys:Set<string>, channelSentAt?:number){
-  return stableValue(async () => {
+  return waitForDom(page.getByRole("main"), async () => {
     if (new URL(page.url()).pathname !== target) throw Error("Открыта другая переписка.");
     const messages=await readMessages(page,channelSentAt===undefined?false:"channel",25);
     return matchingMessage(messages,message,oldKeys,channelSentAt);
-  },120,7000);
+  },{quiet:120,timeout:7000});
 }

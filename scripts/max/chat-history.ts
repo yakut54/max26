@@ -1,9 +1,26 @@
 import type { Page } from "playwright";
 import type { Check, Counter, Publication } from "../scheduler/scheduler.ts";
 import { messageTime } from "../passenger/trip-time.ts";
+import { LoadingTimeout, waitForDom } from "./dom-events.ts";
 
 const href = "https://max.ru/channel_gruzidogruzipereezdKrai";
 const selector = "main [data-window-chat-key]";
+
+export async function waitForEarlierRows(page: Page, first: string, timeout: number, overlap: boolean) {
+  const path = new URL(page.url()).pathname;
+  try {
+    await waitForDom(page.getByRole("main"), async () => {
+      if (new URL(page.url()).pathname !== path) throw Error("Changed chat");
+      const keys = await page.locator(selector).evaluateAll(rows =>
+        rows.map(row => row.getAttribute("data-window-chat-key")));
+      if (keys.length && (overlap ? keys.indexOf(first)>0 : keys[0]!==first)) return true;
+    }, {timeout});
+    return true;
+  } catch (error) {
+    if (error instanceof LoadingTimeout) return false;
+    throw error;
+  }
+}
 
 export async function history(page: Page) {
   const rows=await page.locator(selector).evaluateAll((elements,href)=>{
@@ -142,11 +159,7 @@ export async function scanHistory(page:Page, initial:Rows, check:()=>Promise<voi
         return true;
       },first);
       if(!aligned) return finish("overlap");
-      const changed=await page.waitForFunction(({selector,first})=>{
-        const keys=Array.from(document.querySelectorAll(selector),e=>e.getAttribute("data-window-chat-key"));
-        return keys.indexOf(first)>0;
-      },
-        {selector,first},{timeout:2500}).then(()=>true,()=>false);
+      const changed=await waitForEarlierRows(page,first,2500,true);
       if(!changed) {
         if(++stalled>=3 || await rows.first().getAttribute("data-window-chat-key")!==first) return finish("missing");
         continue;

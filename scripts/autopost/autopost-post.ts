@@ -4,7 +4,8 @@ import { readMessages, getImages } from "../max/max-messages.ts";
 import { servicePage, emptyEditor } from "../max/max-tabs.ts";
 import { type Message } from "../passenger/passenger.ts";
 import { channel } from "./autopost-model.ts";
-import { LoadingTimeout, stableValue, waitForContent } from "../max/max-ready.ts";
+import { LoadingTimeout, waitForContent } from "../max/max-ready.ts";
+import { waitForMedia } from "../max/message-media.ts";
 import { copyPostLink } from "../post-link.ts";
 import { type Material } from "./autopost-max.ts";
 
@@ -91,31 +92,16 @@ export async function readPost(
     await row.waitFor();
     if (new URL(page.url()).pathname !== channel || (await row.count()) !== 1)
       throw Error("MAX открыл другой пост.");
-    const media = await stableValue(
-      () =>
-        row.evaluate((element) => {
-          if (element.querySelector("video,audio")) return "unsupported";
-          const tiles = Array.from(element.querySelectorAll("button.tile"));
-          if (
-            tiles.some((tile) => {
-              const image = tile.querySelector("img");
-              return !image || !image.complete || !image.naturalWidth;
-            })
-          )
-            return;
-          return tiles.length;
-        }),
-      500,
-      8000,
-    );
-    if (media === "unsupported")
+    const media = await waitForMedia(page, rowKey, 500);
+    if (media.state === "unsupported")
       throw Error(
         "В исходном посте есть видео или аудио. Поддерживаются только фотографии.",
       );
     const [message] = await readMessages(page, true, 1, rowKey);
     if (!message || (!message.text && !message.images?.length))
       throw Error("MAX не загрузил исходный пост.");
-    if (message.images?.length !== media)
+    if (message.images?.length !== media.images.length ||
+        media.images.some((src,index)=>src!==message.images?.[index]))
       throw new LoadingTimeout("MAX не завершил загрузку фотографий поста.");
     const images = await getImages(page, message);
     const material: Material = {

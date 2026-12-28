@@ -2,7 +2,9 @@ import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { catalog, db, workspace } from "./db/catalog.ts";
 import { confirmMessage, prepareMessage } from "./max/max-editor.ts";
-import { getImages, readMessages } from "./max/max-messages.ts";
+import { getImages, normalizeLineBreaks, readMessages } from "./max/max-messages.ts";
+import { waitForContent } from "./max/max-ready.ts";
+import { waitForMedia } from "./max/message-media.ts";
 import { openChat } from "./max/max-tabs.ts";
 import { dateLabel } from "./admin/admin-model.ts";
 import { autoHistory } from "./autopost/autopost-store.ts";
@@ -10,6 +12,7 @@ import { pauseRequested } from "./pause.ts";
 import { loadAgentPrompt } from "./agent-prompt.ts";
 import { fingerprint, defaultMessageLimit, parseTrip, selectTrip, type Trip } from "./passenger/passenger.ts";
 import { formatTime } from "./scheduler/scheduler.ts";
+import { LoadingTimeout, waitForDom } from "./max/dom-events.ts";
 
 const sourceId = process.argv.find((arg) => arg.startsWith("--source="))?.slice(9)
   ?? "/-70946073315842";
@@ -53,10 +56,11 @@ async function run() {
     const context = browser.contexts()[0];
     try {
       const page = await openChat(context, source, settings.account);
+      await waitForContent(page.getByRole("main"), "source");
       let messages = await readMessages(page, true, limit);
       console.log("Источник готов", elapsed());
       const known: Trip[] = records.rows.map(r => ({...r.trip, fingerprint: fingerprint(r.message_text)}));
-      const sentTexts = new Set(records.rows.map((r) => r.message_text));
+      const sentTexts = new Set(records.rows.map((r) => normalizeLineBreaks(r.message_text)));
       if(settings.autopost && recipient.id===settings.autopost.target.id){
         for(const entry of await autoHistory(settings.autopost)){
           if(entry.state==="pending") throw Error("Сначала сверьте последнюю публикацию в инфоканале.");
@@ -72,33 +76,19 @@ async function run() {
         limit,
       );
       if (!trip && process.argv.includes("--wait")) {
-        const last = messages.at(-1)?.key;
         const deadline = performance.now() + 55000;
         while (!trip && performance.now() < deadline) {
-          const next = await page
-            .waitForFunction(
-              (key) => {
-                const list = document.querySelectorAll(
-                  "main [data-window-chat-key] [data-bubbles-variant]",
-                );
-                return (
-                  list[list.length - 1]
-                    ?.closest("[data-window-chat-key]")
-                    ?.getAttribute("data-window-chat-key") !== key
-                );
-              },
-              messages.at(-1)?.key ?? last,
-              {
-                timeout: Math.max(1, deadline - performance.now()),
-                polling: 500,
-              },
-            )
-            .then(
-              () => true,
-              () => false,
-            );
-          if (!next) break;
-          messages = await readMessages(page, true, limit);
+          const previous = messages.at(-1)?.key;
+          try {
+            messages = await waitForDom(page.getByRole("main"), async () => {
+              if (new URL(page.url()).pathname !== source.id) throw Error("Открыт другой чат.");
+              const updated = await readMessages(page, true, limit);
+              if (updated.length && updated.at(-1)?.key !== previous) return updated;
+            }, { timeout: Math.max(1, deadline - performance.now()) });
+          } catch (error) {
+            if (error instanceof LoadingTimeout) break;
+            throw error;
+          }
           trip = selectTrip(
             messages.filter((m) => !sentTexts.has(m.text)),
             known,
@@ -143,6 +133,10 @@ async function run() {
         return console.log(
           "В переписке уже есть эта поездка. Повтор пропущен.",
         );
+      const media = await waitForMedia(page, message.key, 1500);
+      if (media.state !== "ready" || (withImage && !media.images.length))
+        throw Error("Проверьте вложения исходного объявления.");
+      message.images = media.images;
       const images = await getImages(page, message);
       const send = await prepareMessage(inbox, message, images, recipient);
       if (Date.now() >= trip.start) throw Error("Время выезда уже наступило.");

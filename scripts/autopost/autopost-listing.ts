@@ -6,45 +6,17 @@ import { readDraft } from "../max/max-editor.ts";
 import { fingerprint, formatListing, isRepeat, parseTrip, defaultMessageLimit } from "../passenger/passenger.ts";
 import { type Autopost } from "./autopost-model.ts";
 import { type StoredEntry } from "./autopost-store.ts";
-import { LoadingTimeout, stableValue, waitForContent } from "../max/max-ready.ts";
+import { LoadingTimeout, waitForContent } from "../max/max-ready.ts";
+import { waitForMedia, type MessageMedia } from "../max/message-media.ts";
 import { originalMessageUrl } from "../max/post-ref.ts";
 import { logEvent } from "../events/event-store.ts";
 import { errorLabel } from "../events/event-model.ts";
 import { targetPage } from "./autopost-target.ts";
+import { unmatchedDraft } from "./draft-recovery.ts";
 
-type ListingMedia =
-  | {
-      state: "ready";
-      tiles: number;
-      images: string[];
-    }
-  | { state: "unsupported" }
-  | { state: "timeout" };
-
-// MAX renders the photo tile of a message before it loads the image, so a tile without a loaded
-// image means "still loading", not "no photo". A listing without tiles publishes as text, but the
-// state must first stay quiet: a freshly posted message can receive its media block after the
-// first render. Photos that never load are skipped, never published half-way.
-async function listingMedia(page: Page, key: string): Promise<ListingMedia> {
-  const row = page.locator('main [data-window-chat-key="' + key + '"]');
-  const read = () =>
-    row.evaluate((element) => {
-      if (element.querySelector("video,audio"))
-        return { state: "unsupported" as const };
-      const tiles = Array.from(element.querySelectorAll("button.tile"));
-      const images = tiles.flatMap((tile) => {
-        const image = tile.querySelector("img");
-        return image instanceof HTMLImageElement &&
-          image.complete &&
-          image.naturalWidth
-          ? [image.currentSrc || image.src]
-          : [];
-      });
-      if (images.length !== tiles.length) return;
-      return { state: "ready" as const, tiles: tiles.length, images };
-    });
+async function listingMedia(page: Page, key: string): Promise<MessageMedia | {state:"timeout"}> {
   try {
-    return await stableValue(read, 1500, 8000);
+    return await waitForMedia(page, key, 1500);
   } catch (error) {
     if (error instanceof LoadingTimeout) return { state: "timeout" };
     throw error;
@@ -158,7 +130,5 @@ export async function findListing(
     }
   }
   if (draft)
-    throw Error(
-      "Текстовый черновик в канале не совпадает с доступными объявлениями. Проверьте его в MAX.",
-    );
+    throw Error(unmatchedDraft);
 }

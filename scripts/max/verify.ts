@@ -10,10 +10,10 @@ export async function inspect(page: Page, chat: Destination) {
   const profile = main
     .getByRole("button", { name: /^Open .+'s profile$/ })
     .first();
-  const actual = (await profile.getAttribute("aria-label"))?.slice(5, -10);
   const box = main.getByRole("textbox");
   const upload = main.getByRole("button", { name: "Upload file", exact: true });
   await waitForChat(page, chat.id, chat.check.pins.length > 0);
+  const actual = (await profile.getAttribute("aria-label"))?.slice(5, -10);
   const info = await readRules(page, chat.check.pins.length > 0);
   await upload.waitFor({ timeout: 5000 });
   let status: Verification["status"] = rulesFor(

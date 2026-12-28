@@ -4,6 +4,7 @@ import { pinnedLinkRestriction } from "../max/pinned-rules.ts";
 import { assertWritableChat } from "../max/read-only-sources.ts";
 import { catalog } from "../db/catalog.ts";
 import { waitForChat } from "../max/max-ready.ts";
+import { waitForDom } from "../max/dom-events.ts";
 import { destinations } from "../admin/admin-model.ts";
 import { check } from "./publication-guard.ts";
 import { type Editor, href } from "./publication-editor.ts";
@@ -13,6 +14,7 @@ export async function send(editor: Editor, chat: Chat, allowed:()=>boolean) {
   const main = page.getByRole("main");
   const box = main.getByRole("textbox");
   const attachment = main.getByRole("button",{name:"Delete attachment"});
+  const sendButton = main.getByRole("button",{name:"Send message",exact:true});
   editor.stage="Загрузка баннера";
   assertWritableChat(chat.name, chat.id, new URL(page.url()).pathname);
   await box.focus();
@@ -21,7 +23,7 @@ export async function send(editor: Editor, chat: Chat, allowed:()=>boolean) {
     d.items.add(new File([new Uint8Array(material.image.data)],material.filename??"image.webp",{type:material.mime??"image/webp"}));
     e.dispatchEvent(new ClipboardEvent("paste",{clipboardData:d,bubbles:true,cancelable:true}));
   },message);
-  await attachment.waitFor();
+  await waitForDom(main,async()=>await attachment.count()===1?true:undefined,{timeout:4000});
   editor.stage="Подготовка текста";
   await box.evaluate((e,m)=>{
     const d=new DataTransfer();
@@ -37,6 +39,11 @@ export async function send(editor: Editor, chat: Chat, allowed:()=>boolean) {
     }
     return walk(e);
   });
+  await waitForDom(main, async () => {
+    if (new URL(page.url()).pathname!==chat.id) throw Error("Changed chat");
+    const text = await read();
+    if (text.trim() && await sendButton.isVisible()) return text;
+  }, { quiet:250, timeout:4000 });
   for(const [i,line] of message.text.split("\n").entries()){
     if(!line.endsWith(" ") || (await read()).split("\n")[i]?.endsWith(" ")) continue;
     await box.evaluate((e,i)=>{
@@ -61,17 +68,24 @@ export async function send(editor: Editor, chat: Chat, allowed:()=>boolean) {
       !destinations(latest,current).includes(chat.id)) throw Error("Destination or material changed during preparation");
   }
   if(!managed&&/https?:\/\//i.test(message.text)&&await pinnedLinkRestriction(main)) throw Error("Pinned link restriction changed");
-  if(await read()!==message.text || await box.locator("strong,b").count()!==(message.bold??2) ||
-     message.text.includes(href)&&await box.locator('a[href="'+href+'"]').count()!==1 || await attachment.count()!==1 ||
-     new URL(page.url()).pathname!==chat.id || !allowed()) throw Error("Draft mismatch");
+  await waitForDom(main, async()=>{
+    if(new URL(page.url()).pathname!==chat.id || !allowed()) throw Error("Draft mismatch");
+    if(await read()!==message.text || await box.locator("strong,b").count()!==(message.bold??2) ||
+       message.text.includes(href)&&await box.locator('a[href="'+href+'"]').count()!==1 ||
+       await attachment.count()!==1 || !await sendButton.isEnabled()) return;
+    return true;
+  },{quiet:250,timeout:4000});
+  if(new URL(page.url()).pathname!==chat.id || !allowed()) throw Error("Draft mismatch");
   editor.stage="Нажатие кнопки отправки";
-  await main.getByRole("button",{name:"Send message",exact:true}).click({timeout:Math.max(1,Math.min(3000,end-Date.now()))});
+  await sendButton.click({timeout:Math.max(1,Math.min(3000,end-Date.now()))});
   editor.stage="Подтверждение отправки";
-  await attachment.waitFor({state:"hidden"});
-  await check(page);
-  const row=(await history(page)).find(r=>!editor.previous.has(r.key)&&r.outgoing&&r.media&&r.bold===(message.bold??2)&&
-    (!message.text.includes(href)||r.advertisement));
-  if(!row) throw Error("Unconfirmed send");
+  const row=await waitForDom(main,async()=>{
+    await check(page);
+    if(new URL(page.url()).pathname!==chat.id) throw Error("Changed chat");
+    if(await attachment.isVisible()) return;
+    return (await history(page)).find(r=>!editor.previous.has(r.key)&&r.outgoing&&r.media&&r.bold===(message.bold??2)&&
+      (!message.text.includes(href)||r.advertisement));
+  },{quiet:120,timeout:7000});
   console.log(formatTime(Date.now()),"Confirmed",chat.name);
   return row.key;
 }

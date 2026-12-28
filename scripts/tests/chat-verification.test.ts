@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { approvedAfterCheck, maxUrl, rulesFor, sameRules } from "../max/chat-rules.ts";
-import { stableValue, LoadingTimeout } from "../max/max-ready.ts";
+import { waitForDom, LoadingTimeout } from "../max/dom-events.ts";
+import { domFixture } from "./dom-fixture.ts";
 import { fixture } from "./independent-fixture.ts";
 
 test("only MAX links, explicit permissions and unchanged user-approved rules pass",()=>{
@@ -34,7 +35,11 @@ test("manual approval survives incomplete previews and formatting but respects n
 test("loading must settle before a decision and a timeout cannot count as success",async()=>{
   const samples=[undefined,"partial","complete","complete"];
   let reads=0;
-  const result=await stableValue(async()=>samples[Math.min(reads++,3)],30,2000);
+  const dom=domFixture();
+  const result=await waitForDom(dom.root,async()=>{
+    if(reads<2) dom.mutate();
+    return samples[Math.min(reads++,3)];
+  },{quiet:30,timeout:2000});
   assert.equal(result,"complete");
-  await assert.rejects(stableValue(async()=>undefined,30,100),LoadingTimeout);
+  await assert.rejects(waitForDom(dom.root,async()=>undefined,{quiet:30,timeout:100}),LoadingTimeout);
 });

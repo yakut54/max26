@@ -8,6 +8,7 @@ import { withAutopostLock, autoHistory, finishAuto, reserveAuto, recordAttempt, 
 import { LoadingTimeout } from "../max/max-ready.ts";
 import { errors } from "playwright";
 import { targetPage } from "./autopost-target.ts";
+import { waitForClearEditor, isDraftError } from "./draft-recovery.ts";
 import { chooseMaterial, prepareAuto } from "./autopost-max.ts";
 import { pauseRequested } from "../pause.ts";
 import type { State } from "../scheduler/scheduler.ts";
@@ -17,6 +18,7 @@ export function createAutopost(page:Page,state:State,account:string,
   let revision=-1;
   let entries:StoredEntry[]=[];
   let waiting="";
+  let recovery: {activity:State["autopost"]; clear:boolean}|undefined;
   return async (config:Autopost,now:number,currentRevision:number)=>{
     const dual=state.dual!;
     const destination={scope:"auto" as const,chatId:config.target.id,chatName:config.target.name};
@@ -38,6 +40,21 @@ export function createAutopost(page:Page,state:State,account:string,
       return false;
     }
     const retryAt=activity?.revision===revision ? activity.retryAt??0 : 0;
+    if(activity && now<retryAt && isDraftError(activity.error)){
+      if(recovery?.activity!==activity){
+        const watch={activity,clear:false};
+        recovery=watch;
+        void waitForClearEditor(page.context(),config.target.id,retryAt-now)
+          .then(clear=>{watch.clear=clear;}).catch(()=>{watch.clear=false;});
+      }
+      if(recovery.clear){
+        recovery=undefined;
+        state.autopost={revision,busy:false,retryAt};
+        await save(state);
+        await logEvent({...destination,level:"info",stage:"Проверка редактора",
+          message:"Черновик отсутствует",detail:"Следующая попытка "+formatTime(retryAt)});
+      }
+    }
     progress.nextAt=Math.max(progress.nextAt,retryAt);
     const timing=autoTiming(config,progress,now,dual.nextAt);
     if(timing.reserved){

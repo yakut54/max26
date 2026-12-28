@@ -2,6 +2,11 @@ import type { Page } from "playwright";
 import { messageTime } from "../passenger/trip-time.ts";
 import { type Message } from "../passenger/passenger.ts";
 
+// MAX can return CRLF in a message and LF for the same line break in its editor.
+export function normalizeLineBreaks(text: string) {
+  return text.replace(/\r\n?/g, "\n");
+}
+
 export async function readMessages(page: Page, incoming: boolean|"channel", limit: number, key?: string): Promise<Message[]> {
   const messages = await page
     .locator("main [data-window-chat-key]")
@@ -49,7 +54,7 @@ export async function readMessages(page: Page, incoming: boolean|"channel", limi
     .filter((m) => m.match && (m.text || m.images.length))
     .map((m) => ({
       key: m.key,
-      text: m.text,
+      text: normalizeLineBreaks(m.text),
       forwarded: m.forwarded,
       images: m.images,
       at:
