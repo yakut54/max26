@@ -89,7 +89,7 @@ export async function previewAuto(config:Autopost,account:string) {
   const browser=await chromium.connectOverCDP("http://127.0.0.1:9222");
   try {
     const entries=await autoHistory(config);
-    const progress=autoProgress(entries, config.cycle.length);
+    const progress=autoProgress(entries, config.cycle.length, config.periodHours);
     const material=await chooseMaterial(browser.contexts()[0],config,config.cycle[progress.slot],entries,account);
     if(!material) throw Error("Нет подходящих материалов.");
     return {kind:material.kind,source:material.source,text:material.message.text,photoCount:material.images.length};

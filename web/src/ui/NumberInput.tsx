@@ -7,16 +7,18 @@ export type NumberInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onCh
   label: string;
   value: number | "";
   onChange: (value: number | "") => void;
+  onStep?: (value: number) => void;
 };
 
-export function NumberInput({ label, value, onChange, id, min, max, disabled, ...props }: NumberInputProps) {
+export function NumberInput({ label, value, onChange, onStep, id, min, max, disabled, ...props }: NumberInputProps) {
   const input = useRef<HTMLInputElement>(null);
   const change = (direction: number) => {
     const field = input.current;
     if (!field) return;
     if (direction > 0) field.stepUp();
     else field.stepDown();
-    onChange(field.value === "" ? "" : field.valueAsNumber);
+    if(onStep && field.value!=="") onStep(field.valueAsNumber);
+    else onChange(field.value === "" ? "" : field.valueAsNumber);
   };
   return <Field label={label} id={id}>
     {controlId => <div className={styles.control}>

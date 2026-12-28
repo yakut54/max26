@@ -5,7 +5,7 @@ import type { Catalog, ChatEdit, Destination, Mailing, Schedule } from "./admin-
 import { inspectAutoInput, inspectTarget, postKey, previewAuto } from "./autopost-max.ts";
 import { autoHistory, finishAuto, withAutopostLock } from "./autopost-store.ts";
 import { pauseRequested } from "./pause.ts";
-import { maxPostsPerHour, type Autopost } from "./autopost-model.ts";
+import { maxPostsPerCycle, validatePeriodHours, type Autopost } from "./autopost-model.ts";
 import { maxUrl, verify } from "./verify.ts";
 import { assertWritableChat } from "./read-only-sources.ts";
 import { eventPage, logEvent } from "./event-store.ts";
@@ -21,6 +21,7 @@ type Operation={
   image?:string|null;
   schedule?:Schedule;
   cycle?:Autopost["cycle"];
+  periodHours?:number;
   sources?:Array<string | Autopost["sources"][number]>;
   links?:string[];
   url?:string;
@@ -117,7 +118,7 @@ async function applyOperation(op:Operation){
     }else if(op.action==="autopostSettings"){
       if((await autoHistory(auto)).some(e=>e.state==="pending")) throw Error("Сначала сверьте последнюю публикацию.");
       const schedule=op.schedule;
-      if(!schedule || !Array.isArray(op.cycle) || op.cycle.length<1 || op.cycle.length>maxPostsPerHour ||
+      if(!schedule || !Array.isArray(op.cycle) || op.cycle.length<1 || op.cycle.length>maxPostsPerCycle ||
         op.cycle.some(kind=>!["listing","image","link"].includes(kind)))
         throw Error("Проверьте расписание и порядок публикаций.");
       validateSchedule(schedule);
@@ -137,6 +138,7 @@ async function applyOperation(op:Operation){
       auto.sources=sources;
       auto.links=links;
       auto.cycle=op.cycle;
+      if(op.periodHours!==undefined) auto.periodHours=validatePeriodHours(op.periodHours);
       auto.start=schedule.start;
       auto.end=schedule.end;
       auto.startsAt=schedule.startsAt;

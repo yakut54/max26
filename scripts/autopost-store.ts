@@ -101,7 +101,7 @@ export async function autoReport(config:Autopost, busy:boolean, error?:string,re
   const today = entries.filter(e=>e.state!=="cancelled" && dayStart(e.at)===dayStart(Date.now()));
   const available = await pictures();
   const usedPictures = new Set(today.filter(e=>e.kind==="image").map(e=>e.fingerprint));
-  const progress = autoProgress(entries, config.cycle.length);
+  const progress = autoProgress(entries, config.cycle.length, config.periodHours);
   progress.error = error;
   progress.nextAt=Math.max(progress.nextAt,retryAt??0);
   return {

@@ -31,7 +31,7 @@ export function createAutopost(page:Page,state:State,account:string,
       if(latest) dual.nextAt=Math.max(dual.nextAt,latest.at+accountInterval);
     }
     const activity=state.autopost;
-    const progress=autoProgress(entries, config.cycle.length);
+    const progress=autoProgress(entries, config.cycle.length, config.periodHours);
     if(progress.pending){
       await wait("Ожидаем сверку публикации №"+progress.pending.id);
       return false;

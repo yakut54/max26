@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { initialAutopost, autoTiming, autoProgress, alternatives, dayStart, type AutoEntry } from "./autopost-model.ts";
+import { initialAutopost, autoTiming, autoProgress, alternatives, dayStart, cycleInterval, validatePeriodHours, type AutoEntry } from "./autopost-model.ts";
 import { originalMessageUrl } from "./post-ref.ts";
 import { compactAutopostTabs, editorIssue, postKey } from "./autopost-max.ts";
 import { chatTab, matchingMessage, servicePage, sourceTab } from "./max-messages.ts";
@@ -142,6 +142,26 @@ test("daily limits change at local midnight and fallback keeps the scheduled pos
   assert.deepEqual(alternatives("image"),["image","listing","link"]);
   assert.deepEqual(alternatives("link"),["link","listing","image"]);
   assert.equal(autoProgress([{...entry(3,time("10:00:00")),kind:"image"}]).slot,4);
+});
+
+test("the cycle uses its period after restart and ignores fixed daily posts",()=>{
+  const sent=time("10:00:00");
+  for(const [length,hours,interval] of [[7,2,1028572],[17,3,635295],[1,5,18000000]]){
+    const history=[entry(null,sent+60000),entry(length-1,sent)];
+    const progress=autoProgress(history,length,hours);
+    assert.equal(progress.slot,0);
+    assert.equal(progress.nextAt,sent+interval);
+    assert.equal(cycleInterval(length,hours),interval);
+    const settings={...config,periodHours:hours,cycle:Array(length).fill("listing"),banner:undefined};
+    assert.equal(autoTiming(settings,progress,sent+interval-1,0).due,false);
+    assert.equal(autoTiming(settings,progress,sent+interval,0).due,true);
+  }
+  assert.equal(autoProgress([entry(0,sent)],7).nextAt,sent+cycleInterval(7,1));
+});
+
+test("only whole periods of one to five hours are valid",()=>{
+  for(const value of [1,2,3,4,5]) assert.equal(validatePeriodHours(value),value);
+  for(const value of [0,6,1.5,NaN,Infinity]) assert.throws(()=>validatePeriodHours(value));
 });
 
 test("resizing a running cycle uses the new cadence and preserves pending receipts",()=>{

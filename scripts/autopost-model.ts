@@ -16,6 +16,7 @@ export type Autopost = Schedule & {
   banner?: string;
   bannerEnabledAt?: number;
   cycle: Kind[];
+  periodHours?: number;
   status: "draft" | "active" | "paused";
   checkedAt?: number;
   activatedAt?: number;
@@ -28,8 +29,14 @@ export const kindLabels = {
   greeting: "Приветствие",
   banner: "Здесь могла бы быть ваша реклама",
 };
-export const maxPostsPerHour = 30;
-export const cycleInterval = (length: number) => Math.ceil(3600000 / length);
+export const maxPostsPerCycle = 30;
+export const maxPeriodHours = 5;
+export const cycleInterval = (length: number, periodHours = 1) => Math.ceil(periodHours * 3600000 / length);
+export function validatePeriodHours(hours:number) {
+  if(!Number.isInteger(hours) || hours<1 || hours>maxPeriodHours)
+    throw Error("Выберите период от 1 до 5 часов.");
+  return hours;
+}
 export const interval = 6 * 60000;
 export const accountInterval = 60000;
 export const greetingMinute = 8 * 60 + 2;
@@ -75,6 +82,7 @@ export function initialAutopost(): Autopost {
       "AaKXF91LRs4",
       "AaKWQ-r_Zc8",
     ].map((id) => prefix + id),
+    periodHours: 1,
     cycle: [
       "listing",
       "image",
@@ -137,7 +145,7 @@ export function dayStart(at: number) {
   return Math.floor((at + 7 * 3600000) / 86400000) * 86400000 - 7 * 3600000;
 }
 
-export function autoProgress(entries: AutoEntry[], length = 10): AutoProgress {
+export function autoProgress(entries: AutoEntry[], length = 10, periodHours = 1): AutoProgress {
   const last = entries.find((e) => e.state === "confirmed" && e.slot !== null);
   const greeting = entries.find(
     (e) => e.state === "confirmed" && e.kind === "greeting",
@@ -145,7 +153,7 @@ export function autoProgress(entries: AutoEntry[], length = 10): AutoProgress {
   const banner = entries.find((e) => e.state === "confirmed" && e.kind === "banner");
   return {
     slot: last ? (last.slot! + 1 < length ? last.slot! + 1 : 0) : 0,
-    nextAt: last ? last.at + cycleInterval(length) : 0,
+    nextAt: last ? last.at + cycleInterval(length, periodHours) : 0,
     greetingDay: greeting && dayStart(greeting.plannedAt),
     bannerDay: banner && dayStart(banner.plannedAt),
     pending: entries.find((e) => e.state === "pending"),

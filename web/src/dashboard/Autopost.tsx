@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Banner, Button, Card, ConfirmDialog, Countdown, NumberInput, Grid, Heading, Link, Progress, Row, SaveBar, Select, Stack } from "../ui/index.ts";
-import { autoTiming, dayStart, kindLabels, maxPostsPerHour, cycleInterval, type Autopost, type Kind } from "../../../scripts/autopost-model.ts";
-import { scheduleLabel, scheduleState } from "../../../scripts/admin-model.ts";
-import { stamp } from "../lib/format.ts";
+import { autoTiming, dayStart, kindLabels, maxPostsPerCycle, maxPeriodHours, cycleInterval, type Autopost, type Kind } from "../../../scripts/autopost-model.ts";
+import { scheduleLabel, scheduleState, windowLength } from "../../../scripts/admin-model.ts";
+import { formatCountdown, stamp } from "../lib/format.ts";
 import { PublicationCard, PublicationControl } from "./PublicationCard.tsx";
 import { Panel, useAdmin } from "./Admin.tsx";
 import { AutopostList } from "./AutopostList.tsx";
@@ -62,6 +62,10 @@ export function AutopostCard({report,now,online}:Props) {
 }
 
 const options=Object.entries(kindLabels).filter(([key])=>key!=="greeting" && key!=="banner").map(([value,label])=>({value,label}));
+const periods=Array.from({length:maxPeriodHours},(_,index)=>{
+  const hours=index+1;
+  return {value:String(hours),label:hours+" "+(hours===1?"час":hours===5?"часов":"часа")};
+});
 
 export function AutopostPanel({report,now,online}:Props) {
   const config=report.config!;
@@ -72,6 +76,7 @@ export function AutopostPanel({report,now,online}:Props) {
   const [revision,setRevision]=useState(config.revision);
   const [resolution,setResolution]=useState<"autopostConfirm"|"autopostCancel">();
   const [smaller,setSmaller]=useState<number>();
+  const [sizeInput,setSizeInput]=useState<number|"">();
   const [expanded,setExpanded]=useState(false);
   const pending=auto.progress.pending;
   const edited=draft??item;
@@ -81,8 +86,8 @@ export function AutopostPanel({report,now,online}:Props) {
     setDraft({...edited,...patch});
   };
   const save=async()=>{
-    const {start,end,startsAt,endsAt,cycle,sources,links}=edited;
-    if(await admin.execute("autopostSettings",{revision,schedule:{start,end,startsAt,endsAt},cycle,sources,links}))
+    const {start,end,startsAt,endsAt,cycle,sources,links,periodHours}=edited;
+    if(await admin.execute("autopostSettings",{revision,schedule:{start,end,startsAt,endsAt},cycle,sources,links,periodHours}))
       setDraft(undefined);
   };
   function resize(size:number) {
@@ -90,8 +95,15 @@ export function AutopostPanel({report,now,online}:Props) {
     setSmaller(undefined);
   }
   const length=edited.cycle.length;
-  const windowMinutes=((edited.end??1380)-(edited.start??360)+1440)%1440||1440;
-  const positions=Math.ceil(windowMinutes*60000/cycleInterval(length));
+  function applySize(size:number|""){
+    setSizeInput(undefined);
+    if(size==="" || !Number.isInteger(size) || size<1 || size>maxPostsPerCycle || size===length) return;
+    if(size<length) setSmaller(size);
+    else resize(size);
+  }
+  const hours=edited.periodHours??1;
+  const interval=cycleInterval(length,hours);
+  const positions=Math.ceil(windowLength(edited)*60000/interval);
   const usedLinks=edited.links.filter(link=>used.has(link)).length;
   return <Panel {...admin}>
     <Grid>
@@ -135,15 +147,19 @@ export function AutopostPanel({report,now,online}:Props) {
       </Stack>
       <Stack>
         <Card title="Порядок публикаций">
-          <NumberInput label="Публикаций в час" value={length} min={1} max={maxPostsPerHour}
-            onChange={size=>{if(typeof size==="number" && Number.isInteger(size) && size>=1 && size<=maxPostsPerHour){
-              if(size<length)setSmaller(size);else resize(size);
-            }}}/>
+          <Grid columns="pair">
+            <NumberInput label="Публикаций за период" value={sizeInput??length} min={1} max={maxPostsPerCycle}
+              onChange={setSizeInput} onStep={applySize}
+              onBlur={()=>{if(sizeInput!==undefined) applySize(sizeInput)}}
+              onKeyDown={event=>{if(event.key==="Enter") event.currentTarget.blur()}}/>
+            <Select label="Период" options={periods} value={String(hours)}
+              onChange={value=>update({periodHours:Number(value)})}/>
+          </Grid>
           {smaller!==undefined && <ConfirmDialog title="Сократить цикл?" confirmLabel="Сократить" onCancel={()=>setSmaller(undefined)}
             onConfirm={async()=>{resize(smaller);return true;}}>
             В черновике останутся первые {smaller} позиций. Будет удалено позиций · {length-smaller}.
           </ConfirmDialog>}
-          <small>Интервал · {Math.floor(cycleInterval(length)/60000)} мин {Math.floor(cycleInterval(length)/1000)%60} сек</small>
+          <small>Интервал между постами · {formatCountdown(Math.round(interval/1000)*1000,"Сейчас")}</small>
           <Grid columns="pair">
             {edited.cycle.slice(0,expanded ? length : 4).map((kind,index)=><Select key={index} label={"Пост "+(index+1)}
               options={options} value={kind} onChange={value=>update({cycle:edited.cycle.map((k,i)=>i===index?value as Kind:k)})}/>)}
@@ -166,7 +182,7 @@ export function AutopostPanel({report,now,online}:Props) {
             const count=edited.cycle.filter(kind=>kind===value).length;
             const total=Math.floor(positions/length)*count+edited.cycle.slice(0,positions%length).filter(kind=>kind===value).length;
             const stock=value==="image"?auto.pictures:value==="link"?edited.links.length:undefined;
-            return <Row key={value} spread><b>{label}</b><span>{count} в час · {total} за окно{stock!==undefined?" · В запасе "+stock:""}</span></Row>;
+            return <Row key={value} spread><b>{label}</b><span>{count} за период · {total} за окно{stock!==undefined?" · В запасе "+stock:""}</span></Row>;
           })}
           <small>План с первой позиции. Замены и задержки могут изменить расход.</small>
         </Card>
