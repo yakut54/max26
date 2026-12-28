@@ -3,6 +3,11 @@ import type { Report } from "./report.ts";
 import { clock, stamp } from "../lib/format.ts";
 
 export type Action = "pause"|"resume";
+export function publicationNotice(name:string, action:Action|"start") {
+  const status = action==="pause" ? "На паузе" : action==="resume" ? "Работа возобновлена" : "Запущено";
+  return name+" · "+status;
+}
+
 export type Control = {
   tone:StatusTone;
   text:string;

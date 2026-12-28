@@ -3,7 +3,8 @@ import { Banner, Button, Card, ConfirmDialog, Countdown, NumberInput, Grid, Head
 import { autoTiming, dayStart, kindLabels, maxPostsPerCycle, maxPeriodHours, cycleInterval, type Autopost, type Kind } from "../../../scripts/autopost-model.ts";
 import { scheduleLabel, scheduleState, windowLength, windowMinutes } from "../../../scripts/admin-model.ts";
 import { formatCountdown, stamp } from "../lib/format.ts";
-import { PublicationCard, PublicationControl } from "./PublicationCard.tsx";
+import { PublicationCard, PublicationControl, PublicationStartDialog } from "./PublicationCard.tsx";
+import { publicationNotice } from "./control.ts";
 import { Panel, useAdmin } from "./Admin.tsx";
 import { AutopostList } from "./AutopostList.tsx";
 import { ScheduleFields } from "./ScheduleFields.tsx";
@@ -32,12 +33,17 @@ export function AutopostCard({report,now,online,locked}:Props & {locked?:boolean
     report.workerFailure?"Восстановление":busy?"Готовим пост":progress.error?"Ошибка подготовки":timing.reserved?"Ждём ежедневный пост":
     !scheduleState(item,now).open?"Вне расписания цикла":timing.nextAt>now?"Ожидает отправки":"Работает";
   const enabled=active&&!paused&&!stopped&&!progress.pending&&!report.workerFailure;
-  const label=item.status==="draft"?"Запустить автопостинг":"Продолжить автопостинг";
+  const draft=item.status==="draft";
   const start=async()=>{
-    const saved=await admin.execute("autopostStart",{});
+    const saved=await admin.execute("autopostStart",{},publicationNotice("Автопостинг",draft?"start":"resume"));
     setConfirm(false);
     return saved;
   };
+  function changeStatus() {
+    if(active) void admin.execute("autopostPause",{},publicationNotice("Автопостинг","pause"));
+    else if(draft) setConfirm(true);
+    else void start();
+  }
   return <PublicationCard title="Автопостинг" subtitle={item.target.name} initial="А"
     status={status} tone={progress.pending?"danger":active&&paused?"warning":progress.error?"danger":
       active&&report.workerFailure?"warning":enabled&&(busy||timing.nextAt<=now)?"success":"neutral"}
@@ -53,17 +59,17 @@ export function AutopostCard({report,now,online,locked}:Props & {locked?:boolean
     detail={{label:enabled?"Следующий пост":"Расписание цикла",
       value:enabled?kindLabels[timing.kind]:scheduleLabel(item),
       note:enabled?"Цикл · "+scheduleLabel(item)+" по Новосибирску":undefined}}
-    control={<PublicationControl title="Автопостинг" action={active?"pause":item.status==="draft"?"start":"resume"}
+    control={<PublicationControl title="Автопостинг" action={active?"pause":draft?"start":"resume"}
       loading={admin.busy} disabled={!online||paused||(!active&&(stopped||!!progress.pending||!item.checkedAt))}
-      onClick={()=>active?admin.execute("autopostPause",{}):setConfirm(true)}/>}>
+      onClick={changeStatus}/>}>
     <small>Ежедневные посты · 08:02 и 14:02 по Новосибирску</small>
     {progress.error && <Banner tone="warning">{progress.error}</Banner>}
     {progress.pending && <Banner tone="warning">Проверьте результат отправки в канале. Сверка доступна в разделе «Автопостинг».</Banner>}
     {!item.checkedAt && <small>Перед запуском проверьте канал в MAX.</small>}
-    {confirm && <ConfirmDialog title={label+"?"} confirmLabel={label} onConfirm={start} onCancel={()=>setConfirm(false)}>
-      <p>Получатель — {item.target.name}. Цикл — {scheduleLabel(item)} по Новосибирску.</p>
+    {confirm && <PublicationStartDialog title="Запустить автопостинг?" recipient={"Канал — "+item.target.name}
+      schedule={scheduleLabel(item)} onConfirm={start} onCancel={()=>setConfirm(false)}>
       <p>Приветствие в 08:02 и рекламный баннер в 14:02 выходят вне расписания цикла.</p>
-    </ConfirmDialog>}
+    </PublicationStartDialog>}
   </PublicationCard>;
 }
 

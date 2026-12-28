@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { deriveControl, type Action } from "./control.ts";
+import { deriveControl, publicationNotice, type Action } from "./control.ts";
 import type { FeedEvent, Report } from "./report.ts";
 import { useToast } from "../ui/Toast.tsx";
 
@@ -45,10 +45,10 @@ export function useControl(data: Report | null, campaign: number | "all" = 1) {
   const notify = useToast();
   const resumed = data?.pause === false && data.workerOnline !== false && !data.workerFailure && data.pausedAt == null;
   useEffect(() => {
-    if (requested === "pause" ? data?.pause === true : requested === "resume" && resumed) {
+    if (requested && (requested === "pause" ? data?.pause === true : resumed)) {
       setRequested(null);
       const name = campaign === "all" ? "Все публикации" : "Рассылка " + campaign;
-      notify(name + (requested === "pause" ? " · На паузе" : " · Возобновлено"));
+      notify(publicationNotice(name,requested));
     }
   }, [data, requested, resumed, campaign, notify]);
   useEffect(() => {

@@ -18,11 +18,12 @@ import { ScheduleFields, TimeWindowFields } from "./ScheduleFields.tsx";
 import { ChatTargets } from "./ChatTargets.tsx";
 import { ChatPages } from "./ChatPages.tsx";
 import { useMailingControl } from "./hooks.ts";
-import { PublicationControl } from "./PublicationCard.tsx";
+import { PublicationControl, PublicationStartDialog } from "./PublicationCard.tsx";
+import { publicationNotice } from "./control.ts";
 import type { Report } from "./report.ts";
 import { useToast } from "../ui/Toast.tsx";
 
-type Command = (action: string, values: object) => Promise<boolean>;
+type Command = (action: string, values: object, successMessage?:string) => Promise<boolean>;
 const empty: Mailing = {
   id: 0,
   name: "",
@@ -47,10 +48,10 @@ export function useAdmin(config: Catalog) {
   useEffect(() => {
     revision.current = config.revision;
   }, [config.revision]);
-  const execute: Command = async (action, values) => {
+  const execute: Command = async (action, values, successMessage) => {
     setBusy(true);
     setFailure("");
-    const checking = action === "autopostCheck" || action === "verify";
+    const checking = action === "autopostCheck" || action === "verify" || action === "autopostStart";
     const dismiss = notify(checking ? "Проверяем в MAX…" : "Выполняем команду…", "info", 0);
     try {
       const response = await fetch("/admin", {
@@ -70,7 +71,8 @@ export function useAdmin(config: Catalog) {
         return true;
       }
       revision.current++;
-      if (action === "deleteCampaign") notify("Рассылка удалена. История отправок сохранена.");
+      if (successMessage) notify(successMessage);
+      else if (action === "deleteCampaign") notify("Рассылка удалена. История отправок сохранена.");
       else if (action === "campaign" && "image" in values && values.image === null) {
         notify("Баннер удалён. Рассылка сохранена в черновиках.");
       } else {
@@ -333,6 +335,8 @@ function MailingActions({report,online,now,locked,item}:MailingProps & {item:Mai
 export function Mailings(props: MailingProps & ArchiveProps) {
   const config=props.report.config!;
   const [removing,setRemoving]=useState<Mailing>();
+  const [starting,setStarting]=useState<Mailing>();
+  const recipients = starting ? destinations(config,starting) : [];
   const admin = useAdmin(config);
   const [edit, setEdit] = useState<Mailing>();
   const {archive,onArchiveChange}=props;
@@ -405,9 +409,7 @@ export function Mailings(props: MailingProps & ArchiveProps) {
                           <Button
                             variant="success"
                             disabled={!ready || !item.version}
-                            onClick={() =>
-                              admin.execute("activate", { campaign: item })
-                            }
+                            onClick={() => setStarting(item)}
                           >
                             Запустить в {ready} чатах
                           </Button>
@@ -426,6 +428,22 @@ export function Mailings(props: MailingProps & ArchiveProps) {
                 </Card>
               );
             })}
+          {starting && <PublicationStartDialog title={"Запустить рассылку «"+starting.name+"»?"}
+            recipient={"Чатов к отправке — "+recipients.length}
+            schedule={scheduleLabel(starting)}
+            onCancel={()=>setStarting(undefined)}
+            onConfirm={async()=>{
+              const saved=await admin.execute("activate",{campaign:starting},
+                publicationNotice("Рассылка "+starting.id,"start"));
+              setStarting(undefined);
+              return saved;
+            }}>
+            <p>Интервал между отправками — {minutesLabel(starting)}.</p>
+            <Disclosure title="Список чатов">
+              <ul>{config.chats.filter(chat=>recipients.includes(chat.id)).map(chat=>
+                <li key={chat.id}>{chat.name}</li>)}</ul>
+            </Disclosure>
+          </PublicationStartDialog>}
           {removing && <ConfirmDialog title={"Удалить рассылку «"+removing.name+"»?"}
             confirmLabel="Удалить навсегда" onCancel={()=>setRemoving(undefined)}
             onConfirm={async()=>{

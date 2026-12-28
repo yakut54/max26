@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Button, Icon, Progress, StatCard, StatusPill, SummaryCard,
+import { Button, ConfirmDialog, Icon, Progress, StatCard, StatusPill, SummaryCard,
   type ProgressProps, type StatCardProps, type StatusTone, type SummaryCardProps } from "../ui/index.ts";
 
 type ControlProps = {
@@ -9,6 +9,24 @@ type ControlProps = {
   disabled?: boolean;
   onClick: () => void;
 };
+
+type StartProps = {
+  title: string;
+  recipient: ReactNode;
+  schedule: string;
+  children?: ReactNode;
+  onConfirm: () => Promise<boolean>;
+  onCancel: () => void;
+};
+
+export function PublicationStartDialog({title, recipient, schedule, children, onConfirm, onCancel}:StartProps) {
+  return <ConfirmDialog title={title} confirmLabel="Запустить" confirmVariant="success"
+    onConfirm={onConfirm} onCancel={onCancel}>
+    <p>{recipient}</p>
+    <p>Расписание — {schedule} по Новосибирску.</p>
+    {children}
+  </ConfirmDialog>;
+}
 
 export function PublicationControl({title, action, loading, disabled, onClick}:ControlProps) {
   const label = action==="pause" ? "Приостановить" : action==="resume" ? "Продолжить" : "Запустить";

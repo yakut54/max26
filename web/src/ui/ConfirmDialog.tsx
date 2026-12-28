@@ -7,6 +7,7 @@ export type ConfirmDialogProps = {
   title: string;
   children: ReactNode;
   confirmLabel: string;
+  confirmVariant?: "danger" | "success";
   onConfirm: () => Promise<boolean>;
   onCancel: () => void;
 };
@@ -40,7 +41,7 @@ export function Dialog({ title, children, onCancel, busy, alert }: DialogProps) 
   );
 }
 
-export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, children, confirmLabel, confirmVariant="danger", onConfirm, onCancel }: ConfirmDialogProps) {
   const [busy, setBusy] = useState(false);
 
   async function confirm() {
@@ -59,7 +60,7 @@ export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCanc
       {children}
       <div className={styles.actions}>
         <Button disabled={busy} onClick={onCancel}>Отмена</Button>
-        <Button variant="danger" loading={busy} onClick={confirm}>{confirmLabel}</Button>
+        <Button variant={confirmVariant} loading={busy} onClick={confirm}>{confirmLabel}</Button>
       </div>
     </Dialog>
   );
