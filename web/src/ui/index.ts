@@ -61,5 +61,5 @@ export { Textarea } from "./Textarea.tsx";
 export type { TextareaProps } from "./Textarea.tsx";
 export { DateTimePicker } from "./DateTimePicker.tsx";
 export type { DateTimePickerProps } from "./DateTimePicker.tsx";
-export { ConfirmDialog } from "./ConfirmDialog.tsx";
+export { ConfirmDialog, Dialog } from "./ConfirmDialog.tsx";
 export type { ConfirmDialogProps } from "./ConfirmDialog.tsx";

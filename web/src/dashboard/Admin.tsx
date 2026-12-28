@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Badge, Banner, Button, Card, Checkbox, ConfirmDialog, Disclosure, FilePicker, Grid, Heading, Input, Link, NumberInput, PreviewImage, Row, SaveBar, Select, Textarea } from "../ui/index.ts";
+import { Badge, Banner, Button, Card, Checkbox, ConfirmDialog, Dialog, Disclosure, FilePicker, Grid, Heading, Input, Link, NumberInput, PreviewImage, Row, SaveBar, Select, Textarea } from "../ui/index.ts";
 import {
   dailyLimit,
   defaultWindow,
@@ -39,6 +39,7 @@ const statuses = { draft: "Черновик", active: "Включена", archiv
 
 export function useAdmin(config: Catalog) {
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
   const notify = useToast();
   const [preview,setPreview]=useState<{kind:import("../../../scripts/autopost-model.ts").Kind;source:string;text:string;photoCount:number}>();
   const revision = useRef(config.revision);
@@ -47,6 +48,7 @@ export function useAdmin(config: Catalog) {
   }, [config.revision]);
   const execute: Command = async (action, values) => {
     setBusy(true);
+    setFailure("");
     const checking = action === "autopostCheck" || action === "verify";
     const dismiss = notify(checking ? "Проверяем в MAX…" : "Выполняем команду…", "info", 0);
     try {
@@ -76,14 +78,16 @@ export function useAdmin(config: Catalog) {
       }
       return true;
     } catch (error) {
-      notify(error instanceof Error ? error.message : "Ошибка сохранения", "danger");
+      const message=error instanceof Error ? error.message : "Ошибка сохранения";
+      setFailure(message);
+      notify(message, "danger");
       return false;
     } finally {
       dismiss();
       setBusy(false);
     }
   };
-  return { execute, busy, preview };
+  return { execute, busy, preview, failure, clearFailure:()=>setFailure("") };
 }
 
 export function Panel({
@@ -100,22 +104,34 @@ export function Panel({
   );
 }
 
+function sameSelection(current:string[], original:string[]) {
+  const ids = new Set(original);
+  return current.length === original.length && current.every(id=>ids.has(id));
+}
+
+const editableFields = ["name","text","min","max","start","end","startsAt","endsAt"] as const;
+
 function Editor({
   campaign,
   config,
-  execute,
+  admin,
   cancel,
 }: {
   campaign: Mailing;
   config: Catalog;
-  execute: Command;
+  admin: ReturnType<typeof useAdmin>;
   cancel: () => void;
 }) {
-  const [item, setItem] = useState<Mailing>({
+  const {execute,busy}=admin;
+  const [original] = useState<Mailing>({
     ...campaign,
     start: campaign.start ?? defaultWindow.start,
     end: campaign.end ?? defaultWindow.end,
   });
+  const [item, setItem] = useState(original);
+  const [adding, setAdding] = useState(false);
+  const [addedUrl, setAddedUrl] = useState("");
+  const added = config.chats.find(chat => chat.url === addedUrl);
   const [image, setImage] = useState("");
   const [banner, setBanner] = useState<File | null>(null);
   const [removeBanner, setRemoveBanner] = useState(false);
@@ -131,7 +147,7 @@ function Editor({
     reader.readAsDataURL(banner);
     return () => reader.abort();
   }, [banner]);
-  const [revision] = useState(config.revision);
+  const [revision,setRevision] = useState(config.revision);
   const [hours, setHours] = useState(
     item.min % 60 === 0 && item.max % 60 === 0,
   );
@@ -140,6 +156,19 @@ function Editor({
     setItem((prev) => ({ ...prev, ...patch }));
   const src = banner ? image : item.version && !removeBanner ? "/banner/" + item.version : "";
   const active = item.status === "active";
+  const changed = !item.id || !!banner || removeBanner ||
+    editableFields.some(key => item[key] !== original[key]) ||
+    !sameSelection(item.targets,original.targets) || !sameSelection(item.muted,original.muted);
+  const canSave = changed && !busy && !error && (!!src || (!banner && !!item.id));
+  async function changeChat(action:"chat"|"verify"|"approve", chat:ChatEdit) {
+    if(!await execute(action,{revision,chat})) return;
+    setRevision(revision+1);
+    if(action==="chat"){
+      const url=new URL(chat.url);
+      setAddedUrl(url.origin+url.pathname);
+      setAdding(false);
+    }
+  }
   const replacing = !!item.version && !!banner;
   const shared = config.campaigns.some(c => c.id !== item.id && c.version === item.version);
   const actionLabel = removeBanner
@@ -151,10 +180,11 @@ function Editor({
     return saved;
   };
   return (
+    <>
     <form
       onSubmit={async (event) => {
         event.preventDefault();
-        if (error || (!src && (banner || !item.id))) return;
+        if (!canSave) return;
         if (removeBanner || replacing) setConfirming(true);
         else await save();
       }}
@@ -226,9 +256,28 @@ function Editor({
           <p>{item.text}</p>
         </Card>
       </Grid>
-      <ChatTargets config={config} item={item} update={update} />
+      <ChatTargets config={config} item={item} update={update} onAdd={()=>{
+        admin.clearFailure();
+        setAdding(true);
+      }}>
+        {addedUrl && <Banner tone="info">
+          <b>{added?.name ?? "Обновляем список чатов…"}</b>
+          {added && (permitted(added)
+            ? <Button onClick={()=>{
+                if(!item.targets.includes(added.id)) update({targets:[...item.targets,added.id]});
+                setAddedUrl("");
+              }}>Выбрать чат</Button>
+            : <>
+              <span>{added.check.reason}</span>
+              <Button disabled={revision!==config.revision} onClick={()=>changeChat("verify",added)}>Проверить в MAX</Button>
+              {added.check.status==="review" && !added.approved &&
+                <Button disabled={revision!==config.revision} onClick={()=>changeChat("approve",added)}>Подтверждаю разрешение на рекламу и ссылки</Button>}
+            </>)}
+          <Button onClick={()=>setAddedUrl("")}>Закрыть</Button>
+        </Banner>}
+      </ChatTargets>
       <SaveBar>
-        <Button variant={removeBanner ? "danger" : "primary"} type="submit" disabled={!!error || (!!banner || !item.id) && !src}>
+        <Button variant={removeBanner ? "danger" : "primary"} type="submit" disabled={!canSave}>
           {removeBanner || replacing ? actionLabel : active
             ? "Применить к активной рассылке"
             : "Сохранить черновик"}
@@ -248,6 +297,13 @@ function Editor({
         {removeBanner && <p>Чтобы запустить рассылку, загрузите новый баннер и нажмите «Запустить».</p>}
       </ConfirmDialog>}
     </form>
+    {adding && <Dialog title="Добавить чат" busy={busy} onCancel={()=>setAdding(false)}>
+      <p>Сначала сохраните чат. После проверки в MAX выберите его для рассылки.</p>
+      <ChatForm initial={{name:"",url:"",revision,campaignIds:[]}}
+        onSave={chat=>changeChat("chat",chat)} onCancel={()=>setAdding(false)}/>
+      {admin.failure && <p role="alert">{admin.failure}</p>}
+    </Dialog>}
+    </>
   );
 }
 
@@ -278,7 +334,7 @@ export function Mailings(props: MailingProps & ArchiveProps) {
         <Editor
           campaign={edit}
           config={config}
-          execute={admin.execute}
+          admin={admin}
           cancel={() => setEdit(undefined)}
         />
       ) : (
@@ -380,9 +436,58 @@ export function Mailings(props: MailingProps & ArchiveProps) {
   );
 }
 
+type ChatDraft = ChatEdit & { revision:number; campaignIds:number[] };
+
+function ChatForm({ initial, active, onSave, onCancel }: {
+  initial:ChatDraft;
+  active?:Mailing[];
+  onSave:(edit:ChatDraft)=>Promise<void>;
+  onCancel:()=>void;
+}) {
+  const [edit,setEdit]=useState(initial);
+  return <form className={styles.form} onSubmit={event=>{
+    event.preventDefault();
+    void onSave(edit);
+  }}>
+    <Input label="Название в MAX" required maxLength={150} value={edit.name}
+      onChange={name => setEdit({ ...edit, name })} />
+    <Input label="Ссылка MAX" required type="url" placeholder="https://web.max.ru/-…" value={edit.url}
+      onChange={url => setEdit({ ...edit, url })} />
+    {active && <>
+    <Select label="Частота отправки" value={edit.dailyWindow?"daily":"regular"}
+      options={[
+        {value:"regular",label:"По расписанию рассылки"},
+        {value:"daily",label:"Один раз в сутки"},
+      ]}
+      onChange={mode=>setEdit({...edit,dailyWindow:mode==="daily"?{start:1140,end:1200}:null})} />
+    {edit.dailyWindow && <>
+      <TimeWindowFields {...edit.dailyWindow}
+        update={patch=>setEdit({...edit,dailyWindow:{...edit.dailyWindow!,...patch}})} />
+      <small>Новосибирск · UTC+7. Один пост за 24 часа на все выбранные рассылки.</small>
+      <Heading level={3}>Рассылки</Heading>
+      {active.map(c=><Checkbox key={c.id} checked={edit.campaignIds.includes(c.id)}
+        onChange={checked=>setEdit({...edit,campaignIds:checked
+          ? [...edit.campaignIds,c.id] : edit.campaignIds.filter(id=>id!==c.id)})}>
+        Рассылка {c.id} · {c.name} · {windowLabel(c)}
+        {edit.id && c.muted.includes(edit.id) && " · На паузе в этом чате"}
+      </Checkbox>)}
+      {!active.length && <Banner tone="warning">Сначала запустите рассылку.</Banner>}
+      {active.length>0 && !edit.campaignIds.length && <small>Выберите хотя бы одну рассылку.</small>}
+      {!edit.id && <small>После сохранения нажмите «Проверить в MAX». До проверки чат не войдёт в очередь.</small>}
+    </>}
+    </>}
+    <Row className={styles.line}>
+      <Button type="submit" variant="primary" disabled={!!edit.dailyWindow&&!edit.campaignIds.length}>
+        Сохранить
+      </Button>
+      <Button onClick={onCancel}>Отмена</Button>
+    </Row>
+  </form>;
+}
+
 export function ChatSettings({ config,archive,onArchiveChange }: { config: Catalog } & ArchiveProps) {
   const admin = useAdmin(config);
-  const [edit, setEdit] = useState<ChatEdit & {revision:number;campaignIds:number[]}>();
+  const [edit, setEdit] = useState<ChatDraft>();
   const active=config.campaigns.filter(c=>c.status==="active");
   const [query, setQuery] = useState("");
   const [review, setReview] = useState(false);
@@ -421,53 +526,10 @@ export function ChatSettings({ config,archive,onArchiveChange }: { config: Catal
           Открыть MAX · QR-вход
         </Link>
       </Row>
-      {edit && (
-        <form
-          className={styles.form}
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (
-              await admin.execute("chat", {
-                chat: edit,
-                revision: edit.revision,
-              })
-            )
-              setEdit(undefined);
-          }}
-        >
-          <Input label="Название в MAX" required maxLength={150} value={edit.name}
-            onChange={name => setEdit({ ...edit, name })} />
-          <Input label="Ссылка MAX" required type="url" placeholder="https://web.max.ru/-…" value={edit.url}
-            onChange={url => setEdit({ ...edit, url })} />
-          <Select label="Частота отправки" value={edit.dailyWindow?"daily":"regular"}
-            options={[
-              {value:"regular",label:"По расписанию рассылки"},
-              {value:"daily",label:"Один раз в сутки"},
-            ]}
-            onChange={mode=>setEdit({...edit,dailyWindow:mode==="daily"?{start:1140,end:1200}:null})} />
-          {edit.dailyWindow && <>
-            <TimeWindowFields {...edit.dailyWindow}
-              update={patch=>setEdit({...edit,dailyWindow:{...edit.dailyWindow!,...patch}})} />
-            <small>Новосибирск · UTC+7. Один пост за 24 часа на все выбранные рассылки.</small>
-            <Heading level={3}>Рассылки</Heading>
-            {active.map(c=><Checkbox key={c.id} checked={edit.campaignIds.includes(c.id)}
-              onChange={checked=>setEdit({...edit,campaignIds:checked
-                ? [...edit.campaignIds,c.id] : edit.campaignIds.filter(id=>id!==c.id)})}>
-              Рассылка {c.id} · {c.name} · {windowLabel(c)}
-              {edit.id && c.muted.includes(edit.id) && " · На паузе в этом чате"}
-            </Checkbox>)}
-            {!active.length && <Banner tone="warning">Сначала запустите рассылку.</Banner>}
-            {active.length>0 && !edit.campaignIds.length && <small>Выберите хотя бы одну рассылку.</small>}
-            {!edit.id && <small>После сохранения нажмите «Проверить в MAX». До проверки чат не войдёт в очередь.</small>}
-          </>}
-          <Row className={styles.line}>
-            <Button type="submit" variant="primary" disabled={!!edit.dailyWindow&&!edit.campaignIds.length}>
-              Сохранить
-            </Button>
-            <Button onClick={() => setEdit(undefined)}>Отмена</Button>
-          </Row>
-        </form>
-      )}
+      {edit && <ChatForm key={edit.id??"new"} initial={edit} active={active}
+        onSave={async chat=>{
+          if(await admin.execute("chat",{chat,revision:chat.revision})) setEdit(undefined);
+        }} onCancel={()=>setEdit(undefined)}/>}
       {!items.length&&<p>{review?"Нет чатов для проверки":"Чаты не найдены"}</p>}
       {items.map((chat) => {
         const check = chat.check;

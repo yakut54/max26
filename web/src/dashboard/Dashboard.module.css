@@ -1,6 +1,6 @@
 .main{max-width:1120px;margin:auto;padding:24px 24px 72px}
-.header,.title,.strip,.last,.tools{display:flex;align-items:center;gap:16px}
-.header,.title,.strip{justify-content:space-between}
+.header,.title,.last,.tools{display:flex;align-items:center;gap:16px}
+.header,.title{justify-content:space-between}
 .header strong{font-size:20px;color:var(--color-heading)}
 .header strong span{font-size:13px;color:var(--color-text-muted);margin-left:8px}
 .header nav{display:flex;gap:4px;background:var(--color-surface);border:1px solid var(--color-border);border-radius:14px;padding:4px}
@@ -13,11 +13,9 @@
 .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 .global{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap}
 .global span{color:var(--color-text-muted)}
-.list,.last,.strip{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-card);box-shadow:var(--shadow-card)}
+.list,.last{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-card);box-shadow:var(--shadow-card)}
 .cell,.chatName{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
-.strip,.last,.alert{margin:16px 0;padding:16px 20px;flex-wrap:wrap;width:100%}
-.strip{color:white;background:var(--color-bar)}
-.strip b{margin-left:8px}
+.last,.alert{margin:16px 0;padding:16px 20px;flex-wrap:wrap;width:100%}
 .last span{margin-left:auto}
 .last,.alert{font:inherit}
 .alert{background:var(--color-danger-soft);color:var(--color-danger-text);border-radius:12px;font-weight:600}
@@ -57,7 +55,7 @@
 .cards{grid-template-columns:1fr;gap:14px}
 .global button{width:100%}
 .global>span:empty{display:none}
-.strip,.last{gap:8px;padding:14px}.last{align-items:start;flex-direction:column}.last span{margin:0}
+.last{gap:8px;padding:14px;align-items:start;flex-direction:column}.last span{margin:0}
 .columns{display:none}.list{display:grid;gap:12px;background:none;box-shadow:none;border:0}
 .chat,.entry,.entry+.entry{background:white;border:1px solid var(--color-border);border-radius:14px}
 .chat,.entry summary{grid-template-columns:repeat(2,minmax(0,1fr));padding:14px;gap:12px}

@@ -41,6 +41,7 @@ import {
   destinations,
   minutesLabel,
   permitted,
+  scheduleLabel,
   scheduleState,
   windowLabel,
 } from "../../../scripts/admin-model.ts";
@@ -140,7 +141,9 @@ function CampaignCard({
   const timerLabel = paused
     ? "Отправка приостановлена"
     : locked
-      ? "Общая пауза"
+      ? frozenAt !== undefined && waiting && open && nextAt < end
+        ? "Ожидание после возобновления"
+        : "Общая пауза"
       : schedule.reason === "not_started"
         ? "Старт"
         : schedule.reason === "outside_window"
@@ -180,7 +183,7 @@ function CampaignCard({
     ? "Подготовлена"
     : sending
       ? "Отправляем…"
-      : locked && !data?.pause
+      : locked && !paused
         ? report.dual?.pausedAt != null
           ? "На общей паузе"
           : "Останавливается…"
@@ -206,16 +209,7 @@ function CampaignCard({
   return (
     <PublicationCard
       title={"Рассылка " + id}
-      subtitle={
-        item
-          ? item.name +
-            " · " +
-            minutesLabel(item) +
-            " · " +
-            windowLabel(item) +
-            (crossesMidnight(item) ? " · след. день" : "")
-          : labels[id]
-      }
+      subtitle={item?.name ?? labels[id]}
       image={{
         src: "/banner/" + (version ?? id),
         alt: "Баннер рассылки " + id,
@@ -306,7 +300,10 @@ function CampaignCard({
           <Button disabled>Ожидает запуска</Button>
         ) : undefined
       }
-    />
+    >
+      {item && <small>Отправка · {scheduleLabel(item)}{crossesMidnight(item) ? " следующего дня" : ""} · Интервал {minutesLabel(item)}</small>}
+      <small>Нужно 25 чужих сообщений для первой отправки и между отправками этой рассылки. После любого нашего поста в чате нужно минимум 10 чужих сообщений.</small>
+    </PublicationCard>
   );
 }
 
@@ -619,7 +616,7 @@ export function Dashboard() {
               )}
               <div className={styles.cards}>
                 {showAuto && (
-                  <AutopostCard report={report} online={online} now={now} />
+                  <AutopostCard report={report} online={online} now={now} locked={locked} />
                 )}
                 {campaigns.map((id) => (
                   <CampaignCard
@@ -631,24 +628,6 @@ export function Dashboard() {
                     locked={locked}
                   />
                 ))}
-              </div>
-              <div className={styles.strip}>
-                <span>
-                  Время отправок{" "}
-                  <b>
-                    {[
-                      ...new Set(
-                        campaigns.map((id) => {
-                          const it = report.config?.campaigns.find(
-                            (c) => c.id === id,
-                          );
-                          return it ? windowLabel(it) : "06:00–23:00";
-                        }),
-                      ),
-                    ].join(" · ")}
-                  </b>
-                </span>
-                <span>Для отправки нужны 25 и 10 чужих сообщений</span>
               </div>
               {latest && (
                 <Button

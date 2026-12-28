@@ -11,16 +11,37 @@ export type ConfirmDialogProps = {
   onCancel: () => void;
 };
 
-export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCancel }: ConfirmDialogProps) {
+type DialogProps = Pick<ConfirmDialogProps,"title"|"children"|"onCancel"> & {
+  busy?: boolean;
+  alert?: boolean;
+};
+
+export function Dialog({ title, children, onCancel, busy, alert }: DialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
-  const [busy, setBusy] = useState(false);
 
   useLayoutEffect(() => {
     const element = dialog.current!;
     element.showModal();
     return () => element.close();
   }, []);
+
+  return (
+    <dialog ref={dialog} role={alert?"alertdialog":"dialog"} aria-modal="true"
+      aria-labelledby={id} aria-describedby={alert?id+"-description":undefined}
+      className={styles.dialog}
+      onCancel={event => {
+        event.preventDefault();
+        if (!busy) onCancel();
+      }}>
+      <Heading id={id}>{title}</Heading>
+      <div id={id + "-description"} className={styles.description}>{children}</div>
+    </dialog>
+  );
+}
+
+export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCancel }: ConfirmDialogProps) {
+  const [busy, setBusy] = useState(false);
 
   async function confirm() {
     if (busy) return;
@@ -34,19 +55,12 @@ export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCanc
   }
 
   return (
-    <dialog ref={dialog} role="alertdialog" aria-modal="true"
-      aria-labelledby={id} aria-describedby={id + "-description"}
-      className={styles.dialog}
-      onCancel={event => {
-        event.preventDefault();
-        if (!busy) onCancel();
-      }}>
-      <Heading id={id}>{title}</Heading>
-      <div id={id + "-description"} className={styles.description}>{children}</div>
+    <Dialog title={title} onCancel={onCancel} busy={busy} alert>
+      {children}
       <div className={styles.actions}>
         <Button disabled={busy} onClick={onCancel}>Отмена</Button>
         <Button variant="danger" loading={busy} onClick={confirm}>{confirmLabel}</Button>
       </div>
-    </dialog>
+    </Dialog>
   );
 }

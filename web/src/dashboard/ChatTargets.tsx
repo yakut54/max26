@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { destinations, permitted, windowLabel, type Catalog, type Mailing } from "../../../scripts/admin-model.ts";
 import { slicePage } from "../lib/pagination.ts";
 import { Badge, Button, Card, Checkbox, Pagination, Row, Select, Input } from "../ui/index.ts";
@@ -17,9 +17,11 @@ type Props = {
   config: Catalog;
   item: Mailing;
   update: (patch: Partial<Mailing>) => void;
+  onAdd: () => void;
+  children?: ReactNode;
 };
 
-export function ChatTargets({ config, item, update }: Props) {
+export function ChatTargets({ config, item, update, onAdd, children }: Props) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
@@ -50,8 +52,10 @@ export function ChatTargets({ config, item, update }: Props) {
       <Badge variant="neutral">Выбрано {selected.size}</Badge>
       <Badge variant="success">К отправке {destinations(config, item).length}</Badge>
       {paused.size > 0 && <Badge variant="warning">На паузе {paused.size}</Badge>}
+      <Button onClick={onAdd}>Добавить чат</Button>
     </Row>
   }>
+    {children}
     <Row className={styles.line}>
       <Input label="Поиск чата" placeholder="Название чата" clearable value={query}
         onChange={value => { setQuery(value); setPage(1); }} />
