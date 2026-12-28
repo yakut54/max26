@@ -2,6 +2,7 @@ import { defaultWindow, scheduleState, type Schedule } from "./admin-model.ts";
 
 export type Kind = "listing" | "image" | "link";
 export type PostKind = Kind | "greeting" | "banner";
+export type PostPreview = { text:string; thumbnails:string[] };
 export type Source = {
   id: string;
   name: string;

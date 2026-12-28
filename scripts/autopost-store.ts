@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { db, workspace } from "./catalog.ts";
-import { autoProgress, dayStart, type AutoAttempt, type AutoEntry, type Autopost, type AutoReport } from "./autopost-model.ts";
+import { autoProgress, dayStart, type AutoAttempt, type AutoEntry, type Autopost, type AutoReport, type PostPreview } from "./autopost-model.ts";
 import type { Trip } from "./passenger.ts";
 
 let initialized = false;
@@ -18,6 +18,7 @@ export async function ensureAutoStore() {
     await client.query(await readFile(new URL("./005-autopost-original.sql", import.meta.url), "utf8"));
     await client.query(await readFile(new URL("./006-autopost-attempts.sql", import.meta.url), "utf8"));
     await client.query(await readFile(new URL("./007-autopost-banner.sql", import.meta.url), "utf8"));
+    await client.query(await readFile(new URL("./009-post-preview.sql", import.meta.url), "utf8"));
     await client.query("COMMIT");
     initialized = true;
   } catch (error) {
@@ -26,6 +27,23 @@ export async function ensureAutoStore() {
   } finally {
     client.release();
   }
+}
+
+export async function storedPreview(url:string) {
+  await ensureAutoStore();
+  const result=await db.query<PostPreview>(
+    'SELECT content AS text, thumbnails FROM max26_post_preview WHERE workspace=$1 AND url=$2',
+    [workspace,url],
+  );
+  return result.rows[0];
+}
+
+export async function savePreview(url:string,preview:PostPreview) {
+  await ensureAutoStore();
+  await db.query(`INSERT INTO max26_post_preview (workspace,url,content,thumbnails)
+    VALUES ($1,$2,$3,$4) ON CONFLICT (workspace,url) DO UPDATE
+    SET content=EXCLUDED.content,thumbnails=EXCLUDED.thumbnails`,
+    [workspace,url,preview.text,JSON.stringify(preview.thumbnails)]);
 }
 
 export async function pictures() {

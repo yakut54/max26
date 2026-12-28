@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { PostPreview, type PreviewCache } from "./PostPreview.tsx";
 import { Button, Checkbox, Disclosure, Link, NumberInput, Pagination, Row, Stack, Textarea, useToast } from "../ui/index.ts";
 import { slicePage } from "../lib/pagination.ts";
 import styles from "./Autopost.module.css";
@@ -20,6 +21,7 @@ export function AutopostList({title,type,entries,revision,onChange}:Props) {
   const [busy,setBusy]=useState(false);
   const [drag,setDrag]=useState<number|null>(null);
   const [page,setPage]=useState(1);
+  const previews=useRef<PreviewCache>(new Map());
   const source=type==="source";
   const visible=source ? {rows:entries,start:0,page:1,pages:1} : slicePage(entries,page,linksPerPage);
   function start(index:number) {
@@ -53,6 +55,7 @@ export function AutopostList({title,type,entries,revision,onChange}:Props) {
         if(!response.ok) throw Error("Не удалось проверить ссылку в MAX.");
         const data=await response.json();
         if(!data.ok) throw Error(data.error);
+        if(!source) previews.current.delete(url);
         const item:Check=data.preview;
         if(source && others.some(entry=>entry.source?.id===item.id)) throw Error("Чат уже есть в списке.");
         results.push({...item,url:source?"https://web.max.ru"+item.id:url});
@@ -94,11 +97,16 @@ export function AutopostList({title,type,entries,revision,onChange}:Props) {
         return <div className={source?styles.entry:styles.post} key={entry.url} draggable={source && edit===null}
         onDragStart={()=>setDrag(index)} onDragEnd={()=>setDrag(null)} onDragOver={event=>{if(drag!==null)event.preventDefault();}}
         onDrop={event=>{event.preventDefault();if(drag!==null)move(drag,index);setDrag(null);}}>
-        <Row spread><Link href={entry.url} target="_blank" rel="noreferrer">{label}</Link><small>{entry.status}</small></Row>
+        <Row spread>
+          <Link href={entry.url} target="_blank" rel="noreferrer">{label}</Link>
+          {!source && <PostPreview url={entry.url} label={label} cache={previews.current}/>}
+          <small>{entry.status}</small>
+        </Row>
         <Row>
           <Button size="sm" aria-label={"Изменить · "+label} disabled={edit!==null} onClick={()=>start(index)}>Изменить</Button>
           <Button size="sm" aria-label={"Удалить · "+label} disabled={edit!==null} onClick={()=>{
             const next=entries.filter((_,i)=>index!==i);
+            previews.current.delete(entry.url);
             if(!source) setPage(Math.min(visible.page,Math.max(1,Math.ceil(next.length/linksPerPage))));
             onChange(next);
           }}>Удалить</Button>

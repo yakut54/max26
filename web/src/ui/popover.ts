@@ -15,6 +15,7 @@ export function useAnchoredPopover(
   owner: RefObject<HTMLElement | null>,
   onDismiss: () => void,
   matchTriggerWidth = true,
+  preferSide = false,
 ) {
   const dismiss = useRef(onDismiss);
   useLayoutEffect(() => {
@@ -41,23 +42,41 @@ export function useAnchoredPopover(
       const width = Math.min(popup.offsetWidth, innerWidth - 16);
       popup.style.minWidth = matchTriggerWidth ? rect.width + "px" : "0";
       popup.style.maxWidth = width + "px";
+      const roomRight=innerWidth-rect.right-16;
+      const roomLeft=rect.left-16;
+      if(preferSide && (roomRight>=width || roomLeft>=width)){
+        const right=roomRight>=width;
+        popup.style.left=(right?rect.right+8:rect.left-width-8)+"px";
+        popup.style.right="auto";
+        popup.style.bottom="auto";
+        popup.style.maxHeight=Math.min(480,innerHeight-16)+"px";
+        const height=popup.offsetHeight;
+        popup.style.top=Math.max(8,Math.min(rect.top,innerHeight-height-8))+"px";
+        popup.style.transformOrigin=right?"left top":"right top";
+        return;
+      }
       popup.style.left = Math.max(8, Math.min(rect.left, innerWidth - width - 8)) + "px";
       popup.style.right = "auto";
       // Open upwards when the panel does not fit below the control and there is more room above.
-      const upwards = popup.scrollHeight > below && above > below;
+      const upwards = (preferSide || popup.scrollHeight > below) && above > below;
       popup.style.top = upwards ? "auto" : rect.bottom + 6 + "px";
       popup.style.bottom = upwards ? innerHeight - rect.top + 6 + "px" : "auto";
-      popup.style.maxHeight = Math.max(140, upwards ? above : below) + "px";
+      const available=upwards?above:below;
+      popup.style.maxHeight = (preferSide?Math.min(480,available):Math.max(140,available)) + "px";
+      if(preferSide) popup.style.transformOrigin=upwards?"bottom center":"top center";
     };
     if (!popup.matches(":popover-open")) popup.showPopover();
     place();
+    const observer=preferSide?new ResizeObserver(place):undefined;
+    observer?.observe(popup);
     addEventListener("resize", place);
     addEventListener("scroll", place, true);
     return () => {
+      observer?.disconnect();
       removeEventListener("resize", place);
       removeEventListener("scroll", place, true);
     };
-  }, [open, matchTriggerWidth]);
+  }, [open, matchTriggerWidth, preferSide]);
 
   useEffect(() => {
     const popup = panel.current;

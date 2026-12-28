@@ -3,6 +3,7 @@ import type { IconName } from "./types.ts";
 
 const shapes:Record<IconName,ReactNode> = {
   "search":<><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4.5 4.5"/></>,
+  "eye":<><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></>,
   "chevron-down":<path d="m6 9 6 6 6-6"/>,
   "close":<path d="M6 6l12 12M18 6 6 18"/>,
   "pause":<path d="M8 5v14M16 5v14" strokeWidth={3}/>,

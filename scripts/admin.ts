@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { catalog, db, saveCampaign, deleteArchivedCampaign, material, saveCatalog, validateCampaign, validateSchedule } from "./catalog.ts";
+import { catalog, db, saveCampaign, deleteArchivedCampaign, material, saveCatalog, validateCampaign, validateSchedule, workspace } from "./catalog.ts";
 import { nextCampaignId } from "./admin-model.ts";
 import type { Catalog, ChatEdit, Destination, Mailing, Schedule } from "./admin-model.ts";
-import { inspectAutoInput, inspectTarget, postKey, previewAuto } from "./autopost-max.ts";
+import { inspectAutoInput, inspectTarget, postKey, previewAuto, previewLink } from "./autopost-max.ts";
 import { autoHistory, finishAuto, withAutopostLock } from "./autopost-store.ts";
 import { pauseRequested } from "./pause.ts";
 import { maxPostsPerCycle, validatePeriodHours, type Autopost } from "./autopost-model.ts";
@@ -42,6 +42,10 @@ const commands:Record<string,string>={
 
 export async function apply(op:Operation){
   if(op.action==="eventLog") return eventPage(op.filter!);
+  if(op.action==="autopostLinkPreview"){
+    if(typeof op.url!=="string") throw Error("Укажите ссылку MAX.");
+    return previewLink(op.url);
+  }
   const command=Object.hasOwn(commands,op.action)?commands[op.action]:"Неизвестная команда";
   const context:Pick<LogEvent,"scope"|"stage"|"chatId"|"campaign">={
     scope:op.action?.startsWith("autopost")?"auto":"mailing",stage:"Управление",
@@ -135,6 +139,7 @@ async function applyOperation(op:Operation){
       const links=op.links??auto.links;
       if(!Array.isArray(links) || new Set(links.map(postKey)).size!==links.length || links.includes(auto.greeting) || links.some(url=>url===auto.banner))
         throw Error("Уберите повторные ссылки и ссылки на ежедневные посты.");
+      const removed=auto.links.filter(url=>!links.includes(url));
       auto.sources=sources;
       auto.links=links;
       auto.cycle=op.cycle;
@@ -143,6 +148,19 @@ async function applyOperation(op:Operation){
       auto.end=schedule.end;
       auto.startsAt=schedule.startsAt;
       auto.endsAt=schedule.endsAt;
+      if(removed.length){
+        const client=await db.connect();
+        try{
+          await client.query("BEGIN");
+          await saveCatalog(config,client);
+          await client.query("DELETE FROM max26_post_preview WHERE workspace=$1 AND url=ANY($2::text[])",[workspace,removed]);
+          await client.query("COMMIT");
+        }catch(error){
+          await client.query("ROLLBACK");
+          throw error;
+        }finally{client.release();}
+        return;
+      }
     }else if(op.action==="autopostCheck"){
       await inspectTarget(auto,config.account);
       auto.checkedAt=Date.now();

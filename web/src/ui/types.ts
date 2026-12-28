@@ -5,5 +5,5 @@ export type Tone = "success" | "info" | "warning" | "danger";
 export type ButtonVariant = "primary" | "success" | "secondary" | "ghost" | "plain" | "danger";
 export type ButtonSize = "sm" | "md";
 export type IconName =
-  | "search" | "chevron-down" | "close" | "pause" | "play" | "upload"
+  | "search" | "eye" | "chevron-down" | "close" | "pause" | "play" | "upload"
   | "arrow-left" | "arrow-right" | "arrow-down" | "check" | "alert" | "info" | "clock" | "calendar" | "minus";

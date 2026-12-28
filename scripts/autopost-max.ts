@@ -1,8 +1,8 @@
 import { chromium, type BrowserContext, type Page } from "playwright";
 import { chatTab, sourceTab, servicePage, emptyEditor, openChat, readMessages, readDraft, getImages, prepareMessage, confirmMessage } from "./max-messages.ts";
 import { fingerprint, formatListing, isRepeat, parseTrip, defaultMessageLimit, type Message, type Trip } from "./passenger.ts";
-import { alternatives, autoProgress, channel, dayStart, type Autopost, type PostKind } from "./autopost-model.ts";
-import { autoHistory, pictures, type StoredEntry } from "./autopost-store.ts";
+import { alternatives, autoProgress, channel, dayStart, type Autopost, type PostKind, type PostPreview } from "./autopost-model.ts";
+import { autoHistory, pictures, savePreview, storedPreview, type StoredEntry } from "./autopost-store.ts";
 import { LoadingTimeout, stableValue, waitForChat, waitForContent } from "./max-ready.ts";
 import { maxUrl } from "./verify.ts";
 import { originalMessageUrl } from "./post-ref.ts";
@@ -98,6 +98,57 @@ export async function previewAuto(config:Autopost,account:string) {
   }
 }
 
+async function makePreview(page:Page,text:string,images:Material["images"]):Promise<PostPreview>{
+  const thumbnails=await page.evaluate(async photos=>{
+    const result:string[]=[];
+    for(const photo of photos){
+      const bytes=Uint8Array.from(atob(photo.data),char=>char.charCodeAt(0));
+      const image=await createImageBitmap(new Blob([bytes],{type:photo.type}));
+      try{
+        const scale=Math.min(1,480/Math.max(image.width,image.height));
+        const canvas=document.createElement("canvas");
+        canvas.width=Math.max(1,Math.round(image.width*scale));
+        canvas.height=Math.max(1,Math.round(image.height*scale));
+        const drawing=canvas.getContext("2d")!;
+        drawing.fillStyle="#fff";
+        drawing.fillRect(0,0,canvas.width,canvas.height);
+        drawing.drawImage(image,0,0,canvas.width,canvas.height);
+        result.push(canvas.toDataURL("image/jpeg",0.85));
+      }finally{image.close();}
+    }
+    return result;
+  },images);
+  return {text,thumbnails};
+}
+
+export async function previewLink(url:string):Promise<PostPreview>{
+  postKey(url);
+  const saved=await storedPreview(url);
+  if(saved) return saved;
+  const browser=await chromium.connectOverCDP("http://127.0.0.1:9222");
+  try{
+    const page=await browser.contexts()[0].newPage();
+    try{
+      page.setDefaultTimeout(8000);
+      const response=await page.goto(url,{waitUntil:"domcontentloaded",timeout:12000});
+      if(!response?.ok()||page.url()!==url) throw Error("Пост недоступен в MAX.");
+      const card=page.locator(".card");
+      const link=url.replace("https://max.ru/","https://web.max.ru/");
+      await card.locator('a[href="'+link+'"]').waitFor();
+      const description=card.locator(".description");
+      const text=(await description.innerText()).trim();
+      const sources=await description.locator("img.attachmentThumb").evaluateAll(nodes=>
+        nodes.map(node=>(node as HTMLImageElement).src));
+      if(!sources.length && (!text||await description.locator(".attachmentIcon").count()))
+        throw Error("MAX не показал фото. Откройте оригинал.");
+      const images=await getImages(page,{key:postKey(url),text,forwarded:false,images:sources});
+      const preview=await makePreview(page,text,images);
+      await savePreview(url,preview);
+      return preview;
+    }finally{await page.close();}
+  }finally{await browser.close();}
+}
+
 export async function inspectAutoInput(kind: "link" | "source", input: string, account: string) {
   const url = kind === "source" ? maxUrl(input) : input.trim();
   if (kind === "link") postKey(url);
@@ -105,7 +156,10 @@ export async function inspectAutoInput(kind: "link" | "source", input: string, a
   const context = browser.contexts()[0];
   try {
     if (kind === "link") {
-      const post = await readPost(context, url, false);
+      const post = await readPost(context, url, false,undefined,async (page,material)=>{
+        const preview=await makePreview(page,material.message.text,material.images);
+        await savePreview(url,preview);
+      });
       return { url, text: post.message.text, photoCount: post.images.length };
     }
     const page = await context.newPage();
@@ -169,7 +223,8 @@ async function openPost(page:Page,url:string,tag:string){
   return resolvePostKey(url,messages,caption,key=>copyPostLink(page,{chatId:channel,key},true));
 }
 
-export async function readPost(context:BrowserContext, url:string, greeting:boolean, account?:string):Promise<Material> {
+export async function readPost(context:BrowserContext, url:string, greeting:boolean, account?:string,
+  onRead?:(page:Page,material:Material)=>Promise<void>):Promise<Material> {
   const key=postKey(url);
   const page=account ? await servicePage(context,sourceTab,account) : await context.newPage();
   try {
@@ -199,7 +254,9 @@ export async function readPost(context:BrowserContext, url:string, greeting:bool
       throw Error("MAX не загрузил исходный пост.");
     if(message.images?.length!==media) throw new LoadingTimeout("MAX не завершил загрузку фотографий поста.");
     const images=await getImages(page,message);
-    return {kind:greeting?"greeting":"link",source:url,fingerprint:key,message,images};
+    const material:Material={kind:greeting?"greeting":"link",source:url,fingerprint:key,message,images};
+    await onRead?.(page,material);
+    return material;
   } catch(error) {
     if(error instanceof LoadingTimeout || error instanceof Error && error.name==="TimeoutError")
       throw new LoadingTimeout("MAX не завершил загрузку поста. Повторите проверку.");
