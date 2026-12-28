@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { initialAutopost, autoTiming, autoProgress, alternatives, dayStart, cycleInterval, validatePeriodHours, type AutoEntry } from "./autopost-model.ts";
 import { originalMessageUrl } from "./post-ref.ts";
-import { compactAutopostTabs, editorIssue, postKey } from "./autopost-max.ts";
+import { compactAutopostTabs, editorIssue, postKey, resolvePostKey } from "./autopost-max.ts";
 import { chatTab, matchingMessage, servicePage, sourceTab } from "./max-messages.ts";
 import type { BrowserContext } from "playwright";
 import { db } from "./catalog.ts";
@@ -51,6 +51,15 @@ test("channel preparation distinguishes blocked editing and drafts without clear
   assert.match(editorIssue(true,0,"draft",false)!,/текстовый черновик/);
   assert.equal(editorIssue(true,0,"draft",true),undefined);
   assert.equal(editorIssue(true,0,"",true),undefined);
+});
+
+test("a local message key needs the exact public link, even for identical captions",async()=>{
+  const url=config.links[0];
+  const messages=["-1","-2"].map(key=>({key,text:"Объявление",forwarded:false,images:["photo"]}));
+  const copy=async(key:string)=>key==="-1"?config.links[1]:url;
+  assert.equal(await resolvePostKey(url,messages,"Объявление",copy),"-2");
+  await assert.rejects(resolvePostKey(url,messages,"Объявление",async()=>config.links[1]),/не удалось подтвердить/);
+  assert.equal(await resolvePostKey(url,[{...messages[0],key:postKey(url)}],"",async()=>assert.fail()),postKey(url));
 });
 
 test("the configured links match the approved list and resolve to distinct MAX post keys",async()=>{

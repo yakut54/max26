@@ -6,7 +6,7 @@ import { autoHistory, pictures, type StoredEntry } from "./autopost-store.ts";
 import { LoadingTimeout, stableValue, waitForChat, waitForContent } from "./max-ready.ts";
 import { maxUrl } from "./verify.ts";
 import { originalMessageUrl } from "./post-ref.ts";
-import { captureLink } from "./post-link.ts";
+import { captureLink, copyPostLink } from "./post-link.ts";
 import { logEvent } from "./event-store.ts";
 import { errorLabel } from "./event-model.ts";
 
@@ -141,6 +141,34 @@ export function postKey(url:string) {
   return key.readBigUInt64BE().toString();
 }
 
+// The channel feed can assign a local key to a post instead of its public ID.
+// Use the preview only to narrow the search. The link copied from MAX must match exactly.
+export async function resolvePostKey(
+  url:string, messages:Message[], caption:string, copy:(key:string)=>Promise<string|undefined>,
+) {
+  const key=postKey(url);
+  if(messages.some(message=>message.key===key)) return key;
+  const candidates=messages.filter(message=>message.text.trim()===caption && (caption || message.images?.length));
+  for(const candidate of candidates.slice(0,5)){
+    if(await copy(candidate.key)===url) return candidate.key;
+  }
+  throw Error("MAX открыл канал, но не удалось подтвердить ссылку на пост.");
+}
+
+async function openPost(page:Page,url:string,tag:string){
+  const webUrl=url.replace("https://max.ru/","https://web.max.ru/");
+  await page.goto(url,{waitUntil:"domcontentloaded"});
+  const link=page.locator('a[href="'+webUrl+'"]');
+  await link.waitFor();
+  const caption=await page.locator(".card .description").innerText().then(text=>text.trim());
+  await link.click();
+  await page.waitForURL("https://web.max.ru"+channel);
+  await page.evaluate(name=>{window.name=name},tag);
+  await waitForContent(page.getByRole("main"),"source");
+  const messages=await readMessages(page,"channel",100);
+  return resolvePostKey(url,messages,caption,key=>copyPostLink(page,{chatId:channel,key},true));
+}
+
 export async function readPost(context:BrowserContext, url:string, greeting:boolean, account?:string):Promise<Material> {
   const key=postKey(url);
   const page=account ? await servicePage(context,sourceTab,account) : await context.newPage();
@@ -151,8 +179,8 @@ export async function readPost(context:BrowserContext, url:string, greeting:bool
       throw Error("Проверьте черновик на вкладке источника MAX.");
     await page.evaluate(name=>{window.name=name},tag);
     page.setDefaultTimeout(8000);
-    await page.goto(url.replace("https://max.ru/","https://web.max.ru/"),{waitUntil:"domcontentloaded"});
-    const row=page.locator('main [data-window-chat-key="'+key+'"]');
+    const rowKey=await openPost(page,url,tag);
+    const row=page.locator('main [data-window-chat-key="'+rowKey+'"]');
     await row.waitFor();
     if (new URL(page.url()).pathname!==channel || await row.count()!==1)
       throw Error("MAX открыл другой пост.");
@@ -166,12 +194,16 @@ export async function readPost(context:BrowserContext, url:string, greeting:bool
       return tiles.length;
     }),500,8000);
     if(media==="unsupported") throw Error("В исходном посте есть видео или аудио. Поддерживаются только фотографии.");
-    const [message]=await readMessages(page,true,1,key);
+    const [message]=await readMessages(page,true,1,rowKey);
     if (!message || !message.text && !message.images?.length)
       throw Error("MAX не загрузил исходный пост.");
     if(message.images?.length!==media) throw new LoadingTimeout("MAX не завершил загрузку фотографий поста.");
     const images=await getImages(page,message);
     return {kind:greeting?"greeting":"link",source:url,fingerprint:key,message,images};
+  } catch(error) {
+    if(error instanceof LoadingTimeout || error instanceof Error && error.name==="TimeoutError")
+      throw new LoadingTimeout("MAX не завершил загрузку поста. Повторите проверку.");
+    throw error;
   } finally {
     if(!account) await page.close();
   }

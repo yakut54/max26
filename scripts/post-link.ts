@@ -8,10 +8,19 @@ import { statePath } from "./history.ts";
 
 export async function captureLink(page:Page,entry:Pick<Entry,"chatId"|"key">,channel=false){
   const ref=postRef(entry);
-  if(!ref||new URL(page.url()).pathname!==entry.chatId) return;
+  if(!ref) return;
+  const url=await copyPostLink(page,entry,channel);
+  if(!url) return;
+  await db.query("INSERT INTO max26_post_link(workspace,ref,url) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[workspace,ref,url]);
+  return url;
+}
+
+export async function copyPostLink(page:Page,entry:Pick<Entry,"chatId"|"key">,channel=false){
+  if(new URL(page.url()).pathname!==entry.chatId || !/^-?\d+$/.test(entry.key)) return;
   const row=page.locator('main [data-window-chat-key="'+entry.key+'"]');
   const bubble=row.locator(channel?'[data-bubbles-variant]':'[data-bubbles-variant="outgoing"]');
   if(await bubble.count()!==1) return;
+  await bubble.scrollIntoViewIfNeeded({timeout:2500});
   const copy=page.getByText(/^(Copy (?:message|post) link|Скопировать ссылку на (?:сообщение|пост|публикацию))$/i);
   // Capture only the link from the MAX menu, leaving the host clipboard untouched.
   await page.evaluate(()=>{
@@ -49,7 +58,6 @@ export async function captureLink(page:Page,entry:Pick<Entry,"chatId"|"key">,cha
       await page.keyboard.press("Escape").catch(()=>{});
   }
   if(!validPostUrl(url,entry.chatId)) return;
-  await db.query("INSERT INTO max26_post_link(workspace,ref,url) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[workspace,ref,url]);
   return url;
 }
 
