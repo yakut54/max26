@@ -1,0 +1,77 @@
+import { formatTime, type Chat } from "../scheduler/scheduler.ts";
+import { history } from "../max/chat-history.ts";
+import { pinnedLinkRestriction } from "../max/pinned-rules.ts";
+import { assertWritableChat } from "../max/read-only-sources.ts";
+import { catalog } from "../db/catalog.ts";
+import { waitForChat } from "../max/max-ready.ts";
+import { destinations } from "../admin/admin-model.ts";
+import { check } from "./publication-guard.ts";
+import { type Editor, href } from "./publication-editor.ts";
+
+export async function send(editor: Editor, chat: Chat, allowed:()=>boolean) {
+  const {page, state, managed, message, end} = editor;
+  const main = page.getByRole("main");
+  const box = main.getByRole("textbox");
+  const attachment = main.getByRole("button",{name:"Delete attachment"});
+  editor.stage="Загрузка баннера";
+  assertWritableChat(chat.name, chat.id, new URL(page.url()).pathname);
+  await box.focus();
+  await box.evaluate((e,material)=>{
+    const d=new DataTransfer();
+    d.items.add(new File([new Uint8Array(material.image.data)],material.filename??"image.webp",{type:material.mime??"image/webp"}));
+    e.dispatchEvent(new ClipboardEvent("paste",{clipboardData:d,bubbles:true,cancelable:true}));
+  },message);
+  await attachment.waitFor();
+  editor.stage="Подготовка текста";
+  await box.evaluate((e,m)=>{
+    const d=new DataTransfer();
+    d.setData("text/html",m.html);
+    d.setData("text/plain",m.text);
+    e.dispatchEvent(new ClipboardEvent("paste",{clipboardData:d,bubbles:true,cancelable:true}));
+  },message);
+  const read = () => box.evaluate(e=>{
+    function walk(x:Node):string {
+      if(x.nodeType===3) return x.textContent??"";
+      if(x.nodeName==="BR") return "\n";
+      return (x as HTMLElement).dataset?.lexicalEmoji??Array.from(x.childNodes).map(walk).join("");
+    }
+    return walk(e);
+  });
+  for(const [i,line] of message.text.split("\n").entries()){
+    if(!line.endsWith(" ") || (await read()).split("\n")[i]?.endsWith(" ")) continue;
+    await box.evaluate((e,i)=>{
+      const r=document.createRange();
+      r.setStartBefore(e.querySelectorAll("br")[i]);
+      r.collapse(true);
+      e.focus();
+      const s=getSelection()!;
+      s.removeAllRanges();
+      s.addRange(r);
+    },i);
+    await page.keyboard.insertText(" ");
+  }
+  editor.stage="Сверка черновика и получателя";
+  await check(page);
+  if(managed){
+    await waitForChat(page,chat.id);
+    await check(page);
+    const latest=await catalog();
+    const current=latest?.campaigns.find(item=>item.id===state.dual!.pending);
+    if(!latest||current?.status!=="active"||current.version!==message.version||
+      !destinations(latest,current).includes(chat.id)) throw Error("Destination or material changed during preparation");
+  }
+  if(!managed&&/https?:\/\//i.test(message.text)&&await pinnedLinkRestriction(main)) throw Error("Pinned link restriction changed");
+  if(await read()!==message.text || await box.locator("strong,b").count()!==(message.bold??2) ||
+     message.text.includes(href)&&await box.locator('a[href="'+href+'"]').count()!==1 || await attachment.count()!==1 ||
+     new URL(page.url()).pathname!==chat.id || !allowed()) throw Error("Draft mismatch");
+  editor.stage="Нажатие кнопки отправки";
+  await main.getByRole("button",{name:"Send message",exact:true}).click({timeout:Math.max(1,Math.min(3000,end-Date.now()))});
+  editor.stage="Подтверждение отправки";
+  await attachment.waitFor({state:"hidden"});
+  await check(page);
+  const row=(await history(page)).find(r=>!editor.previous.has(r.key)&&r.outgoing&&r.media&&r.bold===(message.bold??2)&&
+    (!message.text.includes(href)||r.advertisement));
+  if(!row) throw Error("Unconfirmed send");
+  console.log(formatTime(Date.now()),"Confirmed",chat.name);
+  return row.key;
+}

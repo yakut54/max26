@@ -1,15 +1,15 @@
 import { readFile } from "node:fs/promises";
 import { connect } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
-import { journalFor, type State } from "./scheduler.ts";
+import { journalFor, type State } from "./scheduler/scheduler.ts";
 // Static import: a dynamic one would deadlock on the pause.ts <-> history.ts cycle.
 import { pauseRequested } from "./pause.ts";
-import { catalog, db, workspace } from "./catalog.ts";
-import { postRef, validPostUrl } from "./post-ref.ts";
-import { queue, queues } from "./dual.ts";
-import type { Catalog } from "./admin-model.ts";
-import { autoReport } from "./autopost-store.ts";
-import { workerPath, type WorkerFailure } from "./worker-status.ts";
+import { catalog, db, workspace } from "./db/catalog.ts";
+import { postRef, validPostUrl } from "./max/post-ref.ts";
+import { queue, queues } from "./scheduler/dual.ts";
+import type { Catalog } from "./admin/admin-model.ts";
+import { autoReport } from "./autopost/autopost-store.ts";
+import { workerPath, type WorkerFailure } from "./scheduler/worker-status.ts";
 
 export const statePath = "/profile/max26-publications-Y.json";
 

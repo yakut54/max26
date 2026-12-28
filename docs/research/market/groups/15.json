@@ -1,0 +1,107 @@
+{
+  "name": "Красноярск 24 | Доска объявлений 🇷🇺",
+  "mode": "READ_ONLY",
+  "coverage": "partial",
+  "first": "2026-12-25T10:10:00+07:00",
+  "last": "2026-12-25T16:42:00+07:00",
+  "statistics": {
+    "messages": 30,
+    "unique_ads": 26,
+    "repeats": 0,
+    "unique_authors": null,
+    "distinct_visible_names": 8,
+    "categories": {
+      "drivers_seeking_passengers": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "passengers_seeking_drivers": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "workers_seeking_employment": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "workers_seeking_side_jobs": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "employers_offering_employment": {
+        "messages": 3,
+        "unique_ads": 3,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 10,
+        "secondary_messages": 0
+      },
+      "employers_offering_one_time_jobs": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "cargo_carriers": {
+        "messages": 1,
+        "unique_ads": 1,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 1,
+        "share_pct": 3.33,
+        "secondary_messages": 0
+      },
+      "cargo_customers": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "other": {
+        "messages": 22,
+        "unique_ads": 22,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 7,
+        "share_pct": 73.33,
+        "secondary_messages": 0
+      },
+      "uncertain": {
+        "messages": 4,
+        "unique_ads": null,
+        "repeats": null,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 13.33,
+        "secondary_messages": 0
+      }
+    },
+    "job_seekers_unspecified_term": 0
+  }
+}

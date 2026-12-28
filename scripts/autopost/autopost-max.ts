@@ -1,0 +1,138 @@
+import { type BrowserContext, type Page } from "playwright";
+import { readMessages, getImages } from "../max/max-messages.ts";
+import { prepareMessage, confirmMessage } from "../max/max-editor.ts";
+import { fingerprint, type Message, type Trip } from "../passenger/passenger.ts";
+import { alternatives, dayStart, type Autopost, type PostKind } from "./autopost-model.ts";
+import { pictures, type StoredEntry } from "./autopost-store.ts";
+import { captureLink } from "../post-link.ts";
+import { logEvent } from "../events/event-store.ts";
+import { readPost } from "./autopost-post.ts";
+import { findListing } from "./autopost-listing.ts";
+
+export type Material = {
+  kind: PostKind;
+  source: string;
+  sourceUrl?: string;
+  fingerprint: string;
+  message: Message;
+  images: Awaited<ReturnType<typeof getImages>>;
+  trip?: Trip;
+};
+
+export async function chooseMaterial(
+  context: BrowserContext,
+  config: Autopost,
+  kind: PostKind,
+  entries: StoredEntry[],
+  account: string,
+  trace = false,
+): Promise<Material | undefined> {
+  if (kind === "greeting")
+    return readPost(context, config.greeting, true, account);
+  if (kind === "banner") {
+    if (!config.banner) throw Error("Укажите ссылку на ежедневный баннер.");
+    const post = await readPost(context, config.banner, false, account);
+    if (post.images.length !== 1)
+      throw Error("Проверьте изображение ежедневного баннера в MAX.");
+    return { ...post, kind: "banner" as const };
+  }
+  const today = entries.filter(
+    (e) => e.state !== "cancelled" && dayStart(e.at) === dayStart(Date.now()),
+  );
+  for (const type of alternatives(kind)) {
+    if (type === "listing") {
+      const listing = await findListing(
+        context,
+        config,
+        entries,
+        account,
+        trace,
+      );
+      if (listing) return listing;
+      if (trace && !config.sources.some((item) => !item.paused))
+        await logEvent({
+          scope: "auto",
+          level: "warning",
+          stage: "Поиск объявления",
+          message: "Нет включённых источников",
+        });
+    } else if (type === "image") {
+      const available = await pictures();
+      for (const [hash, image] of available) {
+        if (today.some((e) => e.kind === "image" && e.fingerprint === hash))
+          continue;
+        return {
+          kind: type,
+          source: image.name,
+          fingerprint: hash,
+          message: { key: hash, forwarded: false, text: "", images: [hash] },
+          images: [image],
+        };
+      }
+      if (trace)
+        await logEvent({
+          scope: "auto",
+          level: "info",
+          stage: "Выбор картинки",
+          message: available.size
+            ? "Все доступные картинки уже использованы сегодня"
+            : "Нет подходящих файлов в images",
+        });
+    } else {
+      const link = config.links.find(
+        (url) =>
+          url !== config.banner &&
+          !today.some((e) => e.kind === "link" && e.source === url),
+      );
+      if (link) return readPost(context, link, false, account);
+      if (trace)
+        await logEvent({
+          scope: "auto",
+          level: "info",
+          stage: "Выбор ссылки",
+          message: config.links.length
+            ? "Нет свободных ссылок на сегодня"
+            : "Список ссылок пуст",
+        });
+    }
+  }
+}
+
+export async function prepareAuto(
+  page: Page,
+  config: Autopost,
+  material: Material,
+) {
+  const before = await readMessages(page, "channel", 25);
+  if (
+    material.trip &&
+    before.some((m) => fingerprint(m.text) === material.trip?.fingerprint)
+  )
+    throw Error("В канале уже есть это объявление.");
+  const previous = new Set(before.map((m) => m.key));
+  const send = await prepareMessage(
+    page,
+    material.message,
+    material.images,
+    config.target,
+  );
+  return async () => {
+    if (
+      new URL(page.url()).pathname !== config.target.id ||
+      (material.trip && Date.now() >= material.trip.start)
+    )
+      throw Error("Проверьте канал и время выезда.");
+    const sentAt = Date.now();
+    await send.click({ timeout: 3000 });
+    const key = await confirmMessage(
+      page,
+      config.target.id,
+      material.message,
+      previous,
+      sentAt,
+    );
+    return captureLink(page, { chatId: config.target.id, key }, true).catch(
+      () => undefined,
+    );
+  };
+}

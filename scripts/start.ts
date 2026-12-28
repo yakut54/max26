@@ -1,11 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { loadMessage } from "./message.ts";
+import { loadMessage } from "./mailings/message.ts";
 
 const rules=JSON.parse(await readFile("publication-rules.json","utf8"));
 const dual=process.argv.includes("--dual");
 const existing=spawnSync("docker",["compose","exec","-T","browser","node","--input-type=module","-e",
-  "import {catalog,db} from './scripts/catalog.ts';try{console.log(await catalog()?'managed':'initial')}catch(error){if(error.code!=='42P01')throw error;console.log('initial')}finally{await db.end()}"],
+  "import {catalog,db} from './scripts/db/catalog.ts';try{console.log(await catalog()?'managed':'initial')}catch(error){if(error.code!=='42P01')throw error;console.log('initial')}finally{await db.end()}"],
   {encoding:"utf8"});
 if(existing.status!==0) throw Error("Cannot check catalog");
 const input=existing.stdout.trim()==="managed"?{rules,managed:true}:

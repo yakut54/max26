@@ -4,12 +4,12 @@ import { createServer } from "node:net";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 import { statePath } from "./history.ts";
-import { canRecover, consecutiveFailures, failureLimit, forever, workWindow } from "./recovery.ts";
-import { workerPath, type WorkerFailure } from "./worker-status.ts";
-import { formatTime, type State } from "./scheduler.ts";
-import { catalog, seed, db } from "./catalog.ts";
-import { logEvent } from "./event-store.ts";
-import { errorLabel } from "./event-model.ts";
+import { canRecover, consecutiveFailures, failureLimit, forever, workWindow } from "./scheduler/recovery.ts";
+import { workerPath, type WorkerFailure } from "./scheduler/worker-status.ts";
+import { formatTime, type State } from "./scheduler/scheduler.ts";
+import { catalog, seed, db } from "./db/catalog.ts";
+import { logEvent } from "./events/event-store.ts";
+import { errorLabel } from "./events/event-model.ts";
 
 const stopPath="/profile/max26-stop";
 type Config={payload:string; end:number; startHour:number; stopHour:number; failures:number; continuous?:true; failure?:WorkerFailure};

@@ -1,33 +1,23 @@
+import { handleStartupError } from "./server/startup-error.ts";
 import { createServer, type ServerResponse } from "node:http";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createInterface } from "node:readline";
 import { readFile } from "node:fs/promises";
-import { formatTime } from "./scheduler.ts";
+import { formatTime } from "./scheduler/scheduler.ts";
 import { channelNames, exportChannels } from "./channel-export.ts";
 import type { Report } from "./history.ts";
-import type { Report as PageReport } from "../web/src/dashboard/report.ts";
+import type { Report as PageReport } from "../web/src/dashboard/shared/report.ts";
+import { assetTypes, asset } from "./server/dashboard-assets.ts";
 
 const host = "127.0.0.1";
 const port = 8787;
 const address = "http://"+host+":"+port;
-const webRoot = new URL("../dist/web/",import.meta.url);
-const assetTypes:Record<string,string> = {
-  ".html":"text/html; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".css":"text/css; charset=utf-8",
-  ".svg":"image/svg+xml", ".png":"image/png", ".ico":"image/x-icon", ".woff2":"font/woff2", ".json":"application/json; charset=utf-8"
-};
+
 // The page declares the report shape it renders; this fails typecheck once the server output stops fitting it.
 type PageAcceptsReport = Report extends PageReport ? true : never;
-const pageAcceptsReport:PageAcceptsReport = true;
+export const pageAcceptsReport:PageAcceptsReport = true;
 
-// Serves one file of the web build by its path relative to the build root. Returns false when the file is
-// absent so the caller can pick the right status code.
-async function asset(res:ServerResponse, path:string, type:string, cache:string) {
-  const body=await readFile(new URL(path,webRoot)).catch(()=>null);
-  if(!body) return false;
-  res.writeHead(200,{"Content-Type":type,"Cache-Control":cache}).end(body);
-  return true;
-}
 const clients = new Set<ServerResponse>();
 let exportedRevision: number | undefined;
 let exporting = false;
@@ -176,37 +166,7 @@ const server = createServer(async (req,res)=>{
     res.writeHead(404).end();
   }
 });
-server.once("error",async (error:NodeJS.ErrnoException)=>{
-  if(error.code==="EADDRINUSE"){
-    const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),3000);
-    try{
-      const response=await fetch(address+"/events",{signal:controller.signal});
-      if(response.ok&&response.headers.get("content-type")?.startsWith("text/event-stream")){
-        const reader=response.body!.getReader();
-        const decoder=new TextDecoder();
-        let data="";
-        while(!data.includes("\n\n")){
-          const {value,done}=await reader.read();
-          if(done) break;
-          data+=decoder.decode(value,{stream:true});
-        }
-        const event=JSON.parse(data.split("\n\n")[0].slice(6));
-        if(typeof event.online==="boolean"&&typeof event.lastRead==="number"&&"latest" in event){
-          console.log("Панель уже запущена. Обновите страницу "+address);
-          return;
-        }
-      }
-    }catch{
-      // A different service may own the port.
-    }finally{
-      clearTimeout(timer);
-      controller.abort();
-    }
-    console.error("Порт "+port+" занят. Проверьте, какая программа его использует.");
-  }else console.error("Ошибка запуска панели",error.code);
-  process.exitCode=1;
-});
+handleStartupError(server,address,port);
 server.listen(port,host,()=>{
   console.log(formatTime(Date.now()),address);
   watch();

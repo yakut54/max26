@@ -1,0 +1,78 @@
+import { type Message, day, offset, midnight } from "./passenger.ts";
+
+const months = [
+  "января",
+  "февраля",
+  "марта",
+  "апреля",
+  "мая",
+  "июня",
+  "июля",
+  "августа",
+  "сентября",
+  "октября",
+  "ноября",
+  "декабря",
+];
+
+// MAX can omit the date separator from a virtualized list. Validate the timestamp
+// encoded in the message key against the visible clock before using it.
+export function messageTime(key: string, clock: string, now: number) {
+  if (!/^\d{18}$/.test(key)) return;
+  const time = Number(BigInt(key) >> 16n);
+  if (time > now || now - time > day) return;
+  const value = clock.trim().match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+  if (!value) return;
+  const hour = value[3]
+    ? (Number(value[1]) % 12) + (value[3].toUpperCase() === "PM" ? 12 : 0)
+    : Number(value[1]);
+  const local = new Date(time + offset);
+  if (
+    local.getUTCHours() === hour &&
+    local.getUTCMinutes() === Number(value[2])
+  )
+    return time;
+}
+
+export function travelDate(text: string, message: Message) {
+  if (message.at === undefined) return;
+  const base = midnight(message.at);
+  const multiple = text.match(/(\d{1,2}(?:\s*,\s*\d{1,2})+)\s+([а-я]+)/u);
+  if (multiple && months.includes(multiple[2])) {
+    const days = multiple[1].split(",").map(Number);
+    for (let i = 0; i <= 7; i++) {
+      const local = new Date(base + i * day + offset);
+      if (
+        days.includes(local.getUTCDate()) &&
+        local.getUTCMonth() === months.indexOf(multiple[2])
+      ) {
+        return base + i * day;
+      }
+    }
+    return;
+  }
+  const relative = text.match(/послезавтра|завтра|сегодня/u)?.[0];
+  const days = relative === "послезавтра" ? 2 : relative === "завтра" ? 1 : 0;
+  const explicit = text.match(
+    /(?:^|\s)(\d{1,2})(?:-?(?:го|ое|ого|е))?(?:\s+)(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)/u,
+  );
+  const number =
+    explicit?.[1] ??
+    text.match(/(?:^|\s)(\d{1,2})-?(?:го|ое|ого|е)(?![а-я])/u)?.[1];
+  if (!number && (!relative || message.forwarded)) return;
+  const date = base + days * day;
+  if (number) {
+    const match = (time: number) => {
+      const local = new Date(time + offset);
+      return (
+        local.getUTCDate() === Number(number) &&
+        (!explicit || local.getUTCMonth() === months.indexOf(explicit[2]))
+      );
+    };
+    if (relative) return match(date) ? date : undefined;
+    for (let i = 0; i <= 7; i++)
+      if (match(base + i * day)) return base + i * day;
+    return;
+  }
+  return date;
+}

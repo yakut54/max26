@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
-import type { Catalog } from "./admin-model.ts";
+import type { Catalog } from "./admin/admin-model.ts";
 
 type Chat = Pick<Catalog["chats"][number], "name" | "archived">;
 
@@ -24,7 +24,7 @@ export async function exportChannels(chats: Chat[], file = new URL("../channels.
 }
 
 if (import.meta.main) {
-  const query = `import {catalog, db} from './scripts/catalog.ts';
+  const query = `import {catalog, db} from './scripts/db/catalog.ts';
     try {
       const config = await catalog();
       if (!config) throw Error('Missing catalog');

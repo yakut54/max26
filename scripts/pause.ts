@@ -1,9 +1,10 @@
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { statePath } from "./history.ts";
-import type { Campaign, State } from "./scheduler.ts";
-import { logEvent } from "./event-store.ts";
-import { errorLabel } from "./event-model.ts";
-import { db } from "./catalog.ts";
+import type { Campaign, State } from "./scheduler/scheduler.ts";
+import { logEvent } from "./events/event-store.ts";
+import { errorLabel } from "./events/event-model.ts";
+import { db } from "./db/catalog.ts";
+
 type Scope=Campaign|"all";
 const pausePath=(id:Scope)=>id===1?"/profile/max26-pause.json":"/profile/max26-pause-"+id+".json";
 

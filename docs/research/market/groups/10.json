@@ -1,0 +1,107 @@
+{
+  "name": "Все объявления Тувы, грузоперевозки",
+  "mode": "READ_ONLY",
+  "coverage": "partial",
+  "first": "2026-12-25T15:41:00+07:00",
+  "last": "2026-12-25T16:42:00+07:00",
+  "statistics": {
+    "messages": 33,
+    "unique_ads": 11,
+    "repeats": 0,
+    "unique_authors": null,
+    "distinct_visible_names": 14,
+    "categories": {
+      "drivers_seeking_passengers": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "passengers_seeking_drivers": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "workers_seeking_employment": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "workers_seeking_side_jobs": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "employers_offering_employment": {
+        "messages": 1,
+        "unique_ads": 1,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 1,
+        "share_pct": 3.03,
+        "secondary_messages": 0
+      },
+      "employers_offering_one_time_jobs": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "cargo_carriers": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "cargo_customers": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "other": {
+        "messages": 10,
+        "unique_ads": 10,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 8,
+        "share_pct": 30.3,
+        "secondary_messages": 0
+      },
+      "uncertain": {
+        "messages": 22,
+        "unique_ads": null,
+        "repeats": null,
+        "unique_authors": null,
+        "distinct_visible_names": 5,
+        "share_pct": 66.67,
+        "secondary_messages": 0
+      }
+    },
+    "job_seekers_unspecified_term": 1
+  }
+}

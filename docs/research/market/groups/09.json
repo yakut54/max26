@@ -1,0 +1,107 @@
+{
+  "name": "БЕСПЛАТНЫЕ ОБЪЯВЛЕНИЯ ТУВЫ",
+  "mode": "READ_ONLY",
+  "coverage": "partial",
+  "first": "2026-12-25T14:51:00+07:00",
+  "last": "2026-12-25T16:47:00+07:00",
+  "statistics": {
+    "messages": 34,
+    "unique_ads": 21,
+    "repeats": 2,
+    "unique_authors": null,
+    "distinct_visible_names": 9,
+    "categories": {
+      "drivers_seeking_passengers": {
+        "messages": 2,
+        "unique_ads": 1,
+        "repeats": 1,
+        "unique_authors": null,
+        "distinct_visible_names": 1,
+        "share_pct": 5.88,
+        "secondary_messages": 0
+      },
+      "passengers_seeking_drivers": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "workers_seeking_employment": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "workers_seeking_side_jobs": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "employers_offering_employment": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "employers_offering_one_time_jobs": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "cargo_carriers": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "cargo_customers": {
+        "messages": 0,
+        "unique_ads": 0,
+        "repeats": 0,
+        "unique_authors": null,
+        "distinct_visible_names": 0,
+        "share_pct": 0,
+        "secondary_messages": 0
+      },
+      "other": {
+        "messages": 21,
+        "unique_ads": 20,
+        "repeats": 1,
+        "unique_authors": null,
+        "distinct_visible_names": 7,
+        "share_pct": 61.76,
+        "secondary_messages": 0
+      },
+      "uncertain": {
+        "messages": 11,
+        "unique_ads": null,
+        "repeats": null,
+        "unique_authors": null,
+        "distinct_visible_names": 1,
+        "share_pct": 32.35,
+        "secondary_messages": 0
+      }
+    },
+    "job_seekers_unspecified_term": 0
+  }
+}

@@ -1,26 +1,20 @@
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
-import { catalog, db, workspace } from "./catalog.ts";
-
-import { confirmMessage, getImages, openChat, prepareMessage, readMessages } from "./max-messages.ts";
-import { dateLabel } from "./admin-model.ts";
-import { autoHistory } from "./autopost-store.ts";
+import { catalog, db, workspace } from "./db/catalog.ts";
+import { confirmMessage, prepareMessage } from "./max/max-editor.ts";
+import { getImages, readMessages } from "./max/max-messages.ts";
+import { openChat } from "./max/max-tabs.ts";
+import { dateLabel } from "./admin/admin-model.ts";
+import { autoHistory } from "./autopost/autopost-store.ts";
 import { pauseRequested } from "./pause.ts";
 import { loadAgentPrompt } from "./agent-prompt.ts";
-import {
-  fingerprint,
-  defaultMessageLimit,
-  parseTrip,
-  selectTrip,
-  type Trip,
-} from "./passenger.ts";
-import { formatTime } from "./scheduler.ts";
+import { fingerprint, defaultMessageLimit, parseTrip, selectTrip, type Trip } from "./passenger/passenger.ts";
+import { formatTime } from "./scheduler/scheduler.ts";
 
 const sourceId = process.argv.find((arg) => arg.startsWith("--source="))?.slice(9)
   ?? "/-70946073315842";
 const limit = Number(process.argv.find((arg) => arg.startsWith("--limit="))?.slice(8)
   ?? defaultMessageLimit);
-
 
 async function run() {
   const started = performance.now();
@@ -39,7 +33,7 @@ async function run() {
     throw Error("Проверьте общую паузу и состояние автопостинга.");
   const scope = [workspace, recipient.id, source.id];
   await db.query(
-    await readFile(new URL("./002-forward.sql", import.meta.url), "utf8"),
+    await readFile(new URL("./db/migrations/002-forward.sql", import.meta.url), "utf8"),
   );
   const client = await db.connect();
   const lock = [workspace, recipient.id].join(":");

@@ -1,9 +1,9 @@
-import { postRef, validPostUrl } from "./post-ref.ts";
+import { postRef, validPostUrl } from "./max/post-ref.ts";
 import { chromium, type Page } from "playwright";
 import { readFile } from "node:fs/promises";
-import type { Entry, State } from "./scheduler.ts";
-import { journalFor } from "./scheduler.ts";
-import { db, workspace } from "./catalog.ts";
+import type { Entry, State } from "./scheduler/scheduler.ts";
+import { journalFor } from "./scheduler/scheduler.ts";
+import { db, workspace } from "./db/catalog.ts";
 import { statePath } from "./history.ts";
 
 export async function captureLink(page:Page,entry:Pick<Entry,"chatId"|"key">,channel=false){

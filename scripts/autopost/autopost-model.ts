@@ -1,0 +1,161 @@
+import { scheduleState, type Schedule } from "../admin/admin-model.ts";
+
+export type Kind = "listing" | "image" | "link";
+export type PostKind = Kind | "greeting" | "banner";
+export type PostPreview = { text:string; thumbnails:string[] };
+export type Source = {
+  id: string;
+  name: string;
+  paused?: boolean;
+  limit?: number;
+};
+export type Autopost = Schedule & {
+  target: Source;
+  sources: Source[];
+  links: string[];
+  greeting: string;
+  banner?: string;
+  bannerEnabledAt?: number;
+  cycle: Kind[];
+  periodHours?: number;
+  status: "draft" | "active" | "paused";
+  checkedAt?: number;
+  activatedAt?: number;
+};
+
+export const kindLabels = {
+  listing: "Объявление",
+  image: "Картинка",
+  link: "Перепост",
+  greeting: "Приветствие",
+  banner: "Здесь могла бы быть ваша реклама",
+};
+export const maxPostsPerCycle = 30;
+export const maxPeriodHours = 5;
+export const cycleInterval = (length: number, periodHours = 1) => Math.ceil(periodHours * 3600000 / length);
+export function validatePeriodHours(hours:number) {
+  if(!Number.isInteger(hours) || hours<1 || hours>maxPeriodHours)
+    throw Error("Выберите период от 1 до 5 часов.");
+  return hours;
+}
+export const interval = 6 * 60000;
+export const accountInterval = 60000;
+export const greetingMinute = 8 * 60 + 2;
+export const bannerMinute = 14 * 60 + 2;
+export const channel = "/-80020002774296";
+export const channelUrl = "https://max.ru/channel_gruzidogruzipereezdKrai";
+export const prefix = channelUrl + "/";
+export const dailyBanner = prefix + "AaK1eCsbP64";
+
+export type AutoEntry = {
+  id: number;
+  kind: PostKind;
+  slot: number | null;
+  cycleSize?: number;
+  plannedAt: number;
+  at: number;
+  state: "pending" | "confirmed" | "cancelled";
+  source: string;
+  postUrl?: string;
+  sourceUrl?: string;
+  fingerprint: string;
+  content: string;
+  photoCount: number;
+};
+export type AutoProgress = {
+  slot: number;
+  nextAt: number;
+  greetingDay?: number;
+  bannerDay?: number;
+  pending?: AutoEntry;
+  error?: string;
+};
+export type AutoAttempt = {
+  at: number;
+  slot: number | null;
+  kind: PostKind;
+  result: "confirmed" | "failed" | "pending" | "skipped";
+  reason?: string;
+  retryAt?: number;
+};
+export type AutoReport = {
+  attempts?: AutoAttempt[];
+  progress: AutoProgress;
+  entries: AutoEntry[];
+  pictures: number;
+  usedPictures: number;
+  usedLinks: number;
+  busy: boolean;
+};
+
+export function dayStart(at: number) {
+  return Math.floor((at + 7 * 3600000) / 86400000) * 86400000 - 7 * 3600000;
+}
+
+export function autoProgress(entries: AutoEntry[], length = 10, periodHours = 1): AutoProgress {
+  const last = entries.find((e) => e.state === "confirmed" && e.slot !== null);
+  const greeting = entries.find(
+    (e) => e.state === "confirmed" && e.kind === "greeting",
+  );
+  const banner = entries.find((e) => e.state === "confirmed" && e.kind === "banner");
+  return {
+    slot: last ? (last.slot! + 1 < length ? last.slot! + 1 : 0) : 0,
+    nextAt: last ? last.at + cycleInterval(length, periodHours) : 0,
+    greetingDay: greeting && dayStart(greeting.plannedAt),
+    bannerDay: banner && dayStart(banner.plannedAt),
+    pending: entries.find((e) => e.state === "pending"),
+  };
+}
+
+export function autoTiming(
+  config: Autopost,
+  progress: AutoProgress,
+  now: number,
+  accountReady: number,
+) {
+  const day = dayStart(now);
+  const greetingAt = day + greetingMinute * 60000;
+  const greeting =
+    progress.greetingDay === day ||
+    now >= greetingAt + 60000 ||
+    (config.activatedAt ?? 0) >= greetingAt + 60000
+      ? greetingAt + 86400000
+      : greetingAt;
+  const bannerAt = day + bannerMinute * 60000;
+  const banner = !config.banner ? Infinity :
+    progress.bannerDay === day || (config.bannerEnabledAt ?? config.activatedAt ?? 0) > bannerAt
+      ? bannerAt + 86400000 : bannerAt;
+  const schedule = scheduleState(
+    config,
+    Math.max(now, progress.nextAt, accountReady),
+  );
+  const ordinary = schedule.open
+    ? Math.max(now, progress.nextAt, accountReady)
+    : schedule.next === undefined
+      ? Infinity
+      : Math.max(schedule.next, progress.nextAt, accountReady);
+  const fixed = Math.min(greeting, banner);
+  const reserve = fixed - accountInterval;
+  const fixedFirst = ordinary >= reserve;
+  const kind: PostKind = fixedFirst ? (fixed === greeting ? "greeting" : "banner") : config.cycle[progress.slot];
+  const nextAt = fixedFirst ? Math.max(fixed, accountReady) : ordinary;
+  return {
+    greeting,
+    banner,
+    reserved: now >= reserve && now < fixed,
+    nextAt,
+    kind,
+    due:
+      config.status === "active" &&
+      !progress.pending &&
+      now >= accountReady &&
+      now >= nextAt,
+  };
+}
+
+export function alternatives(kind: Kind): Kind[] {
+  if (kind === "listing") return ["listing", "image", "link"];
+  return kind === "image"
+    ? ["image", "listing", "link"]
+    : ["link", "listing", "image"];
+}

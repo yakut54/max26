@@ -1,6 +1,6 @@
 import { chromium, type BrowserContext } from "playwright";
-import { logEvent } from "./event-store.ts";
-import { db } from "./catalog.ts";
+import { logEvent } from "./events/event-store.ts";
+import { db } from "./db/catalog.ts";
 
 let stopping = false;
 let context: BrowserContext | undefined;
