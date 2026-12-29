@@ -8,6 +8,7 @@ import { LoadingTimeout, waitForContent } from "../max/max-ready.ts";
 import { waitForMedia } from "../max/message-media.ts";
 import { copyPostLink } from "../post-link.ts";
 import { type Material } from "./autopost-max.ts";
+import { readLinks, sameLinks } from "../max/message-links.ts";
 
 export function postKey(url: string) {
   const match =
@@ -46,10 +47,9 @@ async function openPost(page: Page, url: string, tag: string) {
   await page.goto(url, { waitUntil: "domcontentloaded" });
   const link = page.locator('a[href="' + webUrl + '"]');
   await link.waitFor();
-  const caption = await page
-    .locator(".card .description")
-    .innerText()
-    .then((text) => text.trim());
+  const description = page.locator(".card .description");
+  const caption = (await description.innerText()).trim();
+  const links = await description.locator("a[href]").evaluateAll(readLinks);
   await link.click();
   await page.waitForURL("https://web.max.ru" + channel);
   await page.evaluate((name) => {
@@ -57,9 +57,10 @@ async function openPost(page: Page, url: string, tag: string) {
   }, tag);
   await waitForContent(page.getByRole("main"), "source");
   const messages = await readMessages(page, "channel", 100);
-  return resolvePostKey(url, messages, caption, (key) =>
+  const rowKey = await resolvePostKey(url, messages, caption, (key) =>
     copyPostLink(page, { chatId: channel, key }, true),
   );
+  return { rowKey, links };
 }
 
 export async function readPost(
@@ -87,7 +88,7 @@ export async function readPost(
       window.name = name;
     }, tag);
     page.setDefaultTimeout(8000);
-    const rowKey = await openPost(page, url, tag);
+    const { rowKey, links } = await openPost(page, url, tag);
     const row = page.locator('main [data-window-chat-key="' + rowKey + '"]');
     await row.waitFor();
     if (new URL(page.url()).pathname !== channel || (await row.count()) !== 1)
@@ -100,6 +101,11 @@ export async function readPost(
     const [message] = await readMessages(page, true, 1, rowKey);
     if (!message || (!message.text && !message.images?.length))
       throw Error("MAX не загрузил исходный пост.");
+    if (links.length) {
+      if (message.links?.length && !sameLinks(links, message.links))
+        throw Error("Ссылки в исходном посте отличаются от публичной страницы MAX.");
+      message.links = links;
+    }
     if (message.images?.length !== media.images.length ||
         media.images.some((src,index)=>src!==message.images?.[index]))
       throw new LoadingTimeout("MAX не завершил загрузку фотографий поста.");

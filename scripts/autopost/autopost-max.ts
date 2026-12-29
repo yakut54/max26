@@ -8,6 +8,7 @@ import { captureLink } from "../post-link.ts";
 import { logEvent } from "../events/event-store.ts";
 import { readPost } from "./autopost-post.ts";
 import { findListing } from "./autopost-listing.ts";
+import { changedLinks, readLinks, sameLinks } from "../max/message-links.ts";
 
 export type Material = {
   kind: PostKind;
@@ -117,6 +118,10 @@ export async function prepareAuto(
     config.target,
   );
   return async () => {
+    if (material.message.links?.length) {
+      const links = await page.getByRole("main").getByRole("textbox").locator("a[href]").evaluateAll(readLinks);
+      if (!sameLinks(material.message.links, links)) throw Error(changedLinks);
+    }
     if (
       new URL(page.url()).pathname !== config.target.id ||
       (material.trip && Date.now() >= tripDeadline(material.trip))

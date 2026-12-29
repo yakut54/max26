@@ -2,13 +2,15 @@ import type { BrowserContext } from "playwright";
 import { chatTab } from "../max/max-tabs.ts";
 import { changedDraft, readDraft } from "../max/max-editor.ts";
 import { waitForDom } from "../max/dom-events.ts";
+import { changedLinks } from "../max/message-links.ts";
 
 export const attachmentDraft = "В канале есть черновик с вложением. Проверьте его в MAX.";
 export const textDraft = "В канале есть текстовый черновик. Проверьте его в MAX.";
 export const unmatchedDraft = "Текстовый черновик в канале не совпадает с доступными объявлениями. Проверьте его в MAX.";
 
 export function isDraftError(error?: string) {
-  return error === attachmentDraft || error === textDraft || error === unmatchedDraft || error === changedDraft;
+  return error === attachmentDraft || error === textDraft || error === unmatchedDraft ||
+    error === changedDraft || error === changedLinks;
 }
 
 // A manual send can clear the editor between scheduled attempts. Never open or navigate a tab here.

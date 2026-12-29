@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BrowserContext, Page } from "playwright";
 import { normalizeLineBreaks } from "../max/max-messages.ts";
-import { prepareMessage } from "../max/max-editor.ts";
+import { matchingMessage, prepareMessage } from "../max/max-editor.ts";
+import { linkedHtml } from "../max/message-links.ts";
 import { editorIssue } from "../autopost/autopost-target.ts";
 import { editorIsClear, isDraftError } from "../autopost/draft-recovery.ts";
 import { chatTab, sourceTab } from "../max/max-tabs.ts";
@@ -14,6 +15,28 @@ test("line endings are equivalent without changing spaces, emoji or blank lines"
   assert.equal(normalizeLineBreaks(expected.replaceAll("\n", "\r\n")), expected);
   assert.equal(normalizeLineBreaks(expected.replaceAll("\n", "\r")), expected);
   assert.notEqual(normalizeLineBreaks(expected.replace("  ", " ")), expected);
+});
+
+test("a repost preserves the clickable label and confirms the exact destination", () => {
+  const text = "Условия подачи рекламы \nуточняйте у администратора канала";
+  const links = [{ text: "администратора", href: "https://max.ru/u/example" }];
+  assert.equal(linkedHtml(text, links),
+    'Условия подачи рекламы <br>уточняйте у <a href="https://max.ru/u/example">администратора</a> канала');
+  const post = { key: "source", text, links, forwarded: false, images: ["banner"] };
+  const receipt = { ...post, key: "copy" };
+  const match = (copy: typeof receipt) => matchingMessage([copy], post, new Set());
+  assert.equal(match(receipt), "copy");
+  assert.equal(match({ ...receipt, links: [] }), undefined);
+  assert.equal(match({ ...receipt, links: [{ ...links[0], href: "https://max.ru/u/other" }] }), undefined);
+  assert.equal(match({ ...receipt, images: [] }), undefined);
+});
+
+test("repost markup escapes text and rejects unsafe or ambiguous links", () => {
+  const link = { text: "А & Б", href: "https://max.ru/u/example?a=1&b=2" };
+  assert.equal(linkedHtml("<А & Б>", [link]),
+    '&lt;<a href="https://max.ru/u/example?a=1&amp;b=2">А &amp; Б</a>&gt;');
+  assert.throws(() => linkedHtml(link.text, [{ ...link, href: "javascript:alert(1)" }]));
+  assert.throws(() => linkedHtml("А & Б, А & Б", [link]));
 });
 
 test("the editor can finish inserting a multiline caption after the attachment appears", async () => {

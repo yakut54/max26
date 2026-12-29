@@ -32,6 +32,10 @@ export async function readMessages(page: Page, incoming: boolean|"channel", limi
             return {
               key: el.getAttribute("data-window-chat-key")!,
               text: body?.textContent?.trim() ?? "",
+              links: Array.from(body?.querySelectorAll("a[href]") ?? [], node => ({
+                text: node.textContent?.trim() ?? "",
+                href: (node as HTMLAnchorElement).href,
+              })),
               images: Array.from(
                 el.querySelectorAll<HTMLImageElement>("button.tile img"),
               ).map((img) => img.currentSrc || img.src),
@@ -55,6 +59,7 @@ export async function readMessages(page: Page, incoming: boolean|"channel", limi
     .map((m) => ({
       key: m.key,
       text: normalizeLineBreaks(m.text),
+      links: m.links,
       forwarded: m.forwarded,
       images: m.images,
       at:

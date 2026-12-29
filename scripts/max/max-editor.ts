@@ -2,6 +2,7 @@ import { LoadingTimeout, waitForDom } from "./dom-events.ts";
 import type { Page } from "playwright";
 import { type Message } from "../passenger/passenger.ts";
 import { readMessages, getImages, normalizeLineBreaks } from "./max-messages.ts";
+import { changedLinks, linkedHtml, readLinks, sameLinks } from "./message-links.ts";
 
 export const changedDraft = "Текст черновика отличается от объявления.";
 
@@ -50,6 +51,7 @@ export async function prepareMessage(
   const box = main.getByRole("textbox");
   const send = main.getByRole("button", { name: "Send message", exact: true });
   const expected = normalizeLineBreaks(message.text);
+  const html = message.links?.length ? linkedHtml(expected, message.links) : undefined;
   const current = (await readDraft(page)).trim();
   const attachmentsPresent = await main
     .getByRole("button", { name: "Delete attachment" })
@@ -94,8 +96,9 @@ export async function prepareMessage(
       if (count === images.length) return true;
     }, { timeout: 4000 });
   }
-  if (!current && expected) await box.evaluate((el, text) => {
+  if (!current && expected) await box.evaluate((el, { text, html }) => {
     const transfer = new DataTransfer();
+    if (html) transfer.setData("text/html", html);
     transfer.setData("text/plain", text);
     el.dispatchEvent(
       new ClipboardEvent("paste", {
@@ -104,10 +107,11 @@ export async function prepareMessage(
         cancelable: true,
       }),
     );
-  }, expected);
+  }, { text: expected, html });
   const attachments = main.getByRole("button", { name: "Delete attachment" });
   let draft = "";
   let count = 0;
+  let linksMatch = true;
   try {
     await waitForDom(main, async () => {
       if (new URL(page.url()).pathname !== recipient.id) throw Error("Открыта другая переписка.");
@@ -115,12 +119,17 @@ export async function prepareMessage(
       draft = (await readDraft(page)).trim();
       count = await attachments.count();
       if (draft !== expected || count !== images.length) return;
+      if (message.links?.length) {
+        linksMatch = sameLinks(message.links, await box.locator("a[href]").evaluateAll(readLinks));
+        if (!linksMatch) return;
+      }
       if (await send.isVisible() && await send.isEnabled() && await box.isEditable()) return true;
     }, { quiet: 250, timeout: 4000 });
   } catch (error) {
     if (!(error instanceof LoadingTimeout)) throw error;
     if (draft !== expected) throw Error(changedDraft);
     if (count !== images.length) throw Error("Число вложений изменилось.");
+    if (!linksMatch) throw Error(changedLinks);
     throw error;
   }
   return send;
@@ -132,6 +141,7 @@ export function matchingMessage(messages:Message[], message:Message, oldKeys:Set
     !oldKeys.has(m.key) &&
     (sentAt===undefined || m.at!==undefined && m.at>=sentAt) &&
     normalize(m.text)===normalize(message.text) &&
+    (!message.links?.length || sameLinks(message.links, m.links ?? [])) &&
     m.images?.length===(message.images?.length??0));
   return matches.length===1 ? matches[0].key : undefined;
 }

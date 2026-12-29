@@ -7,6 +7,7 @@ export type Message = {
   at?: number;
   forwarded: boolean;
   images?: string[];
+  links?: { text: string; href: string }[];
 };
 export type Trip = {
   key: string;
