@@ -2,10 +2,6 @@
   "account": "Y",
   "dailyStartHour": 6,
   "dailyStopHour": 23,
-  "source": {
-    "caption": "message/caption.json",
-    "image": "message/image.webp"
-  },
   "sendIntervalSeconds": { "min": 60, "max": 180 },
   "messagesBetweenPublications": { "min": 25, "max": 25 }
 }
