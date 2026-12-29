@@ -1,11 +1,30 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { autoTiming, autoProgress, alternatives, dayStart, cycleInterval, validatePeriodHours, type AutoEntry } from "../autopost/autopost-model.ts";
+import { autoTiming, autoProgress, completedPositions, alternatives, dayStart, cycleInterval, validatePeriodHours, type AutoEntry } from "../autopost/autopost-model.ts";
 import { time, config } from "./autopost-fixture.ts";
 
 const entry=(slot:number|null,at:number):AutoEntry=>({
   id:1,slot,kind:slot===null?"greeting":"listing",at,plannedAt:at,state:"confirmed",
   source:"test",content:"",photoCount:0,fingerprint:"test"
+});
+
+test("previews use only confirmed entries from the current cycle",()=>{
+  const history: AutoEntry[] = [
+    {...entry(2, 7), state:"pending"},
+    {...entry(1, 6), kind:"image"},
+    entry(null, 5),
+    {...entry(0, 4), state:"cancelled"},
+    entry(0, 3),
+    entry(2, 2),
+    entry(1, 1),
+    entry(0, 0),
+  ];
+  const completed = completedPositions(history, autoProgress(history, 3).slot);
+  assert.deepEqual([...completed.keys()], [1, 0]);
+  assert.equal(completed.get(1), history[1]);
+  assert.equal(completed.get(0), history[4]);
+  assert.equal(completedPositions(history.slice(5), 0).size, 0);
+  assert.equal(completedPositions(history.slice(0, 4).concat(history.slice(5)), 2).has(0), false);
 });
 
 test("two complete cycles keep the position and delay after restart",()=>{

@@ -1,6 +1,7 @@
 import { db, material } from "./db/catalog.ts";
 import type { ChatEdit, Destination, Mailing, Schedule } from "./admin/admin-model.ts";
 import { previewLink } from "./autopost/autopost-inspect.ts";
+import { previewEntry } from "./autopost/entry-preview.ts";
 import { withAutopostLock } from "./autopost/autopost-store.ts";
 import { type Autopost } from "./autopost/autopost-model.ts";
 import { eventPage, logEvent } from "./events/event-store.ts";
@@ -37,6 +38,7 @@ const commands:Record<string,string>={
 
 export async function apply(op:Operation){
   if(op.action==="eventLog") return eventPage(op.filter!);
+  if(op.action==="autopostEntryPreview") return previewEntry(op.entryId);
   if(op.action==="autopostLinkPreview"){
     if(typeof op.url!=="string") throw Error("Укажите ссылку MAX.");
     return previewLink(op.url);

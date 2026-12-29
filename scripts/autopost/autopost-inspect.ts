@@ -72,6 +72,13 @@ export async function previewLink(url: string): Promise<PostPreview> {
   postKey(url);
   const saved = await storedPreview(url);
   if (saved) return saved;
+  const preview = await readPublicPreview(url);
+  await savePreview(url, preview);
+  return preview;
+}
+
+export async function readPublicPreview(url: string): Promise<PostPreview> {
+  const key = postKey(url);
   const browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
   try {
     const page = await browser.contexts()[0].newPage();
@@ -99,14 +106,12 @@ export async function previewLink(url: string): Promise<PostPreview> {
       )
         throw Error("MAX не показал фото. Откройте оригинал.");
       const images = await getImages(page, {
-        key: postKey(url),
+        key,
         text,
         forwarded: false,
         images: sources,
       });
-      const preview = await makePreview(page, text, images);
-      await savePreview(url, preview);
-      return preview;
+      return await makePreview(page, text, images);
     } finally {
       await page.close();
     }

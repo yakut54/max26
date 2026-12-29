@@ -3,18 +3,13 @@ import { stamp } from "../../lib/format.ts";
 import { sourceLabel } from "./journal.ts";
 import type { Report } from "../shared/report.ts";
 import styles from "../Dashboard.module.css";
-import { kindLabels } from "../../../../scripts/autopost/autopost-model.ts";
+import { kindLabels, originalPostUrl } from "../../../../scripts/autopost/autopost-model.ts";
 import type { JournalRecord } from "./journal.ts";
 
 export function JournalEntry({record,report}:{record:JournalRecord; report:Report}) {
   if (record.auto) {
     const entry = record.auto;
-    const original =
-      entry.kind === "listing"
-        ? entry.sourceUrl
-        : entry.kind === "image"
-          ? undefined
-          : entry.source;
+    const original = originalPostUrl(entry);
     return (
       <Disclosure
         

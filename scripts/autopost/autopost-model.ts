@@ -92,6 +92,24 @@ export function dayStart(at: number) {
   return Math.floor((at + 7 * 3600000) / 86400000) * 86400000 - 7 * 3600000;
 }
 
+export function originalPostUrl(entry: AutoEntry) {
+  if (entry.kind === "image") return undefined;
+  return entry.kind === "listing" ? entry.sourceUrl : entry.source;
+}
+
+export function completedPositions(entries: AutoEntry[], current: number) {
+  const completed = new Map<number, AutoEntry>();
+  if (current === 0) return completed;
+  for (const entry of entries) {
+    if (entry.state !== "confirmed" || entry.slot === null) continue;
+    if (entry.slot !== current - 1) break;
+    completed.set(entry.slot, entry);
+    current--;
+    if (current === 0) break;
+  }
+  return completed;
+}
+
 export function autoProgress(entries: AutoEntry[], length = 10, periodHours = 1): AutoProgress {
   const last = entries.find((e) => e.state === "confirmed" && e.slot !== null);
   const greeting = entries.find(

@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button, Grid, Icon, Select, type SelectOption } from "../../ui/index.ts";
-import { autoProgress, autoTiming, type Kind } from "../../../../scripts/autopost/autopost-model.ts";
+import { autoProgress, autoTiming, completedPositions, type Kind } from "../../../../scripts/autopost/autopost-model.ts";
+import { PostPreview, type PreviewCache } from "./PostPreview.tsx";
 import type { Props } from "./AutopostCard.tsx";
 import styles from "./Autopost.module.css";
 
@@ -16,6 +17,9 @@ export function CyclePositions({ report, now, online, cycle, options, onChange }
   const item = report.config!.autopost!;
   const { slot, pending } = auto.progress;
   const current = cycle.length === item.cycle.length ? slot : autoProgress(auto.entries, cycle.length).slot;
+  const completed = completedPositions(auto.entries, current);
+  const cycleId = completed.get(0)?.id;
+  const previews = useMemo<PreviewCache>(() => new Map(), [cycleId]);
   const timing = autoTiming(item, auto.progress, now, report.nextAt);
   const preparing = online && auto.busy && timing.kind !== "greeting" && timing.kind !== "banner";
   const label = pending?.slot === current ? "Нужна сверка" : preparing && current === slot ? "Готовим" : "Следующий";
@@ -29,15 +33,20 @@ export function CyclePositions({ report, now, online, cycle, options, onChange }
         const done = index < current;
         const next = index === current;
         const state = done ? "done" : next ? "current" : "upcoming";
+        const entry = completed.get(index);
+        const title = "Пост " + (index + 1);
+        const status = done ? "Выполнено" : next ? label : "В очереди";
         return <div key={index} className={styles.position} data-state={state}
           aria-current={next ? "step" : undefined}>
-          <Select label={<span className={styles.positionLabel}>
-            <span>Пост {index + 1}</span>
+          <div className={styles.positionLabel}>
+            <span>{title}</span>
             <span className={styles.positionStatus}>
               {done && <Icon name="check" size={14}/>}
-              {done ? "Выполнено" : next ? label : "В очереди"}
+              {status}
             </span>
-          </span>} options={options} value={kind}
+            {entry && <PostPreview key={entry.id} entry={entry} label={title} cache={previews}/>}
+          </div>
+          <Select aria-label={title + " · " + status} options={options} value={kind}
             onChange={value => onChange(cycle.map((entry, i) => i === index ? value as Kind : entry))}/>
         </div>;
       })}

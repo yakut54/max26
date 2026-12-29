@@ -1,15 +1,20 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { PostPreview as Preview } from "../../../../scripts/autopost/autopost-model.ts";
-import { Button, Icon, PreviewImage, Spinner } from "../../ui/index.ts";
+import { originalPostUrl, type AutoEntry, type PostPreview as Preview } from "../../../../scripts/autopost/autopost-model.ts";
+import { Button, Icon, Link, PreviewImage, Spinner } from "../../ui/index.ts";
 import { layered, useAnchoredPopover } from "../../ui/popover.ts";
 import styles from "./PostPreview.module.css";
 
 export type PreviewCache = Map<string,Promise<Preview>>;
 
-async function loadPreview(url:string):Promise<Preview>{
+type PreviewProps = {label:string;cache:PreviewCache} &
+  ({url:string;entry?:never} | {entry:AutoEntry;url?:never});
+
+async function loadPreview(url?:string,entry?:AutoEntry):Promise<Preview>{
+  if(entry && !entry.photoCount) return {text:entry.content,thumbnails:[]};
+  const request=entry ? {action:"autopostEntryPreview",entryId:entry.id} : {action:"autopostLinkPreview",url};
   const response=await fetch("/admin",{
     method:"POST",headers:{"Content-Type":"application/json","X-Max26-Control":"1"},
-    body:JSON.stringify({action:"autopostLinkPreview",url}),
+    body:JSON.stringify(request),
     signal:AbortSignal.timeout(45000),
   });
   const data=await response.json();
@@ -18,7 +23,9 @@ async function loadPreview(url:string):Promise<Preview>{
   return data.preview;
 }
 
-export function PostPreview({url,label,cache}:{url:string;label:string;cache:PreviewCache}){
+export function PostPreview({url,entry,label,cache}:PreviewProps){
+  const key=entry ? "entry:"+entry.id : url!;
+  const original=entry && originalPostUrl(entry);
   const id=useId();
   const owner=useRef<HTMLSpanElement>(null);
   const panel=useRef<HTMLDivElement>(null);
@@ -33,19 +40,19 @@ export function PostPreview({url,label,cache}:{url:string;label:string;cache:Pre
     if(!open) return;
     let current=true;
     setError("");
-    let request=cache.get(url);
+    let request=cache.get(key);
     if(!request){
-      request=loadPreview(url);
-      cache.set(url,request);
+      request=loadPreview(url,entry);
+      cache.set(key,request);
     }
     request.then(data=>{
       if(current) setPreview(data);
     }).catch(error=>{
-      if(cache.get(url)===request) cache.delete(url);
+      if(cache.get(key)===request) cache.delete(key);
       if(current) setError(error instanceof Error ? error.message : "Не удалось загрузить пост.");
     });
     return ()=>{current=false;};
-  },[url,open,cache,retry]);
+  },[key,url,entry,open,cache,retry]);
 
   return <span ref={owner} className={styles.owner} onKeyDown={event=>{
     if(event.key==="Escape" && open) close();
@@ -70,6 +77,10 @@ export function PostPreview({url,label,cache}:{url:string;label:string;cache:Pre
           <>
             {preview.thumbnails.map((src,index)=><PreviewImage key={index} src={src} alt={"Фото "+(index+1)+" · "+label}/>)}
             {preview.text && <p>{preview.text}</p>}
+            {entry && entry.photoCount > preview.thumbnails.length && <p>Фото недоступно.</p>}
+            {entry?.postUrl && <Link href={entry.postUrl} target="_blank" rel="noreferrer">Открыть публикацию в MAX</Link>}
+            {!entry?.postUrl && original &&
+              <Link href={original} target="_blank" rel="noreferrer">Открыть исходный пост</Link>}
           </>}
       </div>
     </div>}
