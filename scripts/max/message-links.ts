@@ -4,7 +4,7 @@ type Links = NonNullable<Message["links"]>;
 export const changedLinks = "Ссылки в черновике отличаются от исходного поста.";
 
 export function readLinks(nodes: Element[]): Links {
-  return nodes.map(node => ({
+  return nodes.filter(node => (node as HTMLAnchorElement).protocol !== "tel:").map(node => ({
     text: node.textContent?.trim() ?? "",
     href: (node as HTMLAnchorElement).href,
   }));

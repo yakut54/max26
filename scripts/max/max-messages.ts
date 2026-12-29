@@ -32,10 +32,12 @@ export async function readMessages(page: Page, incoming: boolean|"channel", limi
             return {
               key: el.getAttribute("data-window-chat-key")!,
               text: body?.textContent?.trim() ?? "",
-              links: Array.from(body?.querySelectorAll("a[href]") ?? [], node => ({
+              links: Array.from(body?.querySelectorAll("a[href]") ?? [])
+                .filter(node => (node as HTMLAnchorElement).protocol !== "tel:")
+                .map(node => ({
                 text: node.textContent?.trim() ?? "",
                 href: (node as HTMLAnchorElement).href,
-              })),
+                })),
               images: Array.from(
                 el.querySelectorAll<HTMLImageElement>("button.tile img"),
               ).map((img) => img.currentSrc || img.src),

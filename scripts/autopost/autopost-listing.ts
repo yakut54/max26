@@ -30,6 +30,7 @@ export async function findListing(
   entries: StoredEntry[],
   account: string,
   trace: boolean,
+  checks?: string[],
 ) {
   const known = entries
     .filter((e) => e.state !== "cancelled" && e.trip)
@@ -116,17 +117,18 @@ export async function findListing(
       failure = errorLabel(error);
       throw error;
     } finally {
+      const detail = [
+        "Проверено " + checked,
+        ...Array.from(rejected, ([key, value]) => key + " — " + value),
+      ].join(" · ");
+      const message = failure ?? (selected ? "Выбрано объявление" : "Подходящего объявления нет");
+      checks?.push(source.name + " · " + message + " · " + detail);
       if (trace)
         await logEvent({
           ...info,
           level: failure ? "error" : "info",
-          message:
-            failure ??
-            (selected ? "Выбрано объявление" : "Подходящего объявления нет"),
-          detail: [
-            "Проверено " + checked,
-            ...Array.from(rejected, ([key, value]) => key + " — " + value),
-          ].join(" · "),
+          message,
+          detail,
         });
     }
   }

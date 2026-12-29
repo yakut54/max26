@@ -2,10 +2,25 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { autoTiming, autoProgress, completedPositions, alternatives, dayStart, cycleInterval, validatePeriodHours, type AutoEntry } from "../autopost/autopost-model.ts";
 import { time, config } from "./autopost-fixture.ts";
+import { restorePlans } from "../autopost/legacy-plans.ts";
 
 const entry=(slot:number|null,at:number):AutoEntry=>({
   id:1,slot,kind:slot===null?"greeting":"listing",at,plannedAt:at,state:"confirmed",
   source:"test",content:"",photoCount:0,fingerprint:"test"
+});
+
+test("legacy plans require a matching publication number and original cycle size",()=>{
+  const old:AutoEntry={...entry(2, time("21:15:03")),id:249,kind:"image",cycleSize:10};
+  const other:AutoEntry={...old,id:250};
+  const changed:AutoEntry={...old,id:251,plannedKind:"image"};
+  restorePlans([old,other,changed],[
+    "Позиция 3 из 10 · Объявление · Публикация №249",
+    "Позиция 3 из 21 · Объявление · Публикация №250",
+    "Позиция 3 из 10 · Объявление · Публикация №251",
+  ]);
+  assert.equal(old.plannedKind,"listing");
+  assert.equal(other.plannedKind,undefined);
+  assert.equal(changed.plannedKind,"image");
 });
 
 test("previews use only confirmed entries from the current cycle",()=>{

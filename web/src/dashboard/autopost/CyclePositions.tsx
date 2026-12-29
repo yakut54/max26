@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Button, Grid, Icon, Select, type SelectOption } from "../../ui/index.ts";
 import { autoProgress, autoTiming, completedPositions, type Kind } from "../../../../scripts/autopost/autopost-model.ts";
+import { PublicationResult } from "./PublicationResult.tsx";
 import { PostPreview, type PreviewCache } from "./PostPreview.tsx";
 import type { Props } from "./AutopostCard.tsx";
 import styles from "./Autopost.module.css";
@@ -46,8 +47,9 @@ export function CyclePositions({ report, now, online, cycle, options, onChange }
             </span>
             {entry && <PostPreview key={entry.id} entry={entry} label={title} cache={previews}/>}
           </div>
-          <Select aria-label={title + " · " + status} options={options} value={kind}
+          <Select aria-label={title + " · " + status} label={entry ? "Тип в цикле" : undefined} options={options} value={kind}
             onChange={value => onChange(cycle.map((entry, i) => i === index ? value as Kind : entry))}/>
+          {entry && <PublicationResult entry={entry} kind={kind}/>}
         </div>;
       })}
     </Grid>

@@ -6,7 +6,8 @@ import { inspectTarget } from "../autopost/autopost-target.ts";
 import { postKey } from "../autopost/autopost-post.ts";
 import { autoHistory, finishAuto } from "../autopost/autopost-store.ts";
 import { pauseRequested } from "../pause.ts";
-import { maxPostsPerCycle, validatePeriodHours, accountInterval } from "../autopost/autopost-model.ts";
+import { maxPostsPerCycle, validatePeriodHours } from "../autopost/autopost-model.ts";
+import { changeScheduledPosts } from "./scheduled-posts.ts";
 import { verify } from "../max/verify.ts";
 import { assertWritableChat } from "../max/read-only-sources.ts";
 import { type Operation } from "../admin.ts";
@@ -22,18 +23,9 @@ export async function applyOperation(op:Operation){
       if(typeof op.url!=="string") throw Error("Укажите ссылку MAX.");
       return inspectAutoInput(op.action==="autopostInspectLink"?"link":"source",op.url,config.account);
     }
-    if(op.action==="autopostSchedule"){
-      if(typeof op.url!=="string" || !Array.isArray(op.times) || !op.times.length ||
-        op.times.some(at=>!Number.isSafeInteger(at) || at<=Date.now() || at%60000!==0))
-        throw Error("Укажите ссылку и время публикаций.");
-      const url=op.url;
-      postKey(url);
-      if(auto.links.includes(url) || url===auto.banner || url===auto.greeting)
-        throw Error("Ссылка уже используется в автопостинге.");
-      const scheduled=[...(auto.scheduled??[]),...op.times.map(at=>({url,at}))].sort((a,b)=>a.at-b.at);
-      if(scheduled.some((post,index)=>index>0 && post.at-scheduled[index-1].at<accountInterval))
-        throw Error("Проверьте время публикаций. Интервал должен быть не меньше минуты.");
-      auto.scheduled=scheduled;
+    if(op.action==="autopostSchedule" || op.action==="autopostRemoveSchedule"){
+      if((await autoHistory(auto)).some(e=>e.state==="pending")) throw Error("Сначала сверьте последнюю публикацию.");
+      changeScheduledPosts(auto,op,Date.now());
     }else if(op.action==="autopostPreview"){
       if(auto.status==="active") throw Error("Приостановите автопостинг перед проверкой.");
       return previewAuto(auto,config.account);

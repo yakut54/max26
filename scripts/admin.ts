@@ -7,6 +7,8 @@ import { type Autopost } from "./autopost/autopost-model.ts";
 import { eventPage, logEvent } from "./events/event-store.ts";
 import { errorLabel, type LogEvent, type LogFilter } from "./events/event-model.ts";
 import { applyOperation } from "./admin/admin-operation.ts";
+import { kindLabels } from "./autopost/autopost-model.ts";
+import { formatTime } from "./scheduler/scheduler.ts";
 
 export type Operation={
   filter?:LogFilter;
@@ -23,9 +25,12 @@ export type Operation={
   url?:string;
   entryId?:number;
   times?:number[];
+  daily?:boolean;
+  replaceAt?:number;
 };
 const commands:Record<string,string>={
   autopostSchedule:"Добавлены посты по расписанию",
+  autopostRemoveSchedule:"Пост удалён из расписания",
   autopostSettings:"Настройки автопостинга сохранены",autopostStart:"Автопостинг включён",
   autopostPause:"Автопостинг на паузе",autopostPreview:"Предпросмотр готов",
   autopostCheck:"Доступ к каналу подтверждён",autopostInspectLink:"Ссылка проверена",
@@ -52,9 +57,13 @@ export async function apply(op:Operation){
     chatId:typeof op.chat?.id==="string"&&/^\/-\d+$/.test(op.chat.id)?op.chat.id:undefined,
   };
   try{
-    const result=await (["autopostSettings","autopostStart","autopostPreview","autopostCheck","autopostSchedule"].includes(op.action)
+    const result=await (["autopostSettings","autopostStart","autopostPreview","autopostCheck","autopostSchedule","autopostRemoveSchedule"].includes(op.action)
       ? withAutopostLock(()=>applyOperation(op)) : applyOperation(op));
-    const detail=op.action==="verify"?op.chat.check?.reason:
+    const detail=op.action==="autopostSettings" && op.cycle ? "Цикл · "+op.cycle.length+" · "+(op.periodHours??1)+" ч · "+
+      op.cycle.map((kind,i)=>(i+1)+" "+kindLabels[kind]).join(" · ") :
+      op.action==="autopostSchedule" ? (op.daily?"Ежедневно":"Разово")+" · "+op.url+" · "+op.times!.map(formatTime).join(" · ") :
+      op.action==="autopostRemoveSchedule" ? formatTime(op.replaceAt!) :
+      op.action==="verify"?op.chat.check?.reason:
       Number.isSafeInteger(op.entryId)?"Публикация №"+op.entryId:undefined;
     await logEvent({...context,level:op.action==="verify"&&!op.chat.approved?"warning":"info",message:command,detail});
     return op.action==="chat"?{check:{status:op.chat.check?.status}}:result;

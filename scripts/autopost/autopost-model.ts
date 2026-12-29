@@ -2,7 +2,7 @@ import { scheduleState, type Schedule } from "../admin/admin-model.ts";
 
 export type Kind = "listing" | "image" | "link";
 export type PostKind = Kind | "greeting" | "banner" | "scheduled";
-export type ScheduledPost = { url: string; at: number };
+export type ScheduledPost = { url: string; at: number; daily?: boolean };
 export type PostPreview = { text:string; thumbnails:string[] };
 export type Source = {
   id: string;
@@ -55,6 +55,8 @@ export type AutoEntry = {
   kind: PostKind;
   slot: number | null;
   cycleSize?: number;
+  plannedKind?: PostKind;
+  checks?: string[];
   plannedAt: number;
   at: number;
   state: "pending" | "confirmed" | "cancelled";
@@ -75,6 +77,9 @@ export type AutoProgress = {
 };
 export type AutoAttempt = {
   at: number;
+  plannedKind?: PostKind;
+  cycleSize?: number;
+  checks?: string[];
   slot: number | null;
   kind: PostKind;
   result: "confirmed" | "failed" | "pending" | "skipped";
@@ -128,6 +133,14 @@ export function autoProgress(entries: AutoEntry[], length = 10, periodHours = 1)
   };
 }
 
+export function upcomingPosts(posts: ScheduledPost[] | undefined, now: number) {
+  return (posts ?? []).map(post => {
+    if (!post.daily || now < post.at + accountInterval) return post;
+    const days = Math.floor((now - post.at - accountInterval) / 86400000) + 1;
+    return { ...post, at: post.at + days * 86400000 };
+  }).filter(post => post.at + accountInterval > now).sort((a,b) => a.at - b.at);
+}
+
 export function autoTiming(
   config: Autopost,
   progress: AutoProgress,
@@ -155,7 +168,7 @@ export function autoTiming(
     : schedule.next === undefined
       ? Infinity
       : Math.max(schedule.next, progress.nextAt, accountReady);
-  const scheduled = config.scheduled?.find(post => post.at + accountInterval > now);
+  const scheduled = upcomingPosts(config.scheduled, now)[0];
   const fixed = Math.min(greeting, banner, scheduled?.at ?? Infinity);
   const reserve = fixed - accountInterval;
   const fixedFirst = ordinary >= reserve;

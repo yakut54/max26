@@ -3,6 +3,7 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import { catalog, db, saveCatalog, workspace } from "../db/catalog.ts";
 import { autoProgress, dayStart, type AutoAttempt, type AutoEntry, type Autopost, type AutoReport, type PostPreview } from "./autopost-model.ts";
 import type { Trip } from "../passenger/passenger.ts";
+import { restoreLegacyPlans } from "./legacy-plans.ts";
 
 let initialized = false;
 const cachedPictures = new Map<string,{signature:string; hash:string; image:{name:string;type:string;data:string}}>();
@@ -18,8 +19,10 @@ export async function ensureAutoStore() {
     await client.query(await readFile(new URL("../db/migrations/005-autopost-original.sql", import.meta.url), "utf8"));
     await client.query(await readFile(new URL("../db/migrations/006-autopost-attempts.sql", import.meta.url), "utf8"));
     await client.query(await readFile(new URL("../db/migrations/007-autopost-banner.sql", import.meta.url), "utf8"));
+    await client.query(await readFile(new URL("../db/migrations/008-event-log.sql", import.meta.url), "utf8"));
     await client.query(await readFile(new URL("../db/migrations/009-post-preview.sql", import.meta.url), "utf8"));
     await client.query(await readFile(new URL("../db/migrations/010-scheduled-posts.sql", import.meta.url), "utf8"));
+    await client.query(await readFile(new URL("../db/migrations/011-autopost-decisions.sql", import.meta.url), "utf8"));
     await client.query("COMMIT");
     initialized = true;
   } catch (error) {
@@ -98,7 +101,7 @@ export async function withAutopostLock<T>(work:()=>Promise<T>) {
 export type StoredEntry = AutoEntry & {trip?: Trip};
 export async function autoHistory(config:Autopost) {
   await ensureAutoStore();
-  const result = await db.query<StoredEntry>(`SELECT id,kind,slot,cycle_size AS "cycleSize",planned_at::float8 AS "plannedAt",
+  const result = await db.query<StoredEntry>(`SELECT id,kind,slot,planned_kind AS "plannedKind",checks,cycle_size AS "cycleSize",planned_at::float8 AS "plannedAt",
     at::float8 AS at,state,source,fingerprint,content,photo_count AS "photoCount",trip,post_url AS "postUrl",source_url AS "sourceUrl"
     FROM max26_autopost WHERE workspace=$1 AND target=$2
     AND (at >= $3 OR id IN (SELECT id FROM max26_autopost WHERE workspace=$1 AND target=$2 ORDER BY id DESC LIMIT 500)) ORDER BY id DESC`, [workspace,config.target.id,dayStart(Date.now())]);
@@ -107,14 +110,15 @@ export async function autoHistory(config:Autopost) {
 
 export async function recordAttempt(config: Autopost, attempt: AutoAttempt) {
   await ensureAutoStore();
-  await db.query(`INSERT INTO max26_autopost_attempt(workspace,target,at,slot,kind,result,reason,retry_at)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [workspace,config.target.id,attempt.at,attempt.slot,
-    attempt.kind,attempt.result,attempt.reason,attempt.retryAt]);
+  await db.query(`INSERT INTO max26_autopost_attempt(workspace,target,at,slot,kind,result,reason,retry_at,planned_kind,cycle_size,checks)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [workspace,config.target.id,attempt.at,attempt.slot,
+    attempt.kind,attempt.result,attempt.reason,attempt.retryAt,attempt.plannedKind,attempt.cycleSize,JSON.stringify(attempt.checks)]);
 }
 
 export async function autoReport(config:Autopost, busy:boolean, error?:string,retryAt?:number): Promise<AutoReport> {
   const entries = await autoHistory(config);
-  const attempts = await db.query<AutoAttempt>(`SELECT at::float8 AS at,slot,kind,result,reason,
+  await restoreLegacyPlans(entries,config.target.id);
+  const attempts = await db.query<AutoAttempt>(`SELECT at::float8 AS at,slot,kind,result,reason,planned_kind AS "plannedKind",cycle_size AS "cycleSize",checks,
     retry_at::float8 AS "retryAt" FROM max26_autopost_attempt
     WHERE workspace=$1 AND target=$2 ORDER BY id DESC LIMIT 100`, [workspace,config.target.id]);
   const today = entries.filter(e=>e.state!=="cancelled" && dayStart(e.at)===dayStart(Date.now()));
@@ -133,10 +137,11 @@ export async function autoReport(config:Autopost, busy:boolean, error?:string,re
 
 export async function reserveAuto(config: Autopost, entry: Omit<StoredEntry,"id"|"state">) {
   const result = await db.query(`INSERT INTO max26_autopost
-    (workspace,target,kind,slot,planned_at,at,state,source,fingerprint,content,photo_count,trip,cycle_size,source_url)
-    VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+    (workspace,target,kind,slot,planned_at,at,state,source,fingerprint,content,photo_count,trip,cycle_size,source_url,planned_kind,checks)
+    VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
     [workspace,config.target.id,entry.kind,entry.slot,entry.plannedAt,entry.at,entry.source,
-      entry.fingerprint,entry.content,entry.photoCount,entry.trip,config.cycle.length,entry.sourceUrl]);
+      entry.fingerprint,entry.content,entry.photoCount,entry.trip,config.cycle.length,entry.sourceUrl,
+      entry.plannedKind,JSON.stringify(entry.checks)]);
   return Number(result.rows[0].id);
 }
 
@@ -152,7 +157,9 @@ export async function finishAuto(config:Autopost,id:number,status:"confirmed"|"c
     if(row.kind==="scheduled"){
       const current=await catalog(client);
       if(!current?.autopost || current.autopost.target.id!==config.target.id) throw Error("Канал изменился.");
-      const remaining=current.autopost.scheduled?.filter(post=>post.at!==row.planned && post.at>at);
+      const remaining=current.autopost.scheduled?.filter(post=>post.daily || (post.at!==row.planned && post.at>at))
+        .map(post=>post.daily && (row.planned-post.at)%86400000===0
+          ? {...post,at:row.planned+86400000} : post);
       if(remaining?.length) current.autopost.scheduled=remaining;
       else delete current.autopost.scheduled;
       await saveCatalog(current,client);

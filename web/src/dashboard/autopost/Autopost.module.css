@@ -14,6 +14,9 @@
 .positionStatus { display:inline-flex; gap:3px; align-items:center; font-size:12px; font-weight:500; }
 .position[data-state="done"] { background:var(--color-surface-sunken); }
 .position[data-state="done"] .positionStatus { color:var(--color-success-text); }
+.actual { display:grid; justify-items:start; gap:4px; margin-top:8px; line-height:1.4; }
+.actual b { font-size:13px; font-weight:600; }
+.actual small { color:var(--color-text-muted); }
 .position[data-state="current"] { border-color:var(--color-brand); background:var(--color-brand-softer); box-shadow:inset 0 0 0 1px var(--color-brand); }
 .position[data-state="current"] .positionStatus { color:var(--color-brand-text); font-weight:600; }
 @container (max-width: 460px) {

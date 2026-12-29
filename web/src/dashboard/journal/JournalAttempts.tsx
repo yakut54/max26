@@ -67,7 +67,7 @@ export function JournalAttempts({report,route}:PageProps) {
             {stamp(item.at)} · {kindLabels[item.kind]}
             {item.slot === null
               ? ""
-              : " · Позиция " + (item.slot + 1)}
+              : " · Позиция " + (item.slot + 1) + (item.cycleSize?" из "+item.cycleSize:"")}
           </b>
           <span>
             {
@@ -80,6 +80,10 @@ export function JournalAttempts({report,route}:PageProps) {
             }
           </span>
           {item.reason && <span>{item.reason}</span>}
+          {item.plannedKind && item.plannedKind!==item.kind && <span>
+            По плану · {kindLabels[item.plannedKind]} · Замена · {kindLabels[item.kind]}
+          </span>}
+          {item.checks?.map((check,i)=><small key={i}>{check}</small>)}
           {item.retryAt && (
             <small>
               Повтор запланирован на {stamp(item.retryAt)} ·

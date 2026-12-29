@@ -6,6 +6,7 @@ import { formatCountdown, stamp } from "../../lib/format.ts";
 import { Panel, useAdmin } from "../shared/Admin.tsx";
 import { AutopostList } from "./AutopostList.tsx";
 import { CyclePositions } from "./CyclePositions.tsx";
+import { ScheduledPosts } from "./ScheduledPosts.tsx";
 import { ScheduleFields } from "../shared/ScheduleFields.tsx";
 import styles from "./Autopost.module.css";
 import { type Props, materialCount, AutopostCard } from "./AutopostCard.tsx";
@@ -116,12 +117,10 @@ export function AutopostPanel({report,now,online}:Props) {
             onChange={rows=>update({links:rows.map(row=>row.url)})}/>
           <Link href={item.greeting} target="_blank" rel="noreferrer">Приветствие · 08:02 по Новосибирску</Link>
           {item.banner && <Link href={item.banner} target="_blank" rel="noreferrer">Здесь могла бы быть ваша реклама · 14:02 по Новосибирску</Link>}
-          {item.scheduled?.filter(post=>post.at+60000>now).map(post=>
-            <Link key={post.at} href={post.url} target="_blank" rel="noreferrer">
-              Пост по расписанию · {stamp(post.at)} · Новосибирск
-            </Link>)}
           <small>Ежедневные посты выходят вне расписания цикла. Общая пауза останавливает все посты.</small>
         </Card>
+        <ScheduledPosts posts={item.scheduled} now={now} revision={config.revision} admin={admin}
+          disabled={!online||!!draft||auto.busy||!!pending||waiting||admin.busy}/>
       </Stack>
       <Stack>
         <Card title="Порядок публикаций">

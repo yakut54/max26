@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { originalPostUrl, type AutoEntry, type PostPreview as Preview } from "../../../../scripts/autopost/autopost-model.ts";
+import { kindLabels, originalPostUrl, type AutoEntry, type PostPreview as Preview } from "../../../../scripts/autopost/autopost-model.ts";
 import { Button, Icon, Link, PreviewImage, Spinner } from "../../ui/index.ts";
 import { layered, useAnchoredPopover } from "../../ui/popover.ts";
 import styles from "./PostPreview.module.css";
@@ -9,7 +9,7 @@ export type PreviewCache = Map<string,Promise<Preview>>;
 type PreviewProps = {label:string;cache:PreviewCache} &
   ({url:string;entry?:never} | {entry:AutoEntry;url?:never});
 
-async function loadPreview(url?:string,entry?:AutoEntry):Promise<Preview>{
+export async function loadPreview(url?:string,entry?:AutoEntry):Promise<Preview>{
   if(entry && !entry.photoCount) return {text:entry.content,thumbnails:[]};
   const request=entry ? {action:"autopostEntryPreview",entryId:entry.id} : {action:"autopostLinkPreview",url};
   const response=await fetch("/admin",{
@@ -65,7 +65,7 @@ export function PostPreview({url,entry,label,cache}:PreviewProps){
     {(layered||open) && <div ref={panel} id={id} role="dialog" aria-label={"Предпросмотр · "+label}
       popover={layered?"auto":undefined} className={layered?styles.panel:styles.panel+" "+styles.fallback}>
       <div className={styles.header}>
-        <b>{label}</b>
+        <b>{label}{entry && " · "+kindLabels[entry.kind]}</b>
         <Button variant="ghost" size="sm" aria-label="Закрыть предпросмотр" icon={<Icon name="close"/>}
           onClick={close}/>
       </div>
@@ -75,6 +75,7 @@ export function PostPreview({url,entry,label,cache}:PreviewProps){
           <Button size="sm" onClick={()=>setRetry(value=>value+1)}>Повторить</Button>
         </div> : !preview ? <div role="status" className={styles.loading}><Spinner/>Загружаем пост…</div> :
           <>
+            {entry?.plannedKind && entry.plannedKind!==entry.kind && <p>По плану · {kindLabels[entry.plannedKind]}</p>}
             {preview.thumbnails.map((src,index)=><PreviewImage key={index} src={src} alt={"Фото "+(index+1)+" · "+label}/>)}
             {preview.text && <p>{preview.text}</p>}
             {entry && entry.photoCount > preview.thumbnails.length && <p>Фото недоступно.</p>}

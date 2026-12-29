@@ -72,7 +72,7 @@ export function JournalEntry({record,report}:{record:JournalRecord; report:Repor
       >
         <div className={styles.material}>
           <p>
-            План · {stamp(entry.plannedAt)} (Нск)
+            Публикация №{entry.id} · План · {stamp(entry.plannedAt)} (Нск)
             <br />
             {entry.slot === null
               ? kindLabels[entry.kind]
@@ -81,6 +81,10 @@ export function JournalEntry({record,report}:{record:JournalRecord; report:Repor
                 " из " +
                 (entry.cycleSize ?? 10)}
             <br />
+            {entry.plannedKind && <>По плану · {kindLabels[entry.plannedKind]}<br /></>}
+            Отправлено · {kindLabels[entry.kind]} · Вложений {entry.photoCount}
+            <br />
+            {entry.checks?.map((check,i)=><span key={i}>{check}<br /></span>)}
             {entry.content}
           </p>
           {entry.kind === "image" && (

@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { autoProgress, autoTiming, dayStart, type AutoEntry } from "../autopost/autopost-model.ts";
+import { autoProgress, autoTiming, dayStart, upcomingPosts, type AutoEntry, type ScheduledPost } from "../autopost/autopost-model.ts";
+import { changeScheduledPosts } from "../admin/scheduled-posts.ts";
+import type { Operation } from "../admin.ts";
 import { config } from "./autopost-fixture.ts";
 
 const times = [
@@ -8,7 +10,7 @@ const times = [
   "2026-12-31T10:00:00+07:00", "2026-12-31T16:00:00+07:00", "2026-12-31T21:00:00+07:00",
   "2027-01-01T10:00:00+07:00",
 ].map(value=>Date.parse(value));
-const scheduled = times.map(at=>({at,url:config.links[0]}));
+const scheduled:ScheduledPost[] = times.map(at=>({at,url:config.links[0]}));
 
 test("seven fixed posts cross the year boundary without advancing the cycle",()=>{
   const entries: AutoEntry[] = [];
@@ -36,4 +38,25 @@ test("an expired time does not trigger a late post after a restart",()=>{
   const progress=autoProgress([]);
   assert.notEqual(autoTiming(auto,progress,times[0]+60000,0).kind,"scheduled");
   assert.notEqual(autoTiming(auto,progress,times.at(-1)!+60000,0).kind,"scheduled");
+});
+
+test("daily posts repeat at local time and coexist with one-time posts",()=>{
+  const auto={...config,scheduled:[...scheduled]};
+  const url="https://max.ru/channel_gruzidogruzipereezdKrai/AaLCGqsrAs4";
+  const first=times[0]+3600000;
+  const op={action:"autopostSchedule",url,daily:true,times:[first,first+6*3600000]} as Operation;
+  changeScheduledPosts(auto,op,times[0]-86400000);
+  assert.equal(auto.scheduled.length,9);
+  const next=upcomingPosts(auto.scheduled,first+86400000);
+  assert.equal(next.find(post=>post.daily)?.at,first+86400000);
+  const after=upcomingPosts(auto.scheduled,times.at(-1)!+60000);
+  assert.deepEqual(after.map(post=>post.at),[first+2*86400000,first+2*86400000+6*3600000]);
+  assert.throws(()=>changeScheduledPosts(auto,op,times[0]-86400000));
+  assert.throws(()=>changeScheduledPosts(auto,{...op,times:[first+86400000],daily:false},times[0]));
+  assert.throws(()=>changeScheduledPosts(auto,{...op,times:[times[0]+(4*60+2)*60000]},times[0]));
+  changeScheduledPosts(auto,{...op,replaceAt:first,times:[first+60000]},times[0]);
+  assert.equal(auto.scheduled.length,9);
+  changeScheduledPosts(auto,{...op,action:"autopostRemoveSchedule",replaceAt:first+60000},times[0]);
+  assert.equal(auto.scheduled.length,8);
+  assert.equal(auto.scheduled.filter(post=>post.daily).length,1);
 });

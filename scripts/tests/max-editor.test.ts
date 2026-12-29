@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { BrowserContext, Page } from "playwright";
 import { normalizeLineBreaks } from "../max/max-messages.ts";
 import { matchingMessage, prepareMessage } from "../max/max-editor.ts";
-import { linkedHtml } from "../max/message-links.ts";
+import { linkedHtml, readLinks } from "../max/message-links.ts";
 import { editorIssue } from "../autopost/autopost-target.ts";
 import { editorIsClear, isDraftError } from "../autopost/draft-recovery.ts";
 import { chatTab, sourceTab } from "../max/max-tabs.ts";
@@ -37,6 +37,17 @@ test("repost markup escapes text and rejects unsafe or ambiguous links", () => {
     '&lt;<a href="https://max.ru/u/example?a=1&amp;b=2">А &amp; Б</a>&gt;');
   assert.throws(() => linkedHtml(link.text, [{ ...link, href: "javascript:alert(1)" }]));
   assert.throws(() => linkedHtml("А & Б, А & Б", [link]));
+});
+
+test("MAX phone links remain visible text while the profile link is preserved",()=>{
+  const anchors=[
+    {protocol:"tel:",href:"tel:+70000000000",textContent:"+7 000 000 00 00"},
+    {protocol:"https:",href:"https://max.ru/u/example",textContent:"администратор"},
+  ] as unknown as Element[];
+  const links=readLinks(anchors);
+  assert.deepEqual(links,[{href:"https://max.ru/u/example",text:"администратор"}]);
+  assert.equal(linkedHtml("+7 000 000 00 00 · администратор",links),
+    '+7 000 000 00 00 · <a href="https://max.ru/u/example">администратор</a>');
 });
 
 test("the editor can finish inserting a multiline caption after the attachment appears", async () => {

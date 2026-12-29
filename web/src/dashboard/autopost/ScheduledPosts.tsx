@@ -1,0 +1,121 @@
+import { useRef, useState } from "react";
+import { Button, Card, ConfirmDialog, DateTimePicker, Dialog, Input, Link, Pagination, Row, Stack, Switch, useToast } from "../../ui/index.ts";
+import { dayOf, minuteOf, moment } from "../../lib/calendar.ts";
+import { clock, stamp } from "../../lib/format.ts";
+import { slicePage } from "../../lib/pagination.ts";
+import { upcomingPosts, type ScheduledPost } from "../../../../scripts/autopost/autopost-model.ts";
+import { loadPreview, PostPreview, type PreviewCache } from "./PostPreview.tsx";
+import type { useAdmin } from "../shared/Admin.tsx";
+import styles from "./Autopost.module.css";
+
+type Props = {
+  posts?: ScheduledPost[];
+  now: number;
+  admin: ReturnType<typeof useAdmin>;
+  disabled: boolean;
+  revision: number;
+};
+
+function label(post: ScheduledPost) {
+  return post.daily ? "Ежедневно · "+clock(post.at).slice(0,5) : stamp(post.at).slice(0,-3);
+}
+
+export function ScheduledPosts({posts, now, admin, disabled, revision}:Props) {
+  const [editor,setEditor]=useState<{post?:ScheduledPost;revision:number}>();
+  const [remove,setRemove]=useState<ScheduledPost>();
+  const [page,setPage]=useState(1);
+  const cache=useRef<PreviewCache>(new Map());
+  const upcoming=upcomingPosts(posts,now);
+  const visible=slicePage(upcoming,page,6);
+  const original=(post:ScheduledPost)=>posts?.find(item=>item.url===post.url &&
+    (item.daily ? post.daily && minuteOf(item.at)===minuteOf(post.at) : item.at===post.at));
+  const start=(post?:ScheduledPost)=>setEditor({post,revision});
+
+  return <Card title="Посты по расписанию">
+    <small>Время по Новосибирску. Посты выходят вне цикла. Общая пауза останавливает отправку.</small>
+    <Button disabled={disabled} onClick={()=>start()}>Добавить пост</Button>
+    {visible.rows.map(post=>{
+      const title=label(post);
+      return <div key={post.at} className={styles.post}>
+        <Row spread>
+          <Link href={post.url} target="_blank" rel="noreferrer">{title}</Link>
+          <PostPreview url={post.url} label={title} cache={cache.current}/>
+        </Row>
+        <Row>
+          <Button size="sm" disabled={disabled} aria-label={"Изменить · "+title} onClick={()=>start(post)}>Изменить</Button>
+          <Button size="sm" disabled={disabled} aria-label={"Удалить · "+title} onClick={()=>setRemove(post)}>Удалить</Button>
+        </Row>
+      </div>;
+    })}
+    {visible.pages>1 && <Pagination compact ariaLabel="Страницы расписания"
+      page={visible.page} pageSize={6} total={upcoming.length} onChange={setPage}/>}
+    {editor && <ScheduleEditor post={editor.post} now={now} busy={admin.busy} disabled={disabled}
+      close={()=>setEditor(undefined)} save={async values=>{
+        const saved=await admin.execute("autopostSchedule",{
+          ...values,revision:editor.revision,replaceAt:editor.post && original(editor.post)?.at,
+        },"Расписание сохранено");
+        if(saved){setEditor(undefined);setPage(1);}
+      }}/>}
+    {remove && <ConfirmDialog title="Удалить из расписания?" confirmLabel="Удалить" onCancel={()=>setRemove(undefined)}
+      onConfirm={async()=>{
+        const saved=await admin.execute("autopostRemoveSchedule",{replaceAt:original(remove)?.at,revision},"Пост удалён из расписания");
+        if(saved)setRemove(undefined);
+        return saved;
+      }}>
+      {label(remove)} · Новосибирск. Планировщик отменит эту отправку.
+    </ConfirmDialog>}
+  </Card>;
+}
+
+function ScheduleEditor({post,now,busy,disabled,close,save}:{
+  post?:ScheduledPost; now:number; busy:boolean; disabled:boolean; close:()=>void;
+  save:(data:{url:string;daily:boolean;times:number[]})=>Promise<void>;
+}) {
+  const [url,setUrl]=useState(post?.url??"");
+  const [checked,setChecked]=useState("");
+  const [checking,setChecking]=useState(false);
+  const [daily,setDaily]=useState(!!post?.daily);
+  const [times,setTimes]=useState([post?.at??Math.floor(now/3600000)*3600000+3600000]);
+  const notify=useToast();
+  const min=Math.floor(now/60000)*60000+60000;
+  const next=(value:number)=>{
+    const at=moment(dayOf(now),minuteOf(value));
+    return at<min ? at+86400000 : at;
+  };
+  const planned=daily?times.map(next):times;
+  const invalid=planned.some(at=>at<min) || new Set(planned).size!==planned.length;
+  async function check() {
+    setChecking(true);
+    setChecked("");
+    try{
+      const preview=await loadPreview(url.trim());
+      if(!preview.text && !preview.thumbnails.length) throw Error("Пост пуст.");
+      setChecked(url.trim());
+      notify("Пост доступен · "+preview.thumbnails.length+" фото");
+    }catch(error){
+      notify(error instanceof Error?error.message:"Ошибка проверки.", "danger");
+    }finally{setChecking(false);}
+  }
+  return <Dialog title={post?"Изменить расписание":"Добавить пост"} busy={busy||checking} onCancel={close}>
+    <Stack>
+      <Input label="Ссылка на пост в MAX" value={url} disabled={checking} onChange={value=>{setUrl(value);setChecked("");}}/>
+      <Button loading={checking} disabled={!url.trim()} onClick={check}>Проверить в MAX</Button>
+      <Switch checked={daily} onChange={setDaily}>Каждый день</Switch>
+      <small>Время по Новосибирску (UTC+7)</small>
+      {times.map((at,i)=><Row key={i}>
+        <DateTimePicker label={daily?"Время":"Дата и время"} kind={daily?"time":"datetime"}
+          min={daily?undefined:min} value={daily?minuteOf(at):at}
+          onChange={(value:number)=>setTimes(times.map((item,index)=>index===i?(daily?moment(dayOf(now),value):value):item))}/>
+        {times.length>1 && <Button size="sm" aria-label={"Убрать время "+(i+1)}
+          onClick={()=>setTimes(times.filter((_,index)=>index!==i))}>Убрать</Button>}
+      </Row>)}
+      {!post && <Button onClick={()=>setTimes([...times,times.at(-1)!+3600000])}>Добавить время</Button>}
+      {invalid && <small role="alert">Укажите разные будущие даты и время.</small>}
+      <Row>
+        <Button disabled={checking||busy} onClick={close}>Отмена</Button>
+        <Button variant="primary" loading={busy} disabled={disabled||checking||!checked||invalid}
+          onClick={()=>save({url:checked,daily,times:planned})}>Сохранить</Button>
+      </Row>
+    </Stack>
+  </Dialog>;
+}

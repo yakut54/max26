@@ -28,6 +28,7 @@ export async function chooseMaterial(
   account: string,
   trace = false,
   scheduled?: ScheduledPost,
+  checks?: string[],
 ): Promise<Material | undefined> {
   if (kind === "scheduled") {
     if (!scheduled) throw Error("Проверьте расписание поста.");
@@ -54,8 +55,10 @@ export async function chooseMaterial(
         entries,
         account,
         trace,
+        checks,
       );
       if (listing) return listing;
+      if (!config.sources.some(item => !item.paused)) checks?.push("Нет включённых источников");
       if (trace && !config.sources.some((item) => !item.paused))
         await logEvent({
           scope: "auto",
@@ -76,6 +79,7 @@ export async function chooseMaterial(
           images: [image],
         };
       }
+      checks?.push(available.size ? "Все картинки уже использованы сегодня" : "Нет подходящих файлов в images");
       if (trace)
         await logEvent({
           scope: "auto",
@@ -93,6 +97,7 @@ export async function chooseMaterial(
           !today.some((e) => e.kind === "link" && e.source === url),
       );
       if (link) return readPost(context, link, false, account);
+      checks?.push(config.links.length ? "Нет свободных ссылок на сегодня" : "Список ссылок пуст");
       if (trace)
         await logEvent({
           scope: "auto",

@@ -74,31 +74,36 @@ export function createAutopost(page:Page,state:State,account:string,
         return false;
       }
       const fixed=timing.kind==="greeting" || timing.kind==="banner" || timing.kind==="scheduled";
-      const attempt: AutoAttempt = {at:Date.now(), slot:fixed?null:progress.slot, kind:timing.kind, result:"skipped"};
+      const checks:string[]=[];
+      const attempt: AutoAttempt = {at:Date.now(),slot:fixed?null:progress.slot,kind:timing.kind,
+        plannedKind:timing.kind,cycleSize:config.cycle.length,checks,result:"skipped"};
       let stage = "Проверка доступа к MAX";
       let reserved = false;
       let entryId:number|undefined;
       let errorReason:string|undefined;
       let linkMissing=false;
       const position=fixed?kindLabels[timing.kind]:"Позиция "+(progress.slot+1)+" из "+config.cycle.length+" · "+kindLabels[timing.kind];
-      await logEvent({...destination,level:"info",stage:"Начало попытки",message:position});
+      await logEvent({...destination,level:"info",stage:"Начало попытки",message:position,
+        detail:"План · "+formatTime(timing.plannedAt)+" · Версия настроек "+revision});
       state.autopost={busy:true,revision};
       await save(state);
       try {
         await check(page);
         const context=page.context();
         stage = "Поиск материала";
-        const post=await chooseMaterial(context,config,timing.kind,entries,account,true,timing.scheduled);
+        const post=await chooseMaterial(context,config,timing.kind,entries,account,true,timing.scheduled,checks);
         if(!post) throw Error("Нет новых объявлений, картинок и ссылок.");
         attempt.kind = post.kind;
         await logEvent({...destination,level:"info",stage:"Выбор материала",
           message:post.kind===timing.kind?"Материал выбран":"Выбран запасной материал",
-          detail:position+" · "+kindLabels[post.kind]+" · Вложений "+post.images.length});
+          detail:position+" · Отправка · "+kindLabels[post.kind]+" · Вложений "+post.images.length+
+            " · "+post.source+" · Версия настроек "+revision});
         stage = "Открытие канала";
         const target=await targetPage(context,config,account,true);
         await check(target);
+        const current=autoTiming(config,progress,Date.now(),dual.nextAt);
         if(await pauseRequested("all") || (await catalog())?.revision!==revision ||
-          autoTiming(config,progress,Date.now(),dual.nextAt).kind!==timing.kind){
+          current.kind!==timing.kind || current.scheduled?.at!==timing.scheduled?.at){
           state.autopost={revision,busy:false};
           attempt.reason="Пауза, изменение настроек или времени публикации.";
           return true;
@@ -114,7 +119,7 @@ export function createAutopost(page:Page,state:State,account:string,
           throw Error("Проверьте черновик. Время публикации или настройки изменились.");
         stage = "Запись в журнал";
         const id=await reserveAuto(config,{
-          kind:post.kind,slot:attempt.slot,plannedAt:timing.plannedAt,
+          kind:post.kind,slot:attempt.slot,plannedAt:timing.plannedAt,plannedKind:timing.kind,checks,
           at,source:post.source,sourceUrl:post.sourceUrl,fingerprint:post.fingerprint,content:post.message.text,
           photoCount:post.images.length,trip:post.trip
         });
@@ -141,7 +146,7 @@ export function createAutopost(page:Page,state:State,account:string,
         state.autopost={revision,busy:false,error:reason,retryAt};
         Object.assign(attempt,{result:reserved?"pending":"failed",reason,retryAt});
       } finally {
-        const details=[position];
+        const details=[position,"Материал · "+kindLabels[attempt.kind],"Версия настроек "+revision];
         if(entryId!==undefined) details.push("Публикация №"+entryId);
         if(attempt.retryAt) details.push("Повтор "+formatTime(attempt.retryAt));
         if(linkMissing) details.push("Ссылка на пост недоступна");
