@@ -1,4 +1,4 @@
-import { db, material } from "./db/catalog.ts";
+import { db, material, type CaptionPart } from "./db/catalog.ts";
 import type { ChatEdit, Destination, Mailing, Schedule } from "./admin/admin-model.ts";
 import { previewLink } from "./autopost/autopost-inspect.ts";
 import { previewEntry } from "./autopost/entry-preview.ts";
@@ -17,6 +17,7 @@ export type Operation={
   campaign:Mailing;
   chat:ChatEdit & Partial<Pick<Destination,"approved"|"check">>;
   image?:string|null;
+  caption?:CaptionPart[];
   schedule?:Schedule;
   cycle?:Autopost["cycle"];
   periodHours?:number;

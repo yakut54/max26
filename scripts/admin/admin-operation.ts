@@ -103,7 +103,11 @@ export async function applyOperation(op:Operation){
     validateCampaign(item,config);
     if(config.campaigns.some(c=>c.id!==id&&c.status!=="archived"&&c.name.toLowerCase()===item.name.toLowerCase()))
       throw Error("Название уже используется");
-    await saveCampaign(config,item,old,op.image);
+    if(op.caption!==undefined&&(!Array.isArray(op.caption)||!op.caption.length||op.caption.some(part=>
+      typeof part?.text!=="string"||part.bold!==undefined&&typeof part.bold!=="boolean"||
+      part.href!==undefined&&(typeof part.href!=="string"||!/^https?:\/\//i.test(part.href)))))
+      throw Error("Проверьте разметку текста.");
+    await saveCampaign(config,item,old,op.image,op.caption);
     data.id=id;
     return;
   }else if(op.action==="deleteCampaign"){

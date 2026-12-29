@@ -75,7 +75,21 @@ export function validateSchedule(c:Schedule){
 function escapeHtml(text:string){
   return text.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
 }
-async function editPost(client:pg.PoolClient,text:string,old:Mailing|undefined,image?:string){
+export type CaptionPart={text:string;bold?:boolean;href?:string};
+// Builds the publication HTML from caption parts the same way the seeded materials do: bold parts
+// become <b>, link parts become <a>, newlines become <br>. The parts must join into the stored
+// plain text, so the send pipeline can verify both against the editor draft.
+export function partsHtml(parts:CaptionPart[]){
+  const html=parts.map(part=>{
+    if(part.href&&!/^https?:\/\//i.test(part.href)) throw Error("Ссылка в разметке должна начинаться с http:// или https://");
+    const value=part.text.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll("\n","<br>");
+    return part.bold?`<b>${value}</b>`
+      :part.href?`<a href="${escapeHtml(part.href)}">${value}</a>`
+      :value;
+  }).join("");
+  return {html,bold:parts.filter(part=>part.bold).length};
+}
+async function editPost(client:pg.PoolClient,text:string,old:Mailing|undefined,image?:string,caption?:CaptionPart[]){
   const previous=old?.version?await material(old.version,client):old?.captionVersion?
     (await client.query("SELECT caption AS text,html,bold FROM max26_material WHERE workspace=$1 AND version=$2",
       [workspace,old.captionVersion])).rows[0]:undefined;
@@ -88,9 +102,12 @@ async function editPost(client:pg.PoolClient,text:string,old:Mailing|undefined,i
   const valid=mime==="image/jpeg"?bytes.readUInt16BE()===0xffd8:mime==="image/png"?
     bytes.readUInt32BE()===0x89504e47:bytes.toString("ascii",8,12)==="WEBP";
   if(!valid) throw Error("Формат баннера не совпадает с содержимым");
-  const html=previous?.text===text?previous.html:escapeHtml(text).replace(/https?:\/\/[^\s<>]+/g,url=>'<a href="'+url+'">'+url+'</a>').replaceAll("\n","<br>");
+  if(caption&&caption.map(part=>part.text).join("")!==text)
+    throw Error("Разметка не совпадает с текстом публикации");
+  const composed=caption?partsHtml(caption):undefined;
+  const html=composed?.html??(previous?.text===text?previous.html:escapeHtml(text).replace(/https?:\/\/[^\s<>]+/g,url=>'<a href="'+url+'">'+url+'</a>').replaceAll("\n","<br>"));
   const version=createHash("sha256").update(html).update(bytes).digest("hex");
-  await storePost({version,text,html,mime,image:bytes,bold:previous?.text===text?previous.bold:0},client);
+  await storePost({version,text,html,mime,image:bytes,bold:composed?.bold??(previous?.text===text?previous.bold:0)},client);
   return version;
 }
 
@@ -116,7 +133,7 @@ export async function deleteArchivedCampaign(config:Catalog,id:number){
   } finally { client.release(); }
 }
 
-export async function saveCampaign(config:Catalog,item:Mailing,old:Mailing|undefined,image?:string|null){
+export async function saveCampaign(config:Catalog,item:Mailing,old:Mailing|undefined,image?:string|null,caption?:CaptionPart[]){
   const client=await db.connect();
   try{
     await client.query("BEGIN");
@@ -131,7 +148,7 @@ export async function saveCampaign(config:Catalog,item:Mailing,old:Mailing|undef
       item.version="";
       item.captionVersion=old.captionVersion;
     }else{
-      item.version=await editPost(client,item.text,old,image);
+      item.version=await editPost(client,item.text,old,image,caption);
     }
     if(old) Object.assign(old,item,{captionVersion:item.captionVersion});
     else {
