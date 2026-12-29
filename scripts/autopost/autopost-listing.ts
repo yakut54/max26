@@ -5,7 +5,7 @@ import { openChat } from "../max/max-tabs.ts";
 import { readDraft } from "../max/max-editor.ts";
 import { fingerprint, formatListing, isRepeat, defaultMessageLimit } from "../passenger/passenger.ts";
 import { parseListing } from "../passenger/listing.ts";
-import { type Autopost } from "./autopost-model.ts";
+import { type AutoEntry, type Autopost, type Source } from "./autopost-model.ts";
 import { type StoredEntry } from "./autopost-store.ts";
 import { LoadingTimeout, waitForContent } from "../max/max-ready.ts";
 import { waitForMedia, type MessageMedia } from "../max/message-media.ts";
@@ -22,6 +22,13 @@ async function listingMedia(page: Page, key: string): Promise<MessageMedia | {st
     if (error instanceof LoadingTimeout) return { state: "timeout" };
     throw error;
   }
+}
+
+export function sourceOrder(sources: Source[], entries: AutoEntry[]) {
+  // History is newest first. A preview or a fallback must not advance the search.
+  const last = entries.find(entry => entry.kind === "listing" && entry.state === "confirmed");
+  const start = sources.findIndex(source => "https://web.max.ru" + source.id === last?.source) + 1;
+  return [...sources.slice(start), ...sources.slice(0, start)].filter(source => !source.paused);
 }
 
 export async function findListing(
@@ -48,7 +55,7 @@ export async function findListing(
     const trip = parseListing(message, Date.now());
     if (trip) known.push(trip);
   }
-  for (const source of config.sources.filter((item) => !item.paused)) {
+  for (const source of sourceOrder(config.sources, entries)) {
     const info = {
       scope: "auto" as const,
       chatId: source.id,

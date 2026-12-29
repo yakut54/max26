@@ -8,12 +8,40 @@ import {
   editorIssue,
 } from "../autopost/autopost-target.ts";
 import { postKey, resolvePostKey } from "../autopost/autopost-post.ts";
-import { chatTab, sourceTab } from "../max/max-tabs.ts";
+import { chatTab, servicePage, sourceTab } from "../max/max-tabs.ts";
 import { matchingMessage } from "../max/max-editor.ts";
-import { servicePage } from "../max/max-tabs.ts";
 import type { BrowserContext } from "playwright";
 import { db } from "../db/catalog.ts";
-import { time, config } from "./autopost-fixture.ts";
+import { time, config, listing } from "./autopost-fixture.ts";
+import { sourceOrder } from "../autopost/autopost-listing.ts";
+import type { AutoEntry } from "../autopost/autopost-model.ts";
+
+test("listing searches rotate after the last confirmed source and wrap to the first", () => {
+  const sources = config.sources;
+  const entries: AutoEntry[] = [];
+  for (let i = 0; i < 8; i++) {
+    const order = sourceOrder(sources, entries);
+    assert.equal(order[0], sources[i % sources.length]);
+    assert.equal(new Set(order).size, sources.length);
+    entries.unshift(listing(order[0], i));
+  }
+});
+
+test("only confirmed listings advance the order, including when an earlier chat was skipped", () => {
+  const [a, b, c, d] = config.sources;
+  const last = listing(b, 1);
+  const history: AutoEntry[] = [
+    {...listing(a, 5), state: "pending"},
+    {...listing(d, 4), state: "cancelled"},
+    {...last, id: 3, kind: "image", plannedKind: "listing"},
+    {...last, id: 2, kind: "link", plannedKind: "listing"},
+    last,
+  ];
+  assert.deepEqual(sourceOrder([a, b, c, d], history), [c, d, a, b]);
+  assert.deepEqual(sourceOrder([a, {...b, paused:true}, {...c, paused:true}, d], history), [d, a]);
+  assert.deepEqual(sourceOrder([d, a, c], history), [d, a, c]);
+  assert.deepEqual(sourceOrder([{...a, paused:true}], history), []);
+});
 
 test("reuse the channel tab after MAX returns to its home page and keep one source reader", async () => {
   const tabs = [
