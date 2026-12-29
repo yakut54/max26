@@ -1,7 +1,8 @@
 import { scheduleState, type Schedule } from "../admin/admin-model.ts";
 
 export type Kind = "listing" | "image" | "link";
-export type PostKind = Kind | "greeting" | "banner";
+export type PostKind = Kind | "greeting" | "banner" | "scheduled";
+export type ScheduledPost = { url: string; at: number };
 export type PostPreview = { text:string; thumbnails:string[] };
 export type Source = {
   id: string;
@@ -16,6 +17,7 @@ export type Autopost = Schedule & {
   greeting: string;
   banner?: string;
   bannerEnabledAt?: number;
+  scheduled?: ScheduledPost[];
   cycle: Kind[];
   periodHours?: number;
   status: "draft" | "active" | "paused";
@@ -29,6 +31,7 @@ export const kindLabels = {
   link: "Перепост",
   greeting: "Приветствие",
   banner: "Здесь могла бы быть ваша реклама",
+  scheduled: "Пост по расписанию",
 };
 export const maxPostsPerCycle = 30;
 export const maxPeriodHours = 5;
@@ -152,14 +155,18 @@ export function autoTiming(
     : schedule.next === undefined
       ? Infinity
       : Math.max(schedule.next, progress.nextAt, accountReady);
-  const fixed = Math.min(greeting, banner);
+  const scheduled = config.scheduled?.find(post => post.at + accountInterval > now);
+  const fixed = Math.min(greeting, banner, scheduled?.at ?? Infinity);
   const reserve = fixed - accountInterval;
   const fixedFirst = ordinary >= reserve;
-  const kind: PostKind = fixedFirst ? (fixed === greeting ? "greeting" : "banner") : config.cycle[progress.slot];
+  const kind: PostKind = !fixedFirst ? config.cycle[progress.slot] :
+    fixed === greeting ? "greeting" : fixed === banner ? "banner" : "scheduled";
   const nextAt = fixedFirst ? Math.max(fixed, accountReady) : ordinary;
   return {
     greeting,
     banner,
+    scheduled: kind === "scheduled" ? scheduled : undefined,
+    plannedAt: fixedFirst ? fixed : nextAt,
     reserved: now >= reserve && now < fixed,
     nextAt,
     kind,

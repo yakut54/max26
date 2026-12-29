@@ -2,7 +2,7 @@ import { type BrowserContext, type Page } from "playwright";
 import { readMessages, getImages } from "../max/max-messages.ts";
 import { prepareMessage, confirmMessage } from "../max/max-editor.ts";
 import { fingerprint, tripDeadline, type Message, type Trip } from "../passenger/passenger.ts";
-import { alternatives, dayStart, type Autopost, type PostKind } from "./autopost-model.ts";
+import { alternatives, dayStart, type Autopost, type PostKind, type ScheduledPost } from "./autopost-model.ts";
 import { pictures, type StoredEntry } from "./autopost-store.ts";
 import { captureLink } from "../post-link.ts";
 import { logEvent } from "../events/event-store.ts";
@@ -27,7 +27,13 @@ export async function chooseMaterial(
   entries: StoredEntry[],
   account: string,
   trace = false,
+  scheduled?: ScheduledPost,
 ): Promise<Material | undefined> {
+  if (kind === "scheduled") {
+    if (!scheduled) throw Error("Проверьте расписание поста.");
+    const post = await readPost(context, scheduled.url, false, account);
+    return { ...post, kind, fingerprint: post.fingerprint + ":" + scheduled.at };
+  }
   if (kind === "greeting")
     return readPost(context, config.greeting, true, account);
   if (kind === "banner") {
@@ -83,6 +89,7 @@ export async function chooseMaterial(
       const link = config.links.find(
         (url) =>
           url !== config.banner &&
+          !config.scheduled?.some(post => post.url === url) &&
           !today.some((e) => e.kind === "link" && e.source === url),
       );
       if (link) return readPost(context, link, false, account);

@@ -7,7 +7,9 @@ import { statePath } from "./history.ts";
 import { canRecover, consecutiveFailures, failureLimit, forever, workWindow } from "./scheduler/recovery.ts";
 import { workerPath, type WorkerFailure } from "./scheduler/worker-status.ts";
 import { formatTime, type State } from "./scheduler/scheduler.ts";
-import { catalog, seed, db } from "./db/catalog.ts";
+import { catalog, seed, db, workspace } from "./db/catalog.ts";
+import { autoHistory } from "./autopost/autopost-store.ts";
+import { pauseRequested } from "./pause.ts";
 import { logEvent } from "./events/event-store.ts";
 import { errorLabel } from "./events/event-model.ts";
 
@@ -54,6 +56,16 @@ async function managedPayload(payload:string,current:State){
   if(!(await catalog())) throw Error("Missing campaign catalog");
   return Buffer.from(JSON.stringify({rules:input.rules,managed:true})).toString("base64");
 }
+async function canResumeAfterBrowserClose(current:State,config:Config) {
+  if(!process.argv.includes("--resume") || !config.continuous || current.run?.status!=="stopped" ||
+    current.pending || current.dual?.pending || current.autopost?.busy || await pauseRequested("all")) return false;
+  const result=await db.query(`SELECT message FROM max26_event WHERE workspace=$1 AND scope='system'
+    AND stage='Процесс публикаций' ORDER BY at DESC LIMIT 1`,[workspace]);
+  if(result.rows[0]?.message!=="Вкладка или браузер закрыты") return false;
+  const auto=(await catalog())?.autopost;
+  return !!auto && !(await autoHistory(auto)).some(entry=>entry.state==="pending");
+}
+
 async function supervise(config:Config) {
   while(!await stopped()){
     const now=Date.now();
@@ -71,7 +83,8 @@ async function supervise(config:Config) {
       }
     }
     const current=await state();
-    if(!canRecover(current,config.end,now)||config.failures>=failureLimit){
+    const recoverable=canRecover(current,config.end,now) || await canResumeAfterBrowserClose(current,config);
+    if(!recoverable||config.failures>=failureLimit){
       await logEvent({scope:"system",level:current.pending||config.failures>=failureLimit?"warning":"info",stage:"Планировщик",
         message:current.pending?"Нужна сверка незавершённой отправки":
           config.failures>=failureLimit?"Достигнут предел повторных запусков":"Выполнение завершено"});

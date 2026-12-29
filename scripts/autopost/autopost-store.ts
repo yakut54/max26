@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile, readdir, stat } from "node:fs/promises";
-import { db, workspace } from "../db/catalog.ts";
+import { catalog, db, saveCatalog, workspace } from "../db/catalog.ts";
 import { autoProgress, dayStart, type AutoAttempt, type AutoEntry, type Autopost, type AutoReport, type PostPreview } from "./autopost-model.ts";
 import type { Trip } from "../passenger/passenger.ts";
 
@@ -19,6 +19,7 @@ export async function ensureAutoStore() {
     await client.query(await readFile(new URL("../db/migrations/006-autopost-attempts.sql", import.meta.url), "utf8"));
     await client.query(await readFile(new URL("../db/migrations/007-autopost-banner.sql", import.meta.url), "utf8"));
     await client.query(await readFile(new URL("../db/migrations/009-post-preview.sql", import.meta.url), "utf8"));
+    await client.query(await readFile(new URL("../db/migrations/010-scheduled-posts.sql", import.meta.url), "utf8"));
     await client.query("COMMIT");
     initialized = true;
   } catch (error) {
@@ -140,8 +141,25 @@ export async function reserveAuto(config: Autopost, entry: Omit<StoredEntry,"id"
 }
 
 export async function finishAuto(config:Autopost,id:number,status:"confirmed"|"cancelled",postUrl?:string,at=Date.now()) {
-  const result=await db.query(`UPDATE max26_autopost SET state=$3,post_url=$4,at=$5
-    WHERE workspace=$1 AND target=$2 AND id=$6 AND state='pending'`,
-    [workspace,config.target.id,status,postUrl,at,id]);
-  if (!result.rowCount) throw Error("Публикация уже проверена.");
+  const client=await db.connect();
+  try {
+    await client.query("BEGIN");
+    const result=await client.query(`UPDATE max26_autopost SET state=$3,post_url=$4,at=$5
+      WHERE workspace=$1 AND target=$2 AND id=$6 AND state='pending' RETURNING kind,planned_at::float8 AS planned`,
+      [workspace,config.target.id,status,postUrl,at,id]);
+    if (!result.rowCount) throw Error("Публикация уже проверена.");
+    const row=result.rows[0];
+    if(row.kind==="scheduled"){
+      const current=await catalog(client);
+      if(!current?.autopost || current.autopost.target.id!==config.target.id) throw Error("Канал изменился.");
+      const remaining=current.autopost.scheduled?.filter(post=>post.at!==row.planned && post.at>at);
+      if(remaining?.length) current.autopost.scheduled=remaining;
+      else delete current.autopost.scheduled;
+      await saveCatalog(current,client);
+    }
+    await client.query("COMMIT");
+  }catch(error){
+    await client.query("ROLLBACK");
+    throw error;
+  }finally{client.release();}
 }

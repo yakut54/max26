@@ -35,8 +35,8 @@ export async function seed(state:State,input:{message:Post;second:Post;rules:{ac
   await db.query("INSERT INTO max26_catalog(workspace,settings) VALUES($1,$2) ON CONFLICT DO NOTHING",
     [workspace,{account:input.rules.account,chats,campaigns}]);
 }
-export async function catalog():Promise<Catalog|undefined>{
-  const result=await db.query("SELECT settings,revision FROM max26_catalog WHERE workspace=$1",[workspace]);
+export async function catalog(client:pg.Pool|pg.PoolClient=db):Promise<Catalog|undefined>{
+  const result=await client.query("SELECT settings,revision FROM max26_catalog WHERE workspace=$1",[workspace]);
   const row=result.rows[0];
   if(!row) return;
   const config:Catalog={...row.settings,revision:row.revision};

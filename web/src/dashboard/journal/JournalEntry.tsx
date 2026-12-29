@@ -75,7 +75,7 @@ export function JournalEntry({record,report}:{record:JournalRecord; report:Repor
             План · {stamp(entry.plannedAt)} (Нск)
             <br />
             {entry.slot === null
-              ? entry.kind === "banner" ? "Ежедневный рекламный баннер" : "Утреннее приветствие"
+              ? kindLabels[entry.kind]
               : "Позиция " +
                 (entry.slot + 1) +
                 " из " +

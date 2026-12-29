@@ -59,10 +59,10 @@ export function createAutopost(page:Page,state:State,account:string,
     progress.nextAt=Math.max(progress.nextAt,retryAt);
     const timing=autoTiming(config,progress,now,dual.nextAt);
     if(timing.reserved){
-      await wait("Зарезервировано время для ежедневного поста");
+      await wait("Зарезервировано время для поста по расписанию");
       return true;
     }
-    if(!timing.due || (timing.kind==="banner" && now<retryAt)){
+    if(!timing.due || ((timing.kind==="banner" || timing.kind==="scheduled") && now<retryAt)){
       const next=Math.max(timing.nextAt,retryAt);
       await wait(Number.isFinite(next)?"Следующая попытка "+formatTime(next):"Цикл вне расписания");
       return false;
@@ -73,7 +73,7 @@ export function createAutopost(page:Page,state:State,account:string,
         await logEvent({...destination,level:"info",stage:"Проверка настроек",message:"Настройки изменились до начала попытки"});
         return false;
       }
-      const fixed=timing.kind==="greeting" || timing.kind==="banner";
+      const fixed=timing.kind==="greeting" || timing.kind==="banner" || timing.kind==="scheduled";
       const attempt: AutoAttempt = {at:Date.now(), slot:fixed?null:progress.slot, kind:timing.kind, result:"skipped"};
       let stage = "Проверка доступа к MAX";
       let reserved = false;
@@ -88,7 +88,7 @@ export function createAutopost(page:Page,state:State,account:string,
         await check(page);
         const context=page.context();
         stage = "Поиск материала";
-        const post=await chooseMaterial(context,config,timing.kind,entries,account,true);
+        const post=await chooseMaterial(context,config,timing.kind,entries,account,true,timing.scheduled);
         if(!post) throw Error("Нет новых объявлений, картинок и ссылок.");
         attempt.kind = post.kind;
         await logEvent({...destination,level:"info",stage:"Выбор материала",
@@ -109,11 +109,12 @@ export function createAutopost(page:Page,state:State,account:string,
         const at=Date.now();
         const allowed=autoTiming(config,progress,at,dual.nextAt);
         if(latest?.revision!==revision || await pauseRequested("all") ||
-            !allowed.due || allowed.kind!==timing.kind || (post.trip && tripDeadline(post.trip)<=at))
+            !allowed.due || allowed.kind!==timing.kind || allowed.scheduled?.at!==timing.scheduled?.at ||
+            (post.trip && tripDeadline(post.trip)<=at))
           throw Error("Проверьте черновик. Время публикации или настройки изменились.");
         stage = "Запись в журнал";
         const id=await reserveAuto(config,{
-          kind:post.kind,slot:attempt.slot,plannedAt:timing.kind==="greeting"?timing.greeting:timing.kind==="banner"?timing.banner:timing.nextAt,
+          kind:post.kind,slot:attempt.slot,plannedAt:timing.plannedAt,
           at,source:post.source,sourceUrl:post.sourceUrl,fingerprint:post.fingerprint,content:post.message.text,
           photoCount:post.images.length,trip:post.trip
         });

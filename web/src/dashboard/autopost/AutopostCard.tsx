@@ -27,7 +27,7 @@ export function AutopostCard({report,now,online,locked}:Props & {locked?:boolean
   const today=entries.filter(e=>e.state==="confirmed"&&dayStart(e.at)===dayStart(now));
   const status=progress.pending?"Нужна сверка":item.status==="draft"?"Черновик":
     !active?"На паузе":paused?(report.dual?.pausedAt!=null?"На общей паузе":"Останавливается…"):stopped?"Планировщик остановлен":
-    report.workerFailure?"Восстановление":busy?"Готовим пост":progress.error?"Ошибка подготовки":timing.reserved?"Ждём ежедневный пост":
+    report.workerFailure?"Восстановление":busy?"Готовим пост":progress.error?"Ошибка подготовки":timing.reserved?"Ждём пост по расписанию":
     !scheduleState(item,now).open?"Вне расписания цикла":timing.nextAt>now?"Ожидает отправки":"Работает";
   const enabled=active&&!paused&&!stopped&&!progress.pending&&!report.workerFailure;
   const draft=item.status==="draft";

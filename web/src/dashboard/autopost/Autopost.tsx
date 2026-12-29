@@ -10,7 +10,7 @@ import { ScheduleFields } from "../shared/ScheduleFields.tsx";
 import styles from "./Autopost.module.css";
 import { type Props, materialCount, AutopostCard } from "./AutopostCard.tsx";
 
-const options=Object.entries(kindLabels).filter(([key])=>key!=="greeting" && key!=="banner").map(([value,label])=>({value,label}));
+const options=Object.entries(kindLabels).filter(([key])=>["listing","image","link"].includes(key)).map(([value,label])=>({value,label}));
 const hourOptions=Array.from({length:maxPeriodHours},(_,index)=>{
   const hours=index+1;
   return {value:String(hours),label:hours+" "+(hours===1?"час":hours===5?"часов":"часа")};
@@ -116,6 +116,10 @@ export function AutopostPanel({report,now,online}:Props) {
             onChange={rows=>update({links:rows.map(row=>row.url)})}/>
           <Link href={item.greeting} target="_blank" rel="noreferrer">Приветствие · 08:02 по Новосибирску</Link>
           {item.banner && <Link href={item.banner} target="_blank" rel="noreferrer">Здесь могла бы быть ваша реклама · 14:02 по Новосибирску</Link>}
+          {item.scheduled?.filter(post=>post.at+60000>now).map(post=>
+            <Link key={post.at} href={post.url} target="_blank" rel="noreferrer">
+              Пост по расписанию · {stamp(post.at)} · Новосибирск
+            </Link>)}
           <small>Ежедневные посты выходят вне расписания цикла. Общая пауза останавливает все посты.</small>
         </Card>
       </Stack>

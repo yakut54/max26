@@ -26,7 +26,6 @@ export const midnight = (time: number) =>
   Math.floor((time + offset) / day) * day - offset;
 const digest = (text: string) =>
   createHash("sha256").update(text).digest("hex");
-
 const cities: Record<string, string> = {
   кызыл: "Кызыл",
   кызыла: "Кызыл",

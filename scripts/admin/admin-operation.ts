@@ -6,7 +6,7 @@ import { inspectTarget } from "../autopost/autopost-target.ts";
 import { postKey } from "../autopost/autopost-post.ts";
 import { autoHistory, finishAuto } from "../autopost/autopost-store.ts";
 import { pauseRequested } from "../pause.ts";
-import { maxPostsPerCycle, validatePeriodHours } from "../autopost/autopost-model.ts";
+import { maxPostsPerCycle, validatePeriodHours, accountInterval } from "../autopost/autopost-model.ts";
 import { verify } from "../max/verify.ts";
 import { assertWritableChat } from "../max/read-only-sources.ts";
 import { type Operation } from "../admin.ts";
@@ -22,7 +22,19 @@ export async function applyOperation(op:Operation){
       if(typeof op.url!=="string") throw Error("Укажите ссылку MAX.");
       return inspectAutoInput(op.action==="autopostInspectLink"?"link":"source",op.url,config.account);
     }
-    if(op.action==="autopostPreview"){
+    if(op.action==="autopostSchedule"){
+      if(typeof op.url!=="string" || !Array.isArray(op.times) || !op.times.length ||
+        op.times.some(at=>!Number.isSafeInteger(at) || at<=Date.now() || at%60000!==0))
+        throw Error("Укажите ссылку и время публикаций.");
+      const url=op.url;
+      postKey(url);
+      if(auto.links.includes(url) || url===auto.banner || url===auto.greeting)
+        throw Error("Ссылка уже используется в автопостинге.");
+      const scheduled=[...(auto.scheduled??[]),...op.times.map(at=>({url,at}))].sort((a,b)=>a.at-b.at);
+      if(scheduled.some((post,index)=>index>0 && post.at-scheduled[index-1].at<accountInterval))
+        throw Error("Проверьте время публикаций. Интервал должен быть не меньше минуты.");
+      auto.scheduled=scheduled;
+    }else if(op.action==="autopostPreview"){
       if(auto.status==="active") throw Error("Приостановите автопостинг перед проверкой.");
       return previewAuto(auto,config.account);
     }else if(op.action==="autopostSettings"){
@@ -43,7 +55,8 @@ export async function applyOperation(op:Operation){
       });
       if(new Set(sources.map(s=>s.id)).size!==sources.length) throw Error("Источник уже есть в списке.");
       const links=op.links??auto.links;
-      if(!Array.isArray(links) || new Set(links.map(postKey)).size!==links.length || links.includes(auto.greeting) || links.some(url=>url===auto.banner))
+      if(!Array.isArray(links) || new Set(links.map(postKey)).size!==links.length || links.includes(auto.greeting) ||
+        links.some(url=>url===auto.banner || auto.scheduled?.some(post=>post.url===url)))
         throw Error("Уберите повторные ссылки и ссылки на ежедневные посты.");
       const removed=auto.links.filter(url=>!links.includes(url));
       auto.sources=sources;
@@ -84,6 +97,7 @@ export async function applyOperation(op:Operation){
     }else if(op.action==="autopostConfirm"||op.action==="autopostCancel"){
       if(auto.status!=="paused"||!Number.isSafeInteger(op.entryId)) throw Error("Приостановите автопостинг.");
       await finishAuto(auto,op.entryId!,op.action==="autopostConfirm"?"confirmed":"cancelled");
+      return;
     }else throw Error("Недоступная команда.");
   }else if(op.action==="campaign"){
     const data=op.campaign;

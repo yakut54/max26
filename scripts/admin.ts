@@ -22,8 +22,10 @@ export type Operation={
   links?:string[];
   url?:string;
   entryId?:number;
+  times?:number[];
 };
 const commands:Record<string,string>={
+  autopostSchedule:"Добавлены посты по расписанию",
   autopostSettings:"Настройки автопостинга сохранены",autopostStart:"Автопостинг включён",
   autopostPause:"Автопостинг на паузе",autopostPreview:"Предпросмотр готов",
   autopostCheck:"Доступ к каналу подтверждён",autopostInspectLink:"Ссылка проверена",
@@ -50,7 +52,7 @@ export async function apply(op:Operation){
     chatId:typeof op.chat?.id==="string"&&/^\/-\d+$/.test(op.chat.id)?op.chat.id:undefined,
   };
   try{
-    const result=await (["autopostSettings","autopostStart","autopostPreview","autopostCheck"].includes(op.action)
+    const result=await (["autopostSettings","autopostStart","autopostPreview","autopostCheck","autopostSchedule"].includes(op.action)
       ? withAutopostLock(()=>applyOperation(op)) : applyOperation(op));
     const detail=op.action==="verify"?op.chat.check?.reason:
       Number.isSafeInteger(op.entryId)?"Публикация №"+op.entryId:undefined;
