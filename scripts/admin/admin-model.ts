@@ -1,3 +1,10 @@
+export type ReviewRequest = {
+  chatId: string;
+  campaign: number;
+  at: number;
+  choice: "check" | "published" | "absent";
+};
+
 export type Permission="ready"|"join"|"denied"|"unknown"|"mismatch"|"restricted"|"review"|"existing";
 export type Verification={
   at:number;
@@ -9,7 +16,7 @@ export type Verification={
   reason:string;
 };
 export type Destination={
-  dailyWindow?:{start:number;end:number};
+  dailyWindow?:{start:number;end:number;perCampaign?:boolean};
   id:string;
   name:string;
   url:string;
@@ -86,6 +93,9 @@ export function windowLength(m:Schedule){
 }
 export function windowLabel(m:Schedule){
   return windowLength(m)===day?"круглосуточно":hhmm(windowMinutes(m).start)+"–"+hhmm(windowMinutes(m).end);
+}
+export function dailyLabel(window:NonNullable<Destination["dailyWindow"]>){
+  return "Один пост на " + (window.perCampaign ? "каждую рассылку" : "все рассылки") + " за 24 часа";
 }
 // True when the daily sending time ends after the midnight.
 export const crossesMidnight=(m:Schedule)=>{

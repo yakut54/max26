@@ -3,6 +3,7 @@ import { kindLabels, originalPostUrl, type AutoEntry, type PostPreview as Previe
 import { Button, Icon, Link, PreviewImage, Spinner } from "../../ui/index.ts";
 import { layered, useAnchoredPopover } from "../../ui/popover.ts";
 import styles from "./PostPreview.module.css";
+import { replacement } from "./PublicationResult.tsx";
 
 export type PreviewCache = Map<string,Promise<Preview>>;
 
@@ -75,7 +76,9 @@ export function PostPreview({url,entry,label,cache}:PreviewProps){
           <Button size="sm" onClick={()=>setRetry(value=>value+1)}>Повторить</Button>
         </div> : !preview ? <div role="status" className={styles.loading}><Spinner/>Загружаем пост…</div> :
           <>
-            {entry?.plannedKind && entry.plannedKind!==entry.kind && <p>По плану · {kindLabels[entry.plannedKind]}</p>}
+            {entry?.plannedKind && entry.plannedKind!==entry.kind && <p>
+              По плану · {kindLabels[entry.plannedKind]}. {replacement(entry)?.description}
+            </p>}
             {preview.thumbnails.map((src,index)=><PreviewImage key={index} src={src} alt={"Фото "+(index+1)+" · "+label}/>)}
             {preview.text && <p>{preview.text}</p>}
             {entry && entry.photoCount > preview.thumbnails.length && <p>Фото недоступно.</p>}

@@ -36,7 +36,7 @@ export function campaignTimer({item, id, now, nextAt, frozenAt, end, schedule, l
       : schedule.reason === "not_started"
         ? "Старт"
         : schedule.reason === "outside_window"
-          ? "Начало отправок"
+          ? "Начало проверок"
           : waiting
             ? "До возможной отправки"
             : "Следующая проверка";
@@ -83,7 +83,7 @@ export function campaignTimer({item, id, now, nextAt, frozenAt, end, schedule, l
       ? (paused ? "При возобновлении — не раньше " : "Не раньше ") +
         clock(nextAt)
       : !open && !paused && !locked && schedule.next !== undefined
-        ? "Отправки " +
+        ? "По очереди · " +
           windowLabel(item!) +
           (crossesMidnight(item!) ? " следующего дня" : "") +
           " по Новосибирску"

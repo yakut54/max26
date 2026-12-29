@@ -2,7 +2,7 @@ import { processChat, queue, queues, type Adapter } from "./dual.ts";
 import { sendingAllowed, scheduleState, type Catalog } from "../admin/admin-model.ts";
 import { nextPassAt, type Rules, type State } from "./scheduler.ts";
 import { chatCheckEvent } from "../events/event-model.ts";
-import { placementBlock, type Clock, syncQueues } from "./queues.ts";
+import { nextCheck, placementBlock, type Clock, syncQueues } from "./queues.ts";
 
 // After this age the process restarts itself at the first moment without an active campaign.
 const restartAfter = 20 * 3600000;
@@ -69,20 +69,14 @@ export async function scheduleIndependent(
       }
       if(!paused && q.targets?.some(id=>!state.reviews?.[id]) && schedule.open) enabled.push(item);
     }
-    const next = enabled.sort((a, b) => {
-      const left = queue(dual, a.id),
-        right = queue(dual, b.id);
-      return (
-        (left.nextAt ?? 0) - (right.nextAt ?? 0) ||
-        (left.lastSent ?? -1) - (right.lastSent ?? -1)
-      );
-    })[0];
+    const now = clock.now();
+    const check = nextCheck(state,config,enabled,now);
+    const next = check?.item;
     if (next && next.id !== dual.active) {
       dual.active = next.id;
       changed = true;
     }
     if (changed) await adapter.save(state);
-    const now = clock.now();
     if (config.autopost?.status === "active" && await adapter.autopost?.(config.autopost,now,revision)) {
       await clock.wait(1000,true);
       continue;
@@ -94,12 +88,7 @@ export async function scheduleIndependent(
       continue;
     }
     const q = queue(dual, next.id);
-    // Give a due daily placement priority without losing the position of the regular round.
-    const priority=config.chats.find(c=>c.dailyWindow && q.targets!.includes(c.id) && !state.reviews?.[c.id] &&
-      !placementBlock(c,state,now) &&
-      (q.checks[c.id]?.reason==="daily_window" || (q.checks[c.id]?.at??-Infinity)+600000<=now));
-    // A round break may delay a normal check. A daily placement still respects both send intervals.
-    const due=priority ? Math.min(q.nextAt??0,(q.lastSent??-Infinity)+next.max*60000) : q.nextAt??0;
+    const {priority,due}=check;
     if(Math.max(dual.nextAt,due)>now){
       await clock.wait(1000);
       continue;
@@ -118,7 +107,7 @@ export async function scheduleIndependent(
       prepare: async (target, id) => {
         const destination = config.chats.find((c) => c.id === target.id)!;
         if(state.reviews?.[target.id]) return {reason:"newer_publication"};
-        const reason=placementBlock(destination,state,clock.now());
+        const reason=placementBlock(destination,state,clock.now(),id);
         if(reason){
           await adapter.log?.(chatCheckEvent(id,target,q.pass,{reason}));
           return {reason};
@@ -160,6 +149,7 @@ export async function scheduleIndependent(
       () => sendingAllowed(next, clock.now()) && (!window || !inWindow || sendingAllowed(window,clock.now())),
     );
     if (!processed) continue;
+    dual.lastChecked = next.id;
     if(chat.id!==q.targets![q.cursor]){
       await adapter.save(state);
       continue;

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Badge, Button, Card, Disclosure, Heading, Input, Link, Row } from "../../ui/index.ts";
-import { dailyLimit, permitted, windowLabel, type Catalog } from "../../../../scripts/admin/admin-model.ts";
+import { dailyLabel, dailyLimit, permitted, windowLabel, type Catalog } from "../../../../scripts/admin/admin-model.ts";
 import { stamp } from "../../lib/format.ts";
 import styles from "../shared/Admin.module.css";
 import { ChatPages } from "./ChatPages.tsx";
@@ -63,7 +63,7 @@ export function ChatSettings({ config,archive,onArchiveChange }: { config: Catal
           <Card as="article" key={chat.id} className={styles.item}>
             <Row className={styles.line}>
               <Heading level={3} className={styles.grow}>{chat.name}</Heading>
-              {chat.dailyWindow && <Badge variant="info">Раз в сутки · {windowLabel(chat.dailyWindow)}</Badge>}
+              {chat.dailyWindow && <Badge variant="info">{windowLabel(chat.dailyWindow)} · {dailyLabel(chat.dailyWindow)}</Badge>}
               <Badge
                 variant={
                   chat.disabled
@@ -102,7 +102,8 @@ export function ChatSettings({ config,archive,onArchiveChange }: { config: Catal
               )}
             </Row>
             <Disclosure title={<>Описание и закрепы · {check.pins.length}</>}>
-              {(chat.dailyWindow||dailyLimit(check))&&<p>Лимит на все рассылки вместе — один пост за 24 часа.</p>}
+              {chat.dailyWindow ? <p>{dailyLabel(chat.dailyWindow)}.</p> :
+                dailyLimit(check) && <p>Один пост за 24 часа на все рассылки.</p>}
               {chat.dailyWindow&&<p>Время отправки {windowLabel(chat.dailyWindow)} по Новосибирску.</p>}
               <p>{check.description || "Описание недоступно"}</p>
               {check.pins.map((pin, index) => (

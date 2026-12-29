@@ -46,10 +46,28 @@ test("a daily window prioritizes the chat and blocks a second campaign for 24 ho
   assert.deepEqual(sent,[]);
   await run(125000);
   assert.deepEqual(sent,[[1,60000]]);
-  assert.equal(placementBlock(config.chats[0],state,125000),"daily_limit");
-  assert.equal(placementBlock(config.chats[0],state,86400000+60000),undefined);
+  assert.equal(placementBlock(config.chats[0],state,125000,2),"daily_limit");
+  assert.equal(placementBlock(config.chats[0],state,86400000+60000,2),undefined);
   assert.equal(dual.second.history["/-1"],undefined);
   assert.equal(state.journal?.length,1);
+});
+test("each selected mailing has its own rolling limit in the same chat",async()=>{
+  const {config,run,sent,state,clock,item}=fixture();
+  const start=Date.parse("2026-12-30T19:00:00+07:00");
+  await clock.wait(start);
+  config.campaigns[1].id=3;
+  config.campaigns[1].version="c";
+  config.campaigns.push({...item,id:4,version:"d"});
+  const chat=editChat(config,{...config.chats[0],campaignIds:[1,3,4],
+    dailyWindow:{start:1140,end:1200,perCampaign:true}});
+  await run(start+3600000);
+  assert.deepEqual(sent,[[1,start],[3,start+60000],[4,start+120000]]);
+  assert.equal(placementBlock(chat,state,start+86400000,1),undefined);
+  assert.equal(placementBlock(chat,state,start+86400000,3),"daily_campaign_limit");
+  assert.equal(placementBlock(chat,state,start+86400000+60000,3),undefined);
+  assert.equal(placementBlock(chat,state,start+86400000+119999,4),"daily_campaign_limit");
+  assert.equal(placementBlock(chat,state,start+86400000+120000,4),undefined);
+  assert.equal(placementBlock(chat,state,start+86400000+3600000,1),"daily_window");
 });
 test("a daily placement can run before the next regular chat without moving its cursor",async()=>{
   const {config,run,sent,dual,item}=fixture();

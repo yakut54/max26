@@ -3,19 +3,21 @@ import { stamp } from "../../lib/format.ts";
 import { needsReview } from "../shared/control.ts";
 import type { Check, ChatReport, Report } from "../shared/report.ts";
 import styles from "../Dashboard.module.css";
-import { windowLabel } from "../../../../scripts/admin/admin-model.ts";
+import { dailyLabel, windowLabel } from "../../../../scripts/admin/admin-model.ts";
 import { active, targetIds, checkFor } from "../shared/campaigns.ts";
 import { remainingMessages } from "../shared/summary.ts";
 
 export const reasons: Record<string, string> = {
   material_unavailable: "Баннер недоступен",
   daily_limit: "Не чаще раза в сутки",
+  daily_campaign_limit: "Уже отправлено за 24 часа",
   daily_window: "Вне времени отправки в чат",
   wrong_chat: "Проверьте адрес чата",
   access_unknown: "Не удалось проверить доступ",
   incomplete: "История неполная",
   feed_changed: "Лента изменилась. Отправка пропущена",
-  newer_publication: "Нужна сверка",
+  newer_publication: "Обнаружен новый пост",
+  review_absent: "Поста нет. Чат возвращён в очередь",
   draft: "Есть черновик",
   pinned_links: "Ограничение ссылок",
   editor: "Редактор недоступен",
@@ -93,14 +95,19 @@ export function ChatRow({
 }) {
   const shared = report.dual ? chat.shared : undefined;
   const daily=report.config?.chats.find(c=>c.id===chat.id)?.dailyWindow;
-  const pending = needsReview(report) && report.pending === chat.id;
+  const pending = !!report.reviews?.[chat.id] || (needsReview(report) && report.pending === chat.id);
+  function openReview() {
+    const panel = document.getElementById("review-"+chat.id);
+    panel?.focus({preventScroll:true});
+    panel?.scrollIntoView({block:"center"});
+  }
   return (
     <div className={styles.chat}>
-      <Button variant="plain" className={styles.chatName} onClick={open}>
+      <Button variant="plain" className={styles.chatName} onClick={pending ? openReview : open}>
         {chat.name}
-        {daily && <small>{windowLabel(daily)} · Один пост за 24 часа</small>}
+        {daily && <small>{windowLabel(daily)} · {dailyLabel(daily)}</small>}
         <small>
-          {pending ? "Нужна сверка" : "История · " + chat.entries.length}{" "}
+          {pending ? "Открыть сверку" : "История · " + chat.entries.length}{" "}
           <Icon name="arrow-right" size={13} />
         </small>
       </Button>

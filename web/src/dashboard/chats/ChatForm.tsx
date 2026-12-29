@@ -31,7 +31,13 @@ export function ChatForm({ initial, active, onSave, onCancel }: {
     {edit.dailyWindow && <>
       <TimeWindowFields {...edit.dailyWindow}
         update={patch=>setEdit({...edit,dailyWindow:{...edit.dailyWindow!,...patch}})} />
-      <small>Новосибирск · UTC+7. Один пост за 24 часа на все выбранные рассылки.</small>
+      <Select label="Лимит за 24 часа" value={edit.dailyWindow.perCampaign?"campaign":"chat"}
+        options={[
+          {value:"chat",label:"Один пост на все рассылки"},
+          {value:"campaign",label:"Один пост на каждую рассылку"},
+        ]}
+        onChange={value=>setEdit({...edit,dailyWindow:{...edit.dailyWindow!,perCampaign:value==="campaign"}})} />
+      <small>Время по Новосибирску · UTC+7. Лимит действует с момента отправки.</small>
       <Heading level={3}>Рассылки</Heading>
       {active.map(c=><Checkbox key={c.id} checked={edit.campaignIds.includes(c.id)}
         onChange={checked=>setEdit({...edit,campaignIds:checked

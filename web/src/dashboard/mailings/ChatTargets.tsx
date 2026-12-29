@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { destinations, permitted, windowLabel, type Catalog, type Mailing } from "../../../../scripts/admin/admin-model.ts";
+import { dailyLabel, destinations, permitted, windowLabel, type Catalog, type Mailing } from "../../../../scripts/admin/admin-model.ts";
 import { slicePage } from "../../lib/pagination.ts";
 import { Badge, Button, Card, Checkbox, Pagination, Row, Select, Input } from "../../ui/index.ts";
 import { normalize } from "../journal/journal.ts";
@@ -84,7 +84,7 @@ export function ChatTargets({ config, item, update, onAdd, children }: Props) {
             onChange={value => choose([chat.id], value)}>
             {chat.name}
           </Checkbox>
-          {chat.dailyWindow && <Badge variant="info">Раз в сутки · {windowLabel(chat.dailyWindow)}</Badge>}
+          {chat.dailyWindow && <Badge variant="info">{windowLabel(chat.dailyWindow)} · {dailyLabel(chat.dailyWindow)}</Badge>}
           {!allowed && <Badge variant="warning">Недоступен</Badge>}
           {allowed && checked && <Button size="sm" onClick={() => update({
             muted: muted ? item.muted.filter(id => id !== chat.id) : [...item.muted, chat.id],

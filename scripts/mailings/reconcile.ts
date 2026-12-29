@@ -3,7 +3,7 @@ import { randomInt } from "node:crypto";
 import { readFile, rename, writeFile, unlink } from "node:fs/promises";
 import { catalog, material } from "../db/catalog.ts";
 import { statePath } from "../history.ts";
-import { confirmMailing, queue } from "../scheduler/dual.ts";
+import { currentReview, resolveReview, validateReview, type ReviewRequest } from "../scheduler/mailing-review.ts";
 import type { Rules, State } from "../scheduler/scheduler.ts";
 import { waitForDom } from "../max/dom-events.ts";
 import { history } from "../max/chat-history.ts";
@@ -15,20 +15,36 @@ import { waitForChat } from "../max/max-ready.ts";
 import { spawn } from "node:child_process";
 import { connect } from "node:net";
 
-export async function reconcileMailing(context: BrowserContext, state: State, rules: Rules, chatId=state.pending) {
-  const dual=state.dual;
-  const review=chatId ? state.reviews?.[chatId] : undefined;
-  const campaign=review?.campaign??dual?.pending;
-  if(!chatId || !dual || !campaign || !state.journal) return false;
-  const q=queue(dual,campaign);
-  const started=review??q.checks[chatId];
+export async function reconcileMailing(context: BrowserContext, state: State, rules: Rules, chatId=state.pending,
+  request?:ReviewRequest) {
+  if(!chatId || !state.journal) return false;
+  const started=currentReview(state,chatId);
+  if(!started) return false;
+  const {campaign,at}=started;
+  const command=request??{chatId,campaign,at,choice:"check"};
+  validateReview(state,command);
   const config=await catalog();
   const item=config?.campaigns.find(c=>c.id===campaign);
   const chat=config?.chats.find(c=>c.id===chatId);
-  if(!item || !chat || !started || (!review && q.checks[chatId]?.reason!=="ready")) return false;
-  const post=await material(review?.version??dual.versions[campaign]);
+  if(!item || !chat) return false;
+  const receipt=command.choice==="check" ? await findReceipt(context,chatId,started.version,at) : undefined;
+  if(command.choice==="check" && !receipt) return false;
+  resolveReview(state,command,{
+    ...rules,sendIntervalSeconds:{min:item.min*60,max:item.max*60},
+  },Date.now(),randomInt,receipt);
+  await writeFile(statePath+".tmp",JSON.stringify(state),{mode:0o600,flush:true});
+  await rename(statePath+".tmp",statePath);
+  const message=command.choice==="absent" ? "Пользователь подтвердил отсутствие поста" :
+    command.choice==="published" ? "Пользователь подтвердил публикацию" : "Публикация подтверждена по истории MAX";
+  await logEvent({scope:"mailing",level:"info",stage:"Сверка",campaign,chatId,chatName:chat.name,message,
+    detail:command.choice==="absent"?"Чат возвращён в очередь":"Повторная отправка не требуется"});
+  return true;
+}
+
+async function findReceipt(context:BrowserContext,chatId:string,version:string,startedAt:number) {
+  const post=await material(version);
   const pages=context.pages().filter(page=>page.url()==="https://web.max.ru"+chatId);
-  if(pages.length!==1) return false;
+  if(pages.length!==1) return;
   const page=pages[0];
   const main=page.getByRole("main");
   const row=await waitForDom(main,async()=>{
@@ -38,7 +54,7 @@ export async function reconcileMailing(context: BrowserContext, state: State, ru
         (/^-\d{13}$/.test(r.key) || /^\d{18}$/.test(r.key)));
       const candidates=matches.filter(r=>{
         const at=r.key.startsWith("-") ? -Number(r.key) : Number(BigInt(r.key)>>16n);
-        return at>=started.at && at<=started.at+120000;
+        return at>=startedAt && at<=startedAt+120000;
       });
       if(candidates.length!==1) return;
       const [message]=await readMessages(page,false,1,candidates[0].key);
@@ -48,58 +64,58 @@ export async function reconcileMailing(context: BrowserContext, state: State, ru
       return message;
   },{quiet:250,timeout:7000});
   const media=await waitForMedia(page,row.key,250);
-  if(media.state!=="ready" || media.images.length!==1 || new URL(page.url()).pathname!==chatId || !row.at) return false;
-  confirmMailing(state,chatId,campaign,row.key,row.at,{
-      ...rules,sendIntervalSeconds:{min:item.min*60,max:item.max*60},
-  },randomInt);
-  if(!review && q.targets?.[q.cursor]===chatId) {
-    q.cursor++;
-    if(q.cursor===q.targets.length){q.cursor=0;q.pass++;}
-  }
-  await writeFile(statePath+".tmp",JSON.stringify(state),{mode:0o600,flush:true});
-  await rename(statePath+".tmp",statePath);
-  await logEvent({scope:"mailing",level:"info",stage:"Сверка",campaign,chatId,chatName:chat.name,
-      message:"Публикация подтверждена по истории MAX",detail:"Повторная отправка не требуется"});
-  return true;
+  if(media.state!=="ready" || media.images.length!==1 || new URL(page.url()).pathname!==chatId || !row.at) return;
+  return {key:row.key,at:row.at};
 }
 
 const requestPath=(chatId:string)=>"/tmp/max26-review-"+chatId.slice(2);
 
-export async function requestReview(chatId:string) {
+export async function requestReview(request:ReviewRequest) {
+  const {chatId}=request;
   if(!/^\/-\d+$/.test(chatId)) throw Error("Проверьте чат.");
   const state:State=JSON.parse(await readFile(statePath,"utf8"));
-  const review=state.reviews?.[chatId];
-  if(review){
-    await writeFile(requestPath(chatId),String(review.at),{mode:0o600});
-    return;
-  }
-  if(state.pending!==chatId || state.run?.status!=="stopped") throw Error("Сверка уже завершена.");
+  validateReview(state,request);
   const online=await new Promise<boolean>(resolve=>{
     const socket=connect("\0max26-worker-Y");
     socket.once("connect",()=>{socket.destroy();resolve(true);});
     socket.once("error",()=>resolve(false));
   });
-  if(online) throw Error("Планировщик уже выполняет сверку.");
+  if(online && state.pending===chatId) throw Error("Планировщик уже выполняет сверку.");
+  await writeFile(requestPath(chatId),JSON.stringify(request),{mode:0o600,flag:"wx"}).catch(error=>{
+    if(error.code==="EEXIST") throw Error("Запрос на сверку уже принят.");
+    throw error;
+  });
+  if(online) return;
   const worker=spawn(process.execPath,["scripts/worker.ts","--resume"],{detached:true,stdio:"ignore"});
   worker.unref();
 }
 
-export async function reviewRequested(page:Page,state:State,rules:Rules,chatId:string) {
+export async function takeReview(state:State,chatId:string) {
   const path=requestPath(chatId);
-  const stamp=await readFile(path,"utf8").catch((error:NodeJS.ErrnoException)=>{
+  const data=await readFile(path,"utf8").catch((error:NodeJS.ErrnoException)=>{
     if(error.code==="ENOENT") return;
     throw error;
   });
-  if(!stamp) return;
+  if(!data) return;
   await unlink(path);
-  if(stamp!==String(state.reviews?.[chatId]?.at)) return;
+  const request:ReviewRequest=JSON.parse(data);
+  if(request.chatId!==chatId) throw Error("Проверьте чат.");
+  validateReview(state,request);
+  return request;
+}
+
+export async function reviewRequested(page:Page,state:State,rules:Rules,chatId:string) {
   const context={scope:"mailing" as const,stage:"Сверка",chatId,campaign:state.reviews?.[chatId]?.campaign};
   try{
+    const request=await takeReview(state,chatId);
+    if(!request) return;
     await check(page);
-    if(new URL(page.url()).pathname!==chatId)
-      await page.goto("https://web.max.ru"+chatId,{waitUntil:"domcontentloaded"});
-    await waitForChat(page,chatId);
-    if(await reconcileMailing(page.context(),state,rules,chatId)) return;
+    if(request.choice==="check"){
+      if(new URL(page.url()).pathname!==chatId)
+        await page.goto("https://web.max.ru"+chatId,{waitUntil:"domcontentloaded"});
+      await waitForChat(page,chatId);
+    }
+    if(await reconcileMailing(page.context(),state,rules,chatId,request)) return;
   }catch(error){
     await logEvent({...context,level:"warning",message:"Сверка не завершена",detail:"Проверьте публикацию в MAX."});
     return;

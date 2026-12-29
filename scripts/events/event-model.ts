@@ -25,12 +25,14 @@ export const levelLabels = { info:"Информация", warning:"Предуп�
 export const checkLabels:Record<string,string> = {
   material_unavailable:"Баннер недоступен",
   daily_limit:"Достигнут суточный лимит чата",
+  daily_campaign_limit:"Эта рассылка уже отправила пост в чат за последние 24 часа",
   daily_window:"Вне времени отправки в чат",
   wrong_chat:"MAX открыл другой чат",
   access_unknown:"Не удалось проверить доступ",
   incomplete:"История неполная",
   feed_changed:"Последнее сообщение изменилось",
   newer_publication:"Обнаружена более новая публикация. Нужна сверка",
+  review_absent:"Пользователь подтвердил отсутствие публикации",
   draft:"В редакторе есть черновик",
   pinned_links:"В закрепе есть ограничение на ссылки",
   editor:"Редактор недоступен",
@@ -52,7 +54,7 @@ const gaps = {
 export function chatCheckEvent(campaign:number, chat:{id:string;name:string}, pass:number,
   check:{reason:string;count?:number;threshold?:number;shared?:number;gap?:keyof typeof gaps;retry?:boolean}):LogEvent {
   const {reason,count,shared,gap,retry}=check;
-  const normal=["ready","threshold","shared","daily_limit","daily_window","previous","rules_checked"].includes(reason);
+  const normal=["ready","threshold","shared","daily_limit","daily_campaign_limit","daily_window","previous","rules_checked"].includes(reason);
   const details=["Обход №"+pass];
   if(count!==undefined) details.push("Для рассылки "+count+" из "+(check.threshold??25));
   if(shared!==undefined) details.push("После нашего поста "+shared+" из 10");

@@ -167,7 +167,8 @@ async function main(){
       }
       // A manual resume starts a new streak after the retry limit.
       if(process.argv.includes("--resume")&&config.failures>=failureLimit){
-        if(!canRecover(current,config.end,Date.now())) return;
+        const needsReview = current.pending && config.continuous && current.run?.status === "stopped";
+        if(!needsReview && !canRecover(current,config.end,Date.now())) return;
         config.failures=0;
         await save(config);
       }

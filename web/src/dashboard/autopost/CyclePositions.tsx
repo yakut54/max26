@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Button, Grid, Icon, Select, type SelectOption } from "../../ui/index.ts";
 import { autoProgress, autoTiming, completedPositions, type Kind } from "../../../../scripts/autopost/autopost-model.ts";
-import { PublicationResult } from "./PublicationResult.tsx";
+import { replacement } from "./PublicationResult.tsx";
 import { PostPreview, type PreviewCache } from "./PostPreview.tsx";
 import type { Props } from "./AutopostCard.tsx";
 import styles from "./Autopost.module.css";
@@ -35,6 +35,7 @@ export function CyclePositions({ report, now, online, cycle, options, onChange }
         const next = index === current;
         const state = done ? "done" : next ? "current" : "upcoming";
         const entry = completed.get(index);
+        const badge = entry && replacement(entry);
         const title = "Пост " + (index + 1);
         const status = done ? "Выполнено" : next ? label : "В очереди";
         return <div key={index} className={styles.position} data-state={state}
@@ -47,9 +48,9 @@ export function CyclePositions({ report, now, online, cycle, options, onChange }
             </span>
             {entry && <PostPreview key={entry.id} entry={entry} label={title} cache={previews}/>}
           </div>
-          <Select aria-label={title + " · " + status} label={entry ? "Тип в цикле" : undefined} options={options} value={kind}
+          <Select aria-label={[title, status, badge?.description].filter(Boolean).join(" · ")}
+            suffix={badge?.badge} options={options} value={kind}
             onChange={value => onChange(cycle.map((entry, i) => i === index ? value as Kind : entry))}/>
-          {entry && <PublicationResult entry={entry} kind={kind}/>}
         </div>;
       })}
     </Grid>

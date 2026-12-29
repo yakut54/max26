@@ -68,6 +68,42 @@ test("each mailing runs on its own clock with one shared account floor",async()=
   assert.equal(dual.second.nextAt,14460000);
   for(let i=1;i<sent.length;i++) assert.ok(sent[i][1]-sent[i-1][1]>=60000);
 });
+
+test("campaigns opening at 06:00 alternate checks even when the first chat is skipped",async()=>{
+  const {config,adapter,run,sent,clock,item}=fixture();
+  const start=Date.parse("2026-12-30T06:00:00+07:00");
+  await clock.wait(start-1000);
+  config.chats.push({...config.chats[0],id:"/-2"});
+  item.targets.push("/-2");
+  const visits:number[]=[];
+  adapter.prepare=async(_,id)=>{
+    visits.push(id);
+    return id===1 ? {reason:"threshold",count:2} : {reason:"ready",count:25,shared:10};
+  };
+  await run(start+1);
+  assert.deepEqual(visits,[1,2]);
+  assert.deepEqual(sent,[[2,start]]);
+  await run(start+60001);
+  assert.deepEqual(visits,[1,2,1]);
+});
+
+test("a common opening does not allow two posts in the same chat",async()=>{
+  const {adapter,run,sent,clock,dual}=fixture();
+  const start=Date.parse("2026-12-30T06:00:00+07:00");
+  await clock.wait(start-1000);
+  const rows=Array.from({length:25},(_,i)=>({key:"in"+i,incoming:true,outgoing:false,advertisement:false}));
+  adapter.prepare=async(chat,id)=>checkCounts(dual,chat.id,id,rows,clock.now());
+  const send=adapter.send;
+  adapter.send=async(chat,id,allowed)=>{
+    const key=await send(chat,id,allowed);
+    rows.push({key:key!,incoming:false,outgoing:true,advertisement:true});
+    return key;
+  };
+  await run(start+60001);
+  assert.deepEqual(sent,[[1,start]]);
+  assert.equal(dual.second.checks["/-1"].reason,"shared");
+  assert.equal(dual.second.checks["/-1"].shared,0);
+});
 test("the account chooses autoposting before a mailing, and global pause stops both",async()=>{
   const {adapter,config,run,dual,sent}=fixture();
   config.autopost={...initialAutopost(),status:"active"};

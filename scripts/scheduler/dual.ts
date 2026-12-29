@@ -17,6 +17,7 @@ export type Dual = {
   first:Queue;
   second:Queue;
   active:Campaign;
+  lastChecked?:Campaign;
   pending?:Campaign;
   pausedAt?:number;
   sentInRound:boolean;

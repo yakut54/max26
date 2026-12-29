@@ -90,7 +90,7 @@ export function CampaignCard({
                       : current && online
                         ? "Работает"
                         : running && online && !queue?.pausedAt
-                          ? "Следующая в очереди"
+                          ? "В очереди"
                           : view.text;
   return (
     <PublicationCard

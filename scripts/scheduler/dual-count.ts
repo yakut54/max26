@@ -61,7 +61,9 @@ export function checkCounts(dual:Dual,chatId:string,id:Campaign,rows:Row[],at:nu
   const latest=rows.findLast(row=>row.outgoing&&(row.advertisement||row.key===shared?.key));
   const latestIndex=latest?rows.indexOf(latest):-1;
   const sharedIndex=rows.findIndex(row=>row.key===shared?.key);
-  if(latest&&latest.key!==shared?.key&&latestIndex>sharedIndex){
+  const manualAt=shared?.key.startsWith("manual:") ? confirmed?.get(shared.key) : undefined;
+  const knownManual=manualAt!==undefined && latest?.minute!==undefined && latest.minute<=manualAt+120000;
+  if(latest&&latest.key!==shared?.key&&latestIndex>sharedIndex&&!knownManual){
     for(const q of queues(dual)) q.checks[chatId]={at,reason:"newer_publication"};
     return {reason:"newer_publication"};
   }

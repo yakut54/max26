@@ -22,9 +22,10 @@ export function ChatMonitor({report,campaigns,showAuto,navigate}:PageProps) {
       if (!normalize(chat.name).includes(normalize(query))) return false;
       if (filter === "review")
         return (
-          (needsReview(report) && chat.id === report.pending) ||
+          !!report.reviews?.[chat.id] || (needsReview(report) && chat.id === report.pending) ||
           checks.some(review)
         );
+      if (filter === "ready" && report.reviews?.[chat.id]) return false;
       if (filter === "ready")
         return (
           checks.some((check) => check?.reason === "ready") &&

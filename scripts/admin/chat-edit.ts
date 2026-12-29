@@ -4,14 +4,16 @@ import type { Catalog, ChatEdit, Destination, Schedule } from "./admin-model.ts"
 import { maxUrl } from "../max/chat-rules.ts";
 import { assertWritableChat } from "../max/read-only-sources.ts";
 
-export function setDailyPlacement(config:Catalog, chat:Destination, window:Schedule, ids:number[]){
+export function setDailyPlacement(config:Catalog, chat:Destination, window:Schedule & {perCampaign?:boolean}, ids:number[]){
   const {start,end}=window;
   if(start===undefined || end===undefined || start===end)
     throw Error("Укажите время отправки в чат.");
   validateSchedule({start,end});
   if(!Array.isArray(ids) || !ids.length || ids.some(id=>!config.campaigns.some(c=>c.id===id && c.status==="active")))
     throw Error("Выберите активную рассылку.");
-  chat.dailyWindow={start,end};
+  const perCampaign=window.perCampaign??chat.dailyWindow?.perCampaign;
+  if(perCampaign!==undefined && typeof perCampaign!=="boolean") throw Error("Проверьте лимит отправки.");
+  chat.dailyWindow={start,end,...(perCampaign?{perCampaign}: {})};
   for(const campaign of config.campaigns){
     if(campaign.status!=="active") continue;
     if(ids.includes(campaign.id)){

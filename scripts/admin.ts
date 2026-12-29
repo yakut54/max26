@@ -1,5 +1,6 @@
 import { db, material, type CaptionPart } from "./db/catalog.ts";
 import type { ChatEdit, Destination, Mailing, Schedule } from "./admin/admin-model.ts";
+import { dailyLabel } from "./admin/admin-model.ts";
 import { previewLink } from "./autopost/autopost-inspect.ts";
 import { previewEntry } from "./autopost/entry-preview.ts";
 import { withAutopostLock } from "./autopost/autopost-store.ts";
@@ -10,6 +11,7 @@ import { applyOperation } from "./admin/admin-operation.ts";
 import { kindLabels } from "./autopost/autopost-model.ts";
 import { formatTime } from "./scheduler/scheduler.ts";
 import { requestReview } from "./mailings/reconcile.ts";
+import type { ReviewRequest } from "./scheduler/mailing-review.ts";
 
 export type Operation={
   filter?:LogFilter;
@@ -29,6 +31,7 @@ export type Operation={
   times?:number[];
   daily?:boolean;
   replaceAt?:number;
+  review?:ReviewRequest;
 };
 const commands:Record<string,string>={
   autopostSchedule:"Добавлены посты по расписанию",
@@ -47,7 +50,10 @@ const commands:Record<string,string>={
 
 export async function apply(op:Operation){
   if(op.action==="eventLog") return eventPage(op.filter!);
-  if(op.action==="mailingReview") return requestReview(op.chat?.id??"");
+  if(op.action==="mailingReview"){
+    if(!op.review) throw Error("Выберите отправку для сверки.");
+    return requestReview(op.review);
+  }
   if(op.action==="autopostEntryPreview") return previewEntry(op.entryId);
   if(op.action==="autopostLinkPreview"){
     if(typeof op.url!=="string") throw Error("Укажите ссылку MAX.");
@@ -66,6 +72,7 @@ export async function apply(op:Operation){
       op.cycle.map((kind,i)=>(i+1)+" "+kindLabels[kind]).join(" · ") :
       op.action==="autopostSchedule" ? (op.daily?"Ежедневно":"Разово")+" · "+op.url+" · "+op.times!.map(formatTime).join(" · ") :
       op.action==="autopostRemoveSchedule" ? formatTime(op.replaceAt!) :
+      op.action==="chat" && op.chat.dailyWindow ? dailyLabel(op.chat.dailyWindow):
       op.action==="verify"?op.chat.check?.reason:
       Number.isSafeInteger(op.entryId)?"Публикация №"+op.entryId:undefined;
     await logEvent({...context,level:op.action==="verify"&&!op.chat.approved?"warning":"info",message:command,detail});

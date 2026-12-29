@@ -10,6 +10,7 @@ export type SelectProps = {
   value:string;
   onChange:(value:string)=>void;
   label?:ReactNode;
+  suffix?:ReactNode;
   placeholder?:string;
   "aria-label"?:string;
   className?:string;
@@ -19,7 +20,7 @@ export type SelectProps = {
 const navigation=["ArrowDown","ArrowUp","Home","End"];
 
 // Custom single-choice list. Focus stays on the trigger, the highlighted option follows aria-activedescendant.
-export function Select({options,value,onChange,label,placeholder="Выберите…","aria-label":ariaLabel,className,disabled=false}:SelectProps) {
+export function Select({options,value,onChange,label,suffix,placeholder="Выберите…","aria-label":ariaLabel,className,disabled=false}:SelectProps) {
   const id=useId();
   const listId=id+"-list";
   const root=useRef<HTMLDivElement>(null);
@@ -92,6 +93,7 @@ export function Select({options,value,onChange,label,placeholder="Выберит
       onPointerDown={popover.onTriggerPointerDown}
       onClick={()=>{ if(popover.takeExpectedClick()) return; if(open) close(); else show(selected); }}>
       <span className={styles.value} data-placeholder={!current||undefined}>{current?.label??placeholder}</span>
+      {suffix && <span className={styles.suffix}>{suffix}</span>}
       <Icon name="chevron-down" size={16} className={styles.chevron}/>
     </button>
     {(layered||open)&&<div ref={list} id={listId} role="listbox" {...(layered?{popover:"auto" as const}:{})}

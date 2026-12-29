@@ -1,6 +1,5 @@
 import { Badge } from "../../ui/index.ts";
-import { kindLabels, type AutoEntry, type Kind } from "../../../../scripts/autopost/autopost-model.ts";
-import styles from "./Autopost.module.css";
+import { kindLabels, type AutoEntry } from "../../../../scripts/autopost/autopost-model.ts";
 
 const reasons = {
   listing: "Подходящих объявлений не нашлось.",
@@ -8,14 +7,13 @@ const reasons = {
   link: "Доступных перепостов не осталось.",
 };
 
-export function PublicationResult({entry,kind}:{entry:AutoEntry;kind:Kind}) {
+export function replacement(entry:AutoEntry) {
   const plan = entry.plannedKind;
-  const replaced = plan && plan !== entry.kind && plan in reasons;
-  if (!replaced && entry.kind === kind) return null;
-  return <div className={styles.actual}>
-    {replaced && <Badge size="sm" variant="warning">Замена</Badge>}
-    <b>Отправлено · {kindLabels[entry.kind]}</b>
-    {plan && plan !== kind && <small>При отправке в плане было «{kindLabels[plan]}».</small>}
-    {replaced && <small>{reasons[plan as Kind]}</small>}
-  </div>;
+  if (!plan || plan === entry.kind || !(plan in reasons)) return;
+  const reason = reasons[plan as keyof typeof reasons];
+  const description = "Замена. Отправлено · " + kindLabels[entry.kind] + ". " + reason;
+  return {
+    description,
+    badge: <span title={description}><Badge size="sm" variant="warning">Замена</Badge></span>,
+  };
 }
