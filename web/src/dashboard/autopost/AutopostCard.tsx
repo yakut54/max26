@@ -42,7 +42,7 @@ export function AutopostCard({report,now,online,locked}:Props & {locked?:boolean
     else void start();
   }
   return <PublicationCard title="Автопостинг" subtitle={item.target.name} initial="А"
-    status={status} tone={progress.pending?"danger":active&&paused?"warning":progress.error?"danger":
+    status={status} tone={progress.pending?"danger":item.status==="paused"||active&&paused?"warning":progress.error?"danger":
       active&&report.workerFailure?"warning":enabled&&(busy||timing.nextAt<=now)?"success":"neutral"}
     metrics={[{label:"Постов сегодня",value:today.length},{label:"Следующая позиция",value:(progress.slot+1)+" из "+item.cycle.length}]}
     progress={{label:"Цикл публикаций",value:progress.slot,max:item.cycle.length}}

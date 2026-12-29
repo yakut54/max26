@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Button, Card, ConfirmDialog, NumberInput, Grid, Heading, Link, Row, SaveBar, Select, Stack } from "../../ui/index.ts";
-import { dayStart, kindLabels, maxPostsPerCycle, maxPeriodHours, cycleInterval, type Autopost, type Kind } from "../../../../scripts/autopost/autopost-model.ts";
+import { dayStart, kindLabels, maxPostsPerCycle, maxPeriodHours, cycleInterval, type Autopost } from "../../../../scripts/autopost/autopost-model.ts";
 import { windowLength, windowMinutes } from "../../../../scripts/admin/admin-model.ts";
 import { formatCountdown, stamp } from "../../lib/format.ts";
 import { Panel, useAdmin } from "../shared/Admin.tsx";
 import { AutopostList } from "./AutopostList.tsx";
+import { CyclePositions } from "./CyclePositions.tsx";
 import { ScheduleFields } from "../shared/ScheduleFields.tsx";
 import styles from "./Autopost.module.css";
 import { type Props, materialCount, AutopostCard } from "./AutopostCard.tsx";
@@ -38,13 +39,13 @@ export function AutopostPanel({report,now,online}:Props) {
   const [resolution,setResolution]=useState<"autopostConfirm"|"autopostCancel">();
   const [smaller,setSmaller]=useState<number>();
   const [sizeInput,setSizeInput]=useState<number|"">();
-  const [expanded,setExpanded]=useState(false);
   const pending=auto.progress.pending;
   const waiting=saved?.revision===config.revision;
   const current=waiting?saved.item:item;
   const edited=draft?.item??current;
   const revision=draft?.revision??config.revision;
-  const used=new Set(auto.entries.filter(e=>e.state!=="cancelled"&&dayStart(e.at)===dayStart(now)).map(e=>e.source));
+  const used=new Map(auto.entries.filter(e=>e.kind==="link" && e.state==="confirmed" && dayStart(e.at)===dayStart(now))
+    .map(e=>[e.source,e.at]));
   const update=(patch:Partial<Autopost>)=>{
     const original=draft?.original??current;
     const next={...edited,...patch};
@@ -71,7 +72,12 @@ export function AutopostPanel({report,now,online}:Props) {
   const hours=edited.periodHours??1;
   const interval=cycleInterval(length,hours);
   const positions=Math.ceil(windowLength(edited)*60000/interval);
+  const reservedLink=pending?.kind==="link" && dayStart(pending.at)===dayStart(now) ? pending.source : undefined;
   const usedLinks=edited.links.filter(link=>used.has(link)).length;
+  const needsReview=!!reservedLink && edited.links.includes(reservedLink) && !used.has(reservedLink);
+  const linkCount=needsReview
+    ? "Сегодня использовано "+usedLinks+" из "+edited.links.length+" · Нужна сверка 1 · Осталось "+(edited.links.length-usedLinks-1)
+    : materialCount(usedLinks,edited.links.length);
   return <Panel {...admin}>
     <Grid>
       <Stack>
@@ -103,9 +109,10 @@ export function AutopostPanel({report,now,online}:Props) {
         </Card>
         <Card title="Материалы на сегодня">
           <span>Картинки из images · {materialCount(auto.usedPictures,auto.pictures)}</span>
-          <AutopostList title={"Ссылки · "+materialCount(usedLinks,edited.links.length)}
+          <AutopostList title={"Ссылки · "+linkCount}
             type="link" revision={revision}
-            entries={edited.links.map(url=>({url,name:"Пост",status:used.has(url)?"Использован":"Доступен"}))}
+            entries={edited.links.map(url=>({url,name:"Пост",usedAt:used.get(url),
+              status:url===reservedLink?"Нужна сверка":"Доступен"}))}
             onChange={rows=>update({links:rows.map(row=>row.url)})}/>
           <Link href={item.greeting} target="_blank" rel="noreferrer">Приветствие · 08:02 по Новосибирску</Link>
           {item.banner && <Link href={item.banner} target="_blank" rel="noreferrer">Здесь могла бы быть ваша реклама · 14:02 по Новосибирску</Link>}
@@ -127,13 +134,8 @@ export function AutopostPanel({report,now,online}:Props) {
             В черновике останутся первые {smaller} позиций. Будет удалено позиций · {length-smaller}.
           </ConfirmDialog>}
           <small>Интервал между постами · {formatCountdown(Math.round(interval/1000)*1000,"Сейчас")}. После последнего поста порядок повторяется без дополнительной паузы.</small>
-          <Grid columns="pair">
-            {edited.cycle.slice(0,expanded ? length : 4).map((kind,index)=><Select key={index} label={"Пост "+(index+1)}
-              options={options} value={kind} onChange={value=>update({cycle:edited.cycle.map((k,i)=>i===index?value as Kind:k)})}/>)}
-          </Grid>
-          {length>4 && <Button aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
-            {expanded ? "Свернуть" : "Показать остальные · "+(length-4)}
-          </Button>}
+          <CyclePositions report={report} now={now} online={online} cycle={edited.cycle}
+            options={options} onChange={cycle=>update({cycle})}/>
           <small>Если материал закончился, планировщик выберет другой доступный пост.</small>
         </Card>
         <Card title="Источники объявлений">

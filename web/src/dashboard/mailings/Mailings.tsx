@@ -83,7 +83,7 @@ export function Mailings(props: MailingProps & ArchiveProps) {
                       </span>
                     </div>
                     <Badge
-                      variant={item.status === "active" ? "success" : "neutral"}
+                      variant={item.status === "active" ? (paused ? "warning" : "success") : "neutral"}
                     >
                       {item.status==="active" && paused ? "На паузе" : statuses[item.status]}
                     </Badge>

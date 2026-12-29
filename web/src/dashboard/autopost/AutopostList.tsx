@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
 import { PostPreview, type PreviewCache } from "./PostPreview.tsx";
-import { Button, Checkbox, Disclosure, Link, NumberInput, Pagination, Row, Stack, Switch, Textarea, useToast } from "../../ui/index.ts";
+import { Button, Checkbox, Disclosure, Icon, Link, NumberInput, Pagination, Row, Stack, Switch, Textarea, useToast } from "../../ui/index.ts";
+import { clock } from "../../lib/format.ts";
 import { slicePage } from "../../lib/pagination.ts";
 import styles from "./Autopost.module.css";
 import type { Source } from "../../../../scripts/autopost/autopost-model.ts";
 
-type Entry = {url:string; name:string; source?:Source; status?:string};
+type Entry = {url:string; name:string; source?:Source; status?:string; usedAt?:number};
 type Check = {url?:string; text?:string; photoCount?:number; id?:string; name?:string};
 type Props = {
   title:string; type:"link"|"source"; entries:Entry[]; revision:number;
@@ -96,13 +97,17 @@ export function AutopostList({title,type,entries,revision,onChange,onSearchChang
       {visible.rows.map((entry,offset)=>{
         const index=visible.start+offset;
         const label=source?entry.name:"Пост "+(index+1);
-        return <div className={source?styles.entry:styles.post} key={entry.url} draggable={source && edit===null}
+        return <div className={source?styles.entry:styles.post} data-used={entry.usedAt!==undefined || undefined}
+        key={entry.url} draggable={source && edit===null}
         onDragStart={()=>setDrag(index)} onDragEnd={()=>setDrag(null)} onDragOver={event=>{if(drag!==null)event.preventDefault();}}
         onDrop={event=>{event.preventDefault();if(drag!==null)move(drag,index);setDrag(null);}}>
         <Row spread>
           <Link href={entry.url} target="_blank" rel="noreferrer">{label}</Link>
           {!source && <PostPreview url={entry.url} label={label} cache={previews.current}/>}
-          <small>{entry.status}</small>
+          {entry.usedAt!==undefined ? <small className={styles.used}>
+            <Icon name="check" size={14}/> Использован сегодня
+            <time dateTime={new Date(entry.usedAt).toISOString()}>{clock(entry.usedAt)} · Нск</time>
+          </small> : <small>{entry.status}</small>}
         </Row>
         <Row>
           <Button size="sm" aria-label={"Изменить · "+label} disabled={edit!==null} onClick={()=>start(index)}>Изменить</Button>

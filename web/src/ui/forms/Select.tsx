@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "../display/Icon.tsx";
 import { matchPrefix, moveActive } from "../../lib/listbox.ts";
 import { layered, useAnchoredPopover } from "../popover.ts";
@@ -9,7 +9,7 @@ export type SelectProps = {
   options:SelectOption[];
   value:string;
   onChange:(value:string)=>void;
-  label?:string;
+  label?:ReactNode;
   placeholder?:string;
   "aria-label"?:string;
   className?:string;
