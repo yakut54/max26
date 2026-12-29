@@ -37,6 +37,7 @@ export function report(state: State,config?:Catalog,links=new Map<string,string>
     nextAt: dual?.nextAt??state.nextAt,
     current: state.chats[first.cursor]?.name,
     pending: state.pending,
+    reviews: state.reviews,
     pausedAt: first.pausedAt,
     chats: state.chats.map(({id,name}) => ({
       id, name, threshold:first.history[id]?.threshold??checks?.[id]?.threshold, check:checks?.[id],

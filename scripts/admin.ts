@@ -9,6 +9,7 @@ import { errorLabel, type LogEvent, type LogFilter } from "./events/event-model.
 import { applyOperation } from "./admin/admin-operation.ts";
 import { kindLabels } from "./autopost/autopost-model.ts";
 import { formatTime } from "./scheduler/scheduler.ts";
+import { requestReview } from "./mailings/reconcile.ts";
 
 export type Operation={
   filter?:LogFilter;
@@ -46,6 +47,7 @@ const commands:Record<string,string>={
 
 export async function apply(op:Operation){
   if(op.action==="eventLog") return eventPage(op.filter!);
+  if(op.action==="mailingReview") return requestReview(op.chat?.id??"");
   if(op.action==="autopostEntryPreview") return previewEntry(op.entryId);
   if(op.action==="autopostLinkPreview"){
     if(typeof op.url!=="string") throw Error("Укажите ссылку MAX.");

@@ -70,7 +70,8 @@ export async function send(editor: Editor, chat: Chat, allowed:()=>boolean) {
   if(!managed&&/https?:\/\//i.test(message.text)&&await pinnedLinkRestriction(main)) throw Error("Pinned link restriction changed");
   await waitForDom(main, async()=>{
     if(new URL(page.url()).pathname!==chat.id || !allowed()) throw Error("Draft mismatch");
-    if(await read()!==message.text || await box.locator("strong,b").count()!==(message.bold??2) ||
+    const bold=await box.locator("strong,b").evaluateAll(nodes=>nodes.filter(node=>node.textContent?.trim()).length);
+    if(await read()!==message.text || bold!==(message.bold??2) ||
        message.text.includes(href)&&await box.locator('a[href="'+href+'"]').count()!==1 ||
        await attachment.count()!==1 || !await sendButton.isEnabled()) return;
     return true;

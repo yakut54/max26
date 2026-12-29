@@ -10,11 +10,15 @@ import { check } from "./publication-guard.ts";
 import { prepare } from "./publication-prepare.ts";
 import { send } from "./publication-send.ts";
 import { type Adapter } from "../scheduler/dual.ts";
+import { errors } from "playwright";
+import { LoadingTimeout } from "../max/dom-events.ts";
+import { reviewRequested } from "./reconcile.ts";
 
 export function createAdapter(editor:Editor, input:Input, save:(state:State)=>Promise<void>):Adapter {
   const {page,state,managed}=editor;
   const adapter={
     log:logEvent,
+    review:managed?(chatId:string)=>reviewRequested(page,state,editor.rules,chatId):undefined,
     autopost:managed?createAutopost(page,state,editor.settings().account,save,check):undefined,
     async prepare(chat:Chat,id:Campaign){
       editor.stage="Загрузка материала";
@@ -32,6 +36,8 @@ export function createAdapter(editor:Editor, input:Input, save:(state:State)=>Pr
         return result===true?{reason:"ready",count:25,shared:10,threshold:25}:result;
       }catch(error){
         await logEvent({scope:"mailing",campaign:id,chatId:chat.id,chatName:chat.name,stage:editor.stage,level:"error",message:errorLabel(error)});
+        if(managed && (error instanceof errors.TimeoutError || error instanceof LoadingTimeout))
+          return {reason:"access_unknown"};
         throw error;
       }
     },
@@ -42,6 +48,8 @@ export function createAdapter(editor:Editor, input:Input, save:(state:State)=>Pr
         return await send(editor,chat,allowed);
       }catch(error){
         await logEvent({...context,level:"error",stage:editor.stage,message:errorLabel(error),detail:"Нужна сверка в MAX"});
+        if(managed && (editor.stage==="Подтверждение отправки" || editor.stage==="Нажатие кнопки отправки") &&
+            (error instanceof LoadingTimeout || error instanceof errors.TimeoutError)) return undefined;
         throw error;
       }
     },

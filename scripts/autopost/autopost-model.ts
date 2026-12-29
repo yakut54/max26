@@ -159,15 +159,14 @@ export function autoTiming(
   const banner = !config.banner ? Infinity :
     progress.bannerDay === day || (config.bannerEnabledAt ?? config.activatedAt ?? 0) > bannerAt
       ? bannerAt + 86400000 : bannerAt;
-  const schedule = scheduleState(
-    config,
-    Math.max(now, progress.nextAt, accountReady),
-  );
-  const ordinary = schedule.open
-    ? Math.max(now, progress.nextAt, accountReady)
-    : schedule.next === undefined
+  const earliest = Math.max(now, progress.nextAt, accountReady);
+  const schedule = scheduleState(config, earliest);
+  const window = schedule.open ? scheduleState(config, earliest + accountInterval) : schedule;
+  const ordinary = window.open
+    ? earliest
+    : window.next === undefined
       ? Infinity
-      : Math.max(schedule.next, progress.nextAt, accountReady);
+      : Math.max(window.next, progress.nextAt, accountReady);
   const scheduled = upcomingPosts(config.scheduled, now)[0];
   const fixed = Math.min(greeting, banner, scheduled?.at ?? Infinity);
   const reserve = fixed - accountInterval;

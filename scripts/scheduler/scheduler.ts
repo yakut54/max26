@@ -28,6 +28,7 @@ export type State = {
   cursor: number;
   nextAt: number;
   pending?: string;
+  reviews?: Record<string,{campaign:Campaign;at:number;version:string}>;
   pausedAt?: number;
   history: Record<string, Publication>;
   journal?: Entry[];

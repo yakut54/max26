@@ -18,6 +18,7 @@ import { createAdapter } from "./publication-adapter.ts";
 import { manual } from "./publication-manual.ts";
 import { prepare } from "./publication-prepare.ts";
 import { send } from "./publication-send.ts";
+import { reconcileMailing } from "./reconcile.ts";
 
 export async function run(page: Page, input: Input, end:number, start:number, live:boolean) {
   const {rules} = input;
@@ -37,6 +38,10 @@ export async function run(page: Page, input: Input, end:number, start:number, li
     if(e.code!=="ENOENT") throw e;
     return {chats,history:{},cursor:0,nextAt:0};
   });
+  if(state.pending && managed && live && process.argv.includes("--reconcile")){
+    await guard();
+    if(!await reconcileMailing(page.context(),state,rules)) throw Error("Нужна сверка в MAX.");
+  }
   if (state.pending || !managed&&state.chats.some(c=>!chats.some(x=>x.id===c.id&&x.name===c.name)))
     throw Error("Unresolved operation or changed list");
   for (const chat of chats) {

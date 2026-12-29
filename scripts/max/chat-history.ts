@@ -42,7 +42,7 @@ export async function history(page: Page) {
     outgoing:e.querySelector("[data-bubbles-variant]")?.getAttribute("data-bubbles-variant")==="outgoing",
     advertisement:!!e.querySelector('a[href="'+href+'"]') || !!e.textContent?.includes("Рекламный баннер БЕСПЛАТНО"),
     media:!!e.querySelector('button.tile, img:not([alt="😉"])'),
-    bold:e.querySelectorAll("b,strong").length,
+    bold:Array.from(e.querySelectorAll("b,strong")).filter(node=>node.textContent?.trim()).length,
     minute:dated?(()=>{
       const stamp=clock.match(/^(\d{1,2}):(\d{2}) (AM|PM)$/);
       if(!stamp) return undefined;

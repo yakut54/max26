@@ -12,6 +12,7 @@ import { active } from "./shared/campaigns.ts";
 import { Overview } from "./overview/Overview.tsx";
 import { ChatMonitor } from "./chats/ChatMonitor.tsx";
 import { JournalPage } from "./journal/JournalPage.tsx";
+import { MailingReview } from "./mailings/MailingReview.tsx";
 
 export type PageProps = ReturnType<typeof useDashboardNavigation> & {
   report:Report;
@@ -82,17 +83,8 @@ export function Dashboard() {
         <p>Ожидаем данные планировщика…</p>
       ) : (
         <>
-          {needsReview(report) && (
-            <Button
-              variant="plain"
-              className={styles.alert}
-              onClick={() => navigate(pageUrl("Журнал",{chatId:report.pending}))}
-            >
-              Нужна сверка ·{" "}
-              {report.chats.find((chat) => chat.id === report.pending)?.name} ·
-              Открыть журнал
-            </Button>
-          )}
+          {report.config && <MailingReview report={report} online={online}
+            pending={needsReview(report)?report.pending:undefined}/>}
           {page === "Обзор" && <Overview {...props} report={report} locked={locked} globalControl={globalControl}/>}
           {page === "Рассылки" &&
             (report.config ? (

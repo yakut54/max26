@@ -45,6 +45,9 @@ export function parseListing(message: Message, now: number, reject?: (reason: st
   if (/https?:|рекламный баннер|подпишитесь/u.test(fullText)) return fail("Другая тема или реклама");
   if (/вчера/u.test(fullText)) return fail("Время выезда прошло");
   const daily = /ежедневно|ежедневные|выезды из:/u.test(fullText);
+  const clocks = fullText.match(/\d{1,2}[:.]\d{2}(?!\d)/gu) ?? [];
+  if (daily && (clocks.length > 2 || /\d{1,2}[:.]\d{2}\s*[|;,]\s*\d{1,2}[:.]\d{2}/u.test(fullText)))
+    return fail("Расписание нескольких рейсов перевозчика");
   const text = daily ? fullText : fullText.split(/\s+обратно\s+/u, 1)[0];
   let reason = "";
   const standard = parseTrip({ ...message, text }, now, value => { reason = value; });

@@ -103,7 +103,7 @@ export function createAutopost(page:Page,state:State,account:string,
         await check(target);
         const current=autoTiming(config,progress,Date.now(),dual.nextAt);
         if(await pauseRequested("all") || (await catalog())?.revision!==revision ||
-          current.kind!==timing.kind || current.scheduled?.at!==timing.scheduled?.at){
+          !current.due || current.kind!==timing.kind || current.scheduled?.at!==timing.scheduled?.at){
           state.autopost={revision,busy:false};
           attempt.reason="Пауза, изменение настроек или времени публикации.";
           return true;

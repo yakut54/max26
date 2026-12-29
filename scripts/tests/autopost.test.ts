@@ -42,6 +42,14 @@ test("previews use only confirmed entries from the current cycle",()=>{
   assert.equal(completedPositions(history.slice(0, 4).concat(history.slice(5)), 2).has(0), false);
 });
 
+test("do not start an ordinary post in the last minute of the window",()=>{
+  const auto={...config,start:360,end:1380};
+  const progress={...autoProgress([]),bannerDay:dayStart(time("22:59:56"))};
+  const result=autoTiming(auto,progress,time("22:59:56"),0);
+  assert.equal(result.due,false);
+  assert.equal(result.nextAt,time("06:00:00")+86400000);
+});
+
 test("two complete cycles keep the position and delay after restart",()=>{
   const history:AutoEntry[]=[];
   let now=time("10:00:00");

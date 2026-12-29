@@ -83,7 +83,9 @@ async function supervise(config:Config) {
       }
     }
     const current=await state();
-    const recoverable=canRecover(current,config.end,now) || await canResumeAfterBrowserClose(current,config);
+    const review=!!(current.pending && config.continuous && process.argv.includes("--resume") &&
+      !await pauseRequested("all"));
+    const recoverable=review || canRecover(current,config.end,now) || await canResumeAfterBrowserClose(current,config);
     if(!recoverable||config.failures>=failureLimit){
       await logEvent({scope:"system",level:current.pending||config.failures>=failureLimit?"warning":"info",stage:"Планировщик",
         message:current.pending?"Нужна сверка незавершённой отправки":
@@ -101,7 +103,7 @@ async function supervise(config:Config) {
       delete config.failure;
       await save(config);
     }
-    const child=spawn(process.execPath,["scripts/publications.ts","--live"],{
+    const child=spawn(process.execPath,["scripts/publications.ts","--live",...(review?["--reconcile"]:[])],{
       env:{...process.env,MAX26_DEADLINE:String(config.end)},stdio:["pipe","inherit","inherit"]
     });
     child.stdin.on("error",()=>{});

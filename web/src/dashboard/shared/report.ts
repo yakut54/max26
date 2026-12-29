@@ -58,6 +58,7 @@ export type Report = {
   nextAt: number;
   current?: string;
   pending?: string;
+  reviews?:Record<string,{campaign:number;at:number;version:string}>;
   pausedAt?: number;
   chats: ChatReport[];
   pause?: boolean;

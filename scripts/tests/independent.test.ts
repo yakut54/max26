@@ -16,6 +16,27 @@ test("a changed last message and a gap in the feed are distinct",()=>{
   assert.equal(changedHistory(start,[row(2),row(3)]),"feed_changed");
   assert.equal(changedHistory(start,[row(1),row(3)]),"incomplete");
 });
+
+test("uncertain delivery blocks only the affected chat, including after restart",async()=>{
+  const {adapter,config,run,state,sent}=fixture();
+  config.chats.push({...config.chats[0],id:"/-2",name:"two",url:"https://web.max.ru/-2"});
+  for(const campaign of config.campaigns) campaign.targets.push("/-2");
+  const send=adapter.send;
+  let attempts=0;
+  adapter.send=async(chat,id,allowed)=>{
+    if(chat.id==="/-1"){attempts++;return undefined;}
+    return send(chat,id,allowed);
+  };
+  await run(61000);
+  assert.equal(state.pending,undefined);
+  assert.equal(state.reviews?.["/-1"].campaign,1);
+  assert.equal(attempts,1);
+  assert.equal(sent.length,1);
+  await run(200000);
+  assert.equal(attempts,1);
+  assert.ok(sent.length>1);
+  assert.ok(state.journal?.every(entry=>entry.chatId==="/-2"));
+});
 test("a changed feed is checked once more in the same chat before sending",async()=>{
   const {adapter,config,run,sent,state}=fixture();
   config.campaigns[1].status="archived";

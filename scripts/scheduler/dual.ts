@@ -69,7 +69,8 @@ export type Adapter = {
   log?(event:import("../events/event-model.ts").LogEvent):Promise<void>;
   autopost?: (config:import("../autopost/autopost-model.ts").Autopost, now:number, revision:number)=>Promise<boolean>;
   prepare(chat:Chat,id:Campaign):Promise<Omit<Check,"at">>;
-  send(chat:Chat,id:Campaign,allowed:()=>boolean):Promise<string>;
+  send(chat:Chat,id:Campaign,allowed:()=>boolean):Promise<string|undefined>;
+  review?(chatId:string):Promise<void>;
   save(state:State):Promise<void>;
   paused(id:Campaign):Promise<boolean>;
   pausedAll?():Promise<boolean>;
@@ -105,32 +106,54 @@ export async function processChat(state:State,rules:Rules,adapter:Adapter,chat:C
       return false;
     }
     const key=await adapter.send(chat,id,allowed);
-    if(!key||state.journal!.some(e=>e.chatId===chat.id&&e.key===key)) throw Error("Unconfirmed publication");
-    const at=now();
-    const threshold=rules.messagesBetweenPublications.max;
-    q.history[chat.id]={key,threshold};
-    dual.shared[chat.id]={key,threshold:10};
-    state.journal!.push({chatId:chat.id,key,threshold,at,source:"confirmed",campaign:id,version:dual.versions[id]});
-    q.checks[chat.id]={at,reason:"confirmed",count:0,shared:0,threshold};
-    for(const otherQueue of queues(dual)){
-      const other=otherQueue.checks[chat.id];
-      if(!other||otherQueue===q) continue;
-      other.shared=0;
-      if(other.reason==="ready") other.reason="shared";
+    if(key===undefined){
+      state.reviews??={};
+      state.reviews[chat.id]={campaign:id,at:q.checks[chat.id].at,version:dual.versions[id]};
+      q.checks[chat.id]={at:now(),reason:"newer_publication"};
+      dual.nextAt=now()+60000;
+      delete state.pending;
+      delete dual.pending;
+      await adapter.save(state);
+      return true;
     }
-    dual.sentInRound=true;
-    if(q.interval){
-      q.lastSent=at;
-      q.nextAt=at+1000*draw(rules.sendIntervalSeconds.min,rules.sendIntervalSeconds.max+1);
-      dual.nextAt=at+60000;
-    }else dual.nextAt=at+1000*draw(rules.sendIntervalSeconds.min,rules.sendIntervalSeconds.max+1);
-    dual.waitReason="interval";
-    delete state.pending;
-    delete dual.pending;
+    confirmMailing(state,chat.id,id,key,now(),rules,draw);
     if(adapter.afterConfirm){
       await adapter.save(state);
       await adapter.afterConfirm(chat,key).catch(()=>{});
     }
   }
   return true;
+}
+
+export function confirmMailing(state:State,chatId:string,id:Campaign,key:string,at:number,rules:Rules,
+  draw:(min:number,max:number)=>number){
+    const dual=state.dual!;
+    const review=state.reviews?.[chatId];
+    const pending=state.pending===chatId&&dual.pending===id;
+    if(!key||(!pending&&review?.campaign!==id)||state.journal!.some(e=>e.chatId===chatId&&e.key===key))
+      throw Error("Unconfirmed publication");
+    const q=queue(dual,id);
+    const threshold=rules.messagesBetweenPublications.max;
+    q.history[chatId]={key,threshold};
+    dual.shared[chatId]={key,threshold:10};
+    const entry={chatId,key,threshold,at,source:"confirmed" as const,campaign:id,version:review?.version??dual.versions[id]};
+    const index=review ? state.journal!.findIndex(item=>item.at!==null&&item.at>at) : -1;
+    if(index<0) state.journal!.push(entry);
+    else state.journal!.splice(index,0,entry);
+    q.checks[chatId]={at,reason:"confirmed",count:0,shared:0,threshold};
+    for(const otherQueue of queues(dual)){
+      const other=otherQueue.checks[chatId];
+      if(!other||otherQueue===q) continue;
+      other.shared=0;
+      if(other.reason==="ready") other.reason="shared";
+    }
+    dual.sentInRound=true;
+    if(q.interval){
+      q.lastSent=Math.max(q.lastSent??0,at);
+      q.nextAt=Math.max(q.nextAt??0,at+1000*draw(rules.sendIntervalSeconds.min,rules.sendIntervalSeconds.max+1));
+      dual.nextAt=Math.max(dual.nextAt,at+60000);
+    }else dual.nextAt=at+1000*draw(rules.sendIntervalSeconds.min,rules.sendIntervalSeconds.max+1);
+    dual.waitReason="interval";
+    if(pending){delete state.pending;delete dual.pending;}
+    if(review) delete state.reviews![chatId];
 }

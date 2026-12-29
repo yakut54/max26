@@ -49,6 +49,7 @@ export async function scheduleIndependent(
       changed = true;
     }
     const enabled = [];
+    for(const chatId of Object.keys(state.reviews??{})) await adapter.review?.(chatId);
     for (const item of config.campaigns) {
       if (item.status !== "active") continue;
       const q = queue(dual, item.id);
@@ -66,7 +67,7 @@ export async function scheduleIndependent(
         await adapter.log?.({scope:"mailing",level:status==="Нет доступных чатов"?"warning":"info",
           campaign:item.id,stage:"Расписание",message:status,detail:item.name});
       }
-      if(!paused && q.targets?.length && schedule.open) enabled.push(item);
+      if(!paused && q.targets?.some(id=>!state.reviews?.[id]) && schedule.open) enabled.push(item);
     }
     const next = enabled.sort((a, b) => {
       const left = queue(dual, a.id),
@@ -94,7 +95,7 @@ export async function scheduleIndependent(
     }
     const q = queue(dual, next.id);
     // Give a due daily placement priority without losing the position of the regular round.
-    const priority=config.chats.find(c=>c.dailyWindow && q.targets!.includes(c.id) &&
+    const priority=config.chats.find(c=>c.dailyWindow && q.targets!.includes(c.id) && !state.reviews?.[c.id] &&
       !placementBlock(c,state,now) &&
       (q.checks[c.id]?.reason==="daily_window" || (q.checks[c.id]?.at??-Infinity)+600000<=now));
     // A round break may delay a normal check. A daily placement still respects both send intervals.
@@ -116,6 +117,7 @@ export async function scheduleIndependent(
         (await adapter.paused(id)) || (await load()).revision !== revision,
       prepare: async (target, id) => {
         const destination = config.chats.find((c) => c.id === target.id)!;
+        if(state.reviews?.[target.id]) return {reason:"newer_publication"};
         const reason=placementBlock(destination,state,clock.now());
         if(reason){
           await adapter.log?.(chatCheckEvent(id,target,q.pass,{reason}));
