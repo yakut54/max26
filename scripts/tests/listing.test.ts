@@ -54,6 +54,21 @@ test("autopost still rejects expired, incomplete and repeated offers", () => {
   assert.equal(parseListing(message(text), now + 86400001), undefined);
 });
 
+test("a future return does not revive an expired departure", () => {
+  const sent = Date.parse("2026-12-29T08:57:00+07:00");
+  const departure = Date.parse("2026-12-29T13:30:00+07:00");
+  const text = "Сегодня 29.12 в 13:30-14:30 еду с Красноярска через Абакан в Минусинск. " +
+    "Возьму попутчиков. Обратно с Минусинска поеду завтра 30 декабря в 7:00-8:00";
+  const offer = { ...message(text), at: sent };
+  assert.equal(tripDeadline(parseListing(offer, departure - 1)!), departure);
+  assert.equal(parseListing(offer, departure), undefined);
+  assert.equal(parseListing(offer, now), undefined);
+  const multiple = { ...offer, text: "Сегодня Красноярск-Кызыл. Выезд 17-20ч; 21-23ч" };
+  assert.equal(parseListing(multiple, now), undefined);
+  const tomorrow = { ...offer, text: "Завтра Красноярск-Кызыл. Выезд 17-20ч; 21-23ч" };
+  assert.ok(parseListing(tomorrow, now));
+});
+
 test("autopost includes short passenger requests without inventing the missing city", () => {
   const examples = [
     "ЕЖЕДНЕВНЫЕ 💯%РЕЙСЫ ПО МАРШРУТУ Минусинск-Абакан-Красноярск и в обратном направлении ⏰7:00 7:30 8:00",

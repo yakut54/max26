@@ -32,6 +32,8 @@ export function listingRoute(text: string) {
     return stops[1] + " → " + stops[0];
   }
   if (/^\s*(?:в|до)\s+$/u.test(between) ||
+      (/^\s*через\s+$/u.test(between) && /\s(?:в|до)\s/u.test(after)) ||
+      (/^\s*❗\s*$/u.test(between) && /❗\s*в\s/u.test(after)) ||
       /^\s*в\s+\d{1,2}:\d{2}\s+до\s+$/u.test(between) ||
       (/^\s+$/u.test(between) && /пассажир/u.test(text)) ||
       (/прилет/u.test(before) && /уехать\s+в/u.test(between)) ||

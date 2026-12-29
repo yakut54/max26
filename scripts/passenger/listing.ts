@@ -41,9 +41,11 @@ export function parseListing(message: Message, now: number, reject?: (reason: st
   const fail = (reason: string) => { reject?.(reason); return undefined; };
   if (message.at === undefined || message.at > now || now - message.at > day)
     return fail("Дата сообщения неизвестна или в будущем");
-  const text = searchText(message.text);
-  if (/https?:|рекламный баннер|подпишитесь/u.test(text)) return fail("Другая тема или реклама");
-  if (/вчера/u.test(text)) return fail("Время выезда прошло");
+  const fullText = searchText(message.text);
+  if (/https?:|рекламный баннер|подпишитесь/u.test(fullText)) return fail("Другая тема или реклама");
+  if (/вчера/u.test(fullText)) return fail("Время выезда прошло");
+  const daily = /ежедневно|ежедневные|выезды из:/u.test(fullText);
+  const text = daily ? fullText : fullText.split(/\s+обратно\s+/u, 1)[0];
   let reason = "";
   const standard = parseTrip({ ...message, text }, now, value => { reason = value; });
   if (standard) return { ...standard, fingerprint: fingerprint(message.text) };
@@ -51,7 +53,6 @@ export function parseListing(message: Message, now: number, reject?: (reason: st
     return fail(reason);
   const route = listingRoute(text);
   if (!route) return fail("Нет двух точек маршрута");
-  const daily = /ежедневно|ежедневные|выезды из:/u.test(text);
   const request = /кто .*едет|нужн[оыа] .*мест|надо уехать|ищу .*машин/u.test(text);
   if (!daily && !request && !/пассажи|попутчик|увезу|выезд|рейс|уеду|еду|аэропорт|места|машина|посылки/u.test(text))
     return fail("Другая тема или реклама");
@@ -61,8 +62,9 @@ export function parseListing(message: Message, now: number, reject?: (reason: st
   const serviceDay = date ?? midnight(message.at);
   const times = departureTimes(text, serviceDay);
   if (!times) return fail("Неверное время выезда");
+  // A dated offer is published as a whole, including its first departure.
+  if (!daily && times.some(time => time <= now)) return fail("Время выезда прошло");
   const future = times.filter(time => time > now).sort((a, b) => a - b);
-  if (times.length && !future.length && !daily) return fail("Время выезда прошло");
   const urgent = /срочно|прямо сейчас|выезд сразу|сразу увезу/u.test(text);
   const minutes = text.match(/через\s+(\d{1,2})\s*мин/u);
   let validUntil = future[0] ?? serviceDay + day;
