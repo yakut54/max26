@@ -37,6 +37,17 @@ export function messageTime(key: string, clock: string, now: number) {
 export function travelDate(text: string, message: Message) {
   if (message.at === undefined) return;
   const base = midnight(message.at);
+  const numeric = text.match(/(?:^|\s)(\d{1,2})\.(0[1-9]|1[0-2])(?:\.(\d{2}|\d{4}))?(?=\s|$|[,!])/u);
+  if (numeric && !/\d{1,2}\.\d{2}\s*-/u.test(text)) {
+    const year = numeric[3] && Number(numeric[3]);
+    for (let i = 0; i <= 7; i++) {
+      const local = new Date(base + i * day + offset);
+      if (local.getUTCDate() === Number(numeric[1]) && local.getUTCMonth() + 1 === Number(numeric[2]) &&
+          (!year || year === local.getUTCFullYear() || year === local.getUTCFullYear() % 100))
+        return base + i * day;
+    }
+    return;
+  }
   const multiple = text.match(/(\d{1,2}(?:\s*,\s*\d{1,2})+)\s+([а-я]+)/u);
   if (multiple && months.includes(multiple[2])) {
     const days = multiple[1].split(",").map(Number);

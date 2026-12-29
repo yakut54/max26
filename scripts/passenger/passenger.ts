@@ -16,6 +16,7 @@ export type Trip = {
   fingerprint: string;
   contact: string | null;
   departures?: number[];
+  validUntil?: number;
 };
 
 export const day = 86400000;
@@ -54,7 +55,16 @@ const reversed = new RegExp(
 );
 const arrow = new RegExp(city + "\\s*(?:→|->)\\s*" + city + "(?![а-я])", "u");
 
-const phoneNumber = /(?:\+?7|8)[\s()-]*(?:\d[\s()-]*){10}(?!\d)/u;
+export const phoneNumber = /(?:\+?7|8)[\s()-]*(?:\d[\s()-]*){10}(?!\d)/u;
+
+export function tripDeadline(trip: Trip) {
+  return trip.validUntil ?? trip.start;
+}
+
+export function tripContact(text: string) {
+  const phone = text.match(phoneNumber)?.[0];
+  return phone ? digest(phone.replace(/\D/g, "").slice(-10)) : null;
+}
 
 export function fingerprint(text: string) {
   return digest(
@@ -150,7 +160,6 @@ export function parseTrip(message: Message, now: number, onReject?:(reason:strin
     if (next <= start) return reject("Неверный порядок выездов");
     departures.push(next);
   }
-  const phone = text.match(phoneNumber)?.[0];
   return {
     key: message.key,
     route: origin + " → " + destination,
@@ -158,7 +167,7 @@ export function parseTrip(message: Message, now: number, onReject?:(reason:strin
     end,
     departures,
     fingerprint: fingerprint(message.text),
-    contact: phone ? digest(phone.replace(/\D/g, "").slice(-10)) : null,
+    contact: tripContact(text),
   };
 }
 
@@ -176,7 +185,6 @@ export function isRepeat(trip: Trip, previous: Trip) {
 }
 
 export const defaultMessageLimit = 25;
-
 export function selectTrip(
   messages: Message[],
   previous: Trip[],

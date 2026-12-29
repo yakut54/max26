@@ -3,7 +3,8 @@ import { sourceTab } from "../max/max-tabs.ts";
 import { readMessages, getImages } from "../max/max-messages.ts";
 import { openChat } from "../max/max-tabs.ts";
 import { readDraft } from "../max/max-editor.ts";
-import { fingerprint, formatListing, isRepeat, parseTrip, defaultMessageLimit } from "../passenger/passenger.ts";
+import { fingerprint, formatListing, isRepeat, defaultMessageLimit } from "../passenger/passenger.ts";
+import { parseListing } from "../passenger/listing.ts";
 import { type Autopost } from "./autopost-model.ts";
 import { type StoredEntry } from "./autopost-store.ts";
 import { LoadingTimeout, waitForContent } from "../max/max-ready.ts";
@@ -43,7 +44,7 @@ export async function findListing(
   const recent = await readMessages(target, "channel", 25);
   for (const message of recent) {
     if (message.text) seen.add(fingerprint(message.text));
-    const trip = parseTrip(message, Date.now());
+    const trip = parseListing(message, Date.now());
     if (trip) known.push(trip);
   }
   for (const source of config.sources.filter((item) => !item.paused)) {
@@ -74,7 +75,7 @@ export async function findListing(
           reject("Не совпадает с черновиком");
           continue;
         }
-        const trip = parseTrip(message, Date.now(), reject);
+        const trip = parseListing(message, Date.now(), reject);
         if (!trip) continue;
         if (
           seen.has(trip.fingerprint) ||

@@ -1,7 +1,7 @@
 import { type BrowserContext, type Page } from "playwright";
 import { readMessages, getImages } from "../max/max-messages.ts";
 import { prepareMessage, confirmMessage } from "../max/max-editor.ts";
-import { fingerprint, type Message, type Trip } from "../passenger/passenger.ts";
+import { fingerprint, tripDeadline, type Message, type Trip } from "../passenger/passenger.ts";
 import { alternatives, dayStart, type Autopost, type PostKind } from "./autopost-model.ts";
 import { pictures, type StoredEntry } from "./autopost-store.ts";
 import { captureLink } from "../post-link.ts";
@@ -119,7 +119,7 @@ export async function prepareAuto(
   return async () => {
     if (
       new URL(page.url()).pathname !== config.target.id ||
-      (material.trip && Date.now() >= material.trip.start)
+      (material.trip && Date.now() >= tripDeadline(material.trip))
     )
       throw Error("Проверьте канал и время выезда.");
     const sentAt = Date.now();

@@ -1,0 +1,77 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseListing } from "../passenger/listing.ts";
+import { isRepeat, tripDeadline } from "../passenger/passenger.ts";
+
+const now = Date.parse("2026-12-29T20:20:00+07:00");
+const message = (text: string) => ({ key: "1", at: now, text, forwarded: false });
+
+test("autopost accepts passenger requests and schedules with clear routes", () => {
+  const examples = [
+    "Кто завтра едет с Абакана в Саяногорск вечером?",
+    "Кто завтра в 13:00 едет с Абакана до Красноярска Аэропорт Надо 2 места",
+    "ЕЖЕДНЕВНО ❗ Минусинск-Абакан-Красноярск ⏰ 8.30 Красноярск-Абакан-Минусинск ⏰ 16.00",
+    "ВОДИТЕЛЬ Завтра утром в 05:00-05:30 еду с Минусинска-Абакана до Красноярска. Возьму попутчиков. Обратно после 14:00.",
+    "Ежедневно Абакан-Шира-Томск в 8:30 Томск-Шира-Абакан в 8:30",
+    "Выезды из: ➡ Минусинска 06:30; 8:00 ➡Абакана 07:00; 8:30 ➡ Красноярска 11:30; 22:30",
+    "Ежедневные рейсы САЯНОГОРСК / Бея / Черёмушки ⮂ КРАСНОЯРСК - из САЯНОГОРСКА - 8:00, 22:00",
+    "Есть кто завтра едет с Красноярска до Абакана 30.12 с утра часов с 9 нужно одно место и багаж",
+    "Добрый вечер! 1 января прилет в 17:25 Емельяново, надо уехать в Абакан 2 человека",
+    "Минусинск-Емельянова аэропорт завтра,",
+  ];
+  for (const text of examples) assert.ok(parseListing(message(text), now), text);
+  assert.equal(parseListing(message(examples[8]), now)?.route, "Емельяново → Абакан");
+});
+
+test("autopost reads numeric dates, stop names, arrows and driver offers", () => {
+  const examples = [
+    ["30.12 Нужны пассажиры из Абакана в Кызыл, выезд 16-18.", 16],
+    ["30.12 с утра нужны пассажиры из Абакана в Кызыл, выезд 7-8 часов", 7],
+    ["Завтра 30-го Увезу из Кызыла в Абакан доставлю посылки Выезд 14:00ч Осталось 2 место", 14],
+    ["Завтра 30-го нужны пассажиры из Красноярска в Кызыл. Выезд с ПЛАНЕТЫ 12-14ч", 12],
+    ["Завтра 30-го Декабря увезем пассажиров ИЗ Красноярска ➡️ В Кызыл ➡️ Выезд 17:30.", 17.5],
+  ] as const;
+  for (const [text, hour] of examples) {
+    const trip = parseListing(message(text), now);
+    assert.ok(trip, text);
+    assert.equal(tripDeadline(trip), Date.parse("2026-12-30T00:00:00+07:00") + hour * 3600000);
+    assert.equal(parseListing(message(text), tripDeadline(trip)), undefined);
+  }
+});
+
+test("autopost still rejects expired, incomplete and repeated offers", () => {
+  for (const text of [
+    "Завтра в 13:00 нужны пассажиры",
+    "Кызыл, Абакан, есть места",
+    "Сегодня в 13:00 кто едет из Абакана в Кызыл?",
+    "Вчера из Кызыла в Абакан нужны пассажиры",
+    "Кто завтра едет из Кызыла в Абакан? https://max.ru/join/test",
+  ]) assert.equal(parseListing(message(text), now), undefined, text);
+  const text = "Кто завтра едет из Кызыла в Абакан вечером?";
+  const first = parseListing(message(text), now)!;
+  const copy = parseListing({ ...message(text), key: "2" }, now)!;
+  assert.ok(isRepeat(copy, first));
+  assert.equal(parseListing(message(text), now + 86400001), undefined);
+});
+
+test("autopost includes short passenger requests without inventing the missing city", () => {
+  const examples = [
+    "ЕЖЕДНЕВНЫЕ 💯%РЕЙСЫ ПО МАРШРУТУ Минусинск-Абакан-Красноярск и в обратном направлении ⏰7:00 7:30 8:00",
+    "Водитель. Выезжаю 30.12.26 выезд с Абакана в 3:00 до Красноярска. Есть 4 места",
+    "Минусинск-Емельянова аэропорт завтра,",
+    "Добрый вечер! 1 января прилет в 17:25 Емельяново, надо уехать в Абакан 2 человека",
+    "Есть кто завтра едет с Красноярска до Абакана 30.12 с утра часов с 9 нужно одно место и багаж",
+    "Ежедневно Абакан-Шира-Томск в 8:30 Томск-Шира-Абакан в 8:30",
+    "ЗАВТРА УТРОМ УВЕЗУ С АБАКАНА В КЫЗЫЛ НА МИКРОАВТОБУСЕ ФОРД 2000Р.",
+    "Завтра с утра часов 6-5 утра едет 1 пассажи с Минусинска до Кызыла",
+    "Из Абакана Кызыл Нужны Пассажиры Выезд",
+    "Абакана Кызыл Нужны Пассажиры Выезд",
+    "Черногорск 2 пассажира 23:00",
+    "Увезу из Абакана в Кызыл Передам посылки",
+    "В Абакан 1пассажир срочно 1500₽",
+  ];
+  for (const text of examples) assert.ok(parseListing(message(text), now), text);
+  assert.equal(parseListing(message(examples[10]), now)?.route, "Черногорск");
+  assert.equal(parseListing(message(examples[12]), now + 30 * 60000), undefined);
+  assert.equal(parseListing(message(examples[1]), now)?.start, Date.parse("2026-12-30T03:00:00+07:00"));
+});

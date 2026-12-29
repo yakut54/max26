@@ -1,4 +1,5 @@
 import type { Page } from "playwright";
+import { tripDeadline } from "../passenger/passenger.ts";
 import { catalog } from "../db/catalog.ts";
 import { autoProgress, autoTiming, accountInterval, interval, kindLabels, type AutoAttempt, type Autopost } from "./autopost-model.ts";
 import { logEvent } from "../events/event-store.ts";
@@ -108,7 +109,7 @@ export function createAutopost(page:Page,state:State,account:string,
         const at=Date.now();
         const allowed=autoTiming(config,progress,at,dual.nextAt);
         if(latest?.revision!==revision || await pauseRequested("all") ||
-            !allowed.due || allowed.kind!==timing.kind || (post.trip && post.trip.start<=at))
+            !allowed.due || allowed.kind!==timing.kind || (post.trip && tripDeadline(post.trip)<=at))
           throw Error("Проверьте черновик. Время публикации или настройки изменились.");
         stage = "Запись в журнал";
         const id=await reserveAuto(config,{
