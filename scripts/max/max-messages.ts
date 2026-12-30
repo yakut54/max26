@@ -41,6 +41,7 @@ export async function readMessages(page: Page, incoming: boolean|"channel", limi
               images: Array.from(
                 el.querySelectorAll<HTMLImageElement>("button.tile img"),
               ).map((img) => img.currentSrc || img.src),
+              photoCount: el.querySelectorAll("button.tile").length,
               clock:
                 el.querySelector(
                   '[data-message-double-click-ignore] span[role="button"]',
@@ -57,13 +58,14 @@ export async function readMessages(page: Page, incoming: boolean|"channel", limi
     );
   const now = Date.now();
   return messages
-    .filter((m) => m.match && (m.text || m.images.length))
+    .filter((m) => m.match && (m.text || m.photoCount))
     .map((m) => ({
       key: m.key,
       text: normalizeLineBreaks(m.text),
       links: m.links,
       forwarded: m.forwarded,
       images: m.images,
+      photoCount: m.photoCount,
       at:
         messageTime(m.key, m.clock, now) ??
         (/^-\d{13}$/.test(m.key) ? -Number(m.key) : undefined),

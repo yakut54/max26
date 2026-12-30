@@ -7,6 +7,7 @@ export type Message = {
   at?: number;
   forwarded: boolean;
   images?: string[];
+  photoCount?: number;
   links?: { text: string; href: string }[];
 };
 export type Trip = {
@@ -183,7 +184,6 @@ export function isRepeat(trip: Trip, previous: Trip) {
     return trip.contact === previous.contact;
   return trip.start <= previous.end && previous.start <= trip.end;
 }
-
 export const defaultMessageLimit = 25;
 export function selectTrip(
   messages: Message[],
@@ -193,7 +193,7 @@ export function selectTrip(
   limit = defaultMessageLimit,
 ) {
   for (const message of messages.slice(-limit).reverse()) {
-    if (requireImage && !message.images?.length) continue;
+    if (requireImage && !(message.photoCount ?? message.images?.length)) continue;
     const trip = parseTrip(message, now);
     if (trip && !previous.some((item) => isRepeat(trip, item))) return trip;
   }

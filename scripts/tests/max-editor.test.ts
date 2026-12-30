@@ -46,11 +46,12 @@ test("a repost preserves the clickable label and confirms the exact destination"
     'Условия подачи рекламы <br>уточняйте у <a href="https://max.ru/u/example">администратора</a> канала');
   const post = { key: "source", text, links, forwarded: false, images: ["banner"] };
   const receipt = { ...post, key: "copy" };
-  const match = (copy: typeof receipt) => matchingMessage([copy], post, new Set());
+  const match = (copy: typeof receipt & {photoCount?:number}) => matchingMessage([copy], post, new Set());
   assert.equal(match(receipt), "copy");
   assert.equal(match({ ...receipt, links: [] }), undefined);
   assert.equal(match({ ...receipt, links: [{ ...links[0], href: "https://max.ru/u/other" }] }), undefined);
   assert.equal(match({ ...receipt, images: [] }), undefined);
+  assert.equal(match({ ...receipt, photoCount: 2 }), undefined);
 });
 
 test("repost markup escapes text and rejects unsafe or ambiguous links", () => {

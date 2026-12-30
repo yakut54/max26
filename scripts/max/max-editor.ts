@@ -148,7 +148,8 @@ export function matchingMessage(messages:Message[], message:Message, oldKeys:Set
     (sentAt===undefined || m.at!==undefined && m.at>=sentAt) &&
     normalize(m.text)===normalize(message.text) &&
     (!message.links?.length || sameLinks(message.links, m.links ?? [])) &&
-    m.images?.length===(message.images?.length??0));
+    m.images?.length===(message.images?.length??0) &&
+    (m.photoCount??m.images?.length)===(message.images?.length??0));
   return matches.length===1 ? matches[0].key : undefined;
 }
 

@@ -8,18 +8,19 @@ import { parseListing, publishableListing } from "../passenger/listing.ts";
 import { type AutoEntry, type Autopost, type Source } from "./autopost-model.ts";
 import { type StoredEntry } from "./autopost-store.ts";
 import { LoadingTimeout, waitForContent } from "../max/max-ready.ts";
-import { waitForMedia, type MessageMedia } from "../max/message-media.ts";
+import { loadListingMedia, type MessageMedia } from "../max/message-media.ts";
 import { originalMessageUrl } from "../max/post-ref.ts";
 import { logEvent } from "../events/event-store.ts";
 import { errorLabel } from "../events/event-model.ts";
 import { targetPage } from "./autopost-target.ts";
 import { unmatchedDraft } from "./draft-recovery.ts";
 
-async function listingMedia(page: Page, key: string): Promise<MessageMedia | {state:"timeout"}> {
+async function listingMedia(page: Page, key: string, count:number): Promise<MessageMedia | {state:"timeout"}> {
   try {
-    return await waitForMedia(page, key, 1500);
+    return await loadListingMedia(page, key, count);
   } catch (error) {
-    if (error instanceof LoadingTimeout) return { state: "timeout" };
+    if (error instanceof LoadingTimeout || error instanceof Error &&
+      (error.name==="TimeoutError" || error.message==="Число вложений изменилось.")) return { state: "timeout" };
     throw error;
   }
 }
@@ -92,7 +93,7 @@ export async function findListing(
           reject("Повтор");
           continue;
         }
-        const media = await listingMedia(page, message.key);
+        const media = await listingMedia(page, message.key, message.photoCount??0);
         if (media.state !== "ready") {
           reject(
             media.state === "unsupported"
