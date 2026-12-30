@@ -88,7 +88,17 @@ test("a future return does not revive an expired departure", () => {
   assert.ok(parseListing(tomorrow, now));
 });
 
-test("autopost includes short passenger requests without inventing the missing city", () => {
+test("autopost rejects a missing origin or destination even with a phone", () => {
+  for (const text of ["Пассажир в Абакан", "Пассажир из Кызыла", "Черногорск 2 пассажира 23:00",
+    "В Абакан 1пассажир срочно 1500₽", "Пассажир в Абакан, встреча в Абакане", "Из Кызыла в Кызыл пассажир"]) {
+    const reasons:string[]=[];
+    assert.equal(publishableListing(message(text+" 89230000000"), now, reason=>reasons.push(reason)), undefined);
+    assert.deepEqual(reasons, ["Нет двух точек маршрута"]);
+  }
+  assert.ok(publishableListing(message("Пассажир в Абакан из Кызыла 89230000000"), now));
+});
+
+test("autopost includes short passenger requests with two distinct stops", () => {
   const examples = [
     "Ежедневно Минусинск-Абакан-Красноярск и в обратном направлении ⏰7:00",
     "Водитель. Выезжаю 30.12.26 выезд с Абакана в 3:00 до Красноярска. Есть 4 места",
@@ -100,12 +110,11 @@ test("autopost includes short passenger requests without inventing the missing c
     "Завтра с утра часов 6-5 утра едет 1 пассажи с Минусинска до Кызыла",
     "Из Абакана Кызыл Нужны Пассажиры Выезд",
     "Абакана Кызыл Нужны Пассажиры Выезд",
-    "Черногорск 2 пассажира 23:00",
     "Увезу из Абакана в Кызыл Передам посылки",
-    "В Абакан 1пассажир срочно 1500₽",
   ];
   for (const text of examples) assert.ok(parseListing(message(text), now), text);
-  assert.equal(parseListing(message(examples[10]), now)?.route, "Черногорск");
-  assert.equal(parseListing(message(examples[12]), now + 30 * 60000), undefined);
+  const urgent=message("Из Кызыла в Абакан 1 пассажир срочно 1500₽");
+  assert.ok(parseListing(urgent, now));
+  assert.equal(parseListing(urgent, now + 30 * 60000), undefined);
   assert.equal(parseListing(message(examples[1]), now)?.start, Date.parse("2026-12-30T03:00:00+07:00"));
 });

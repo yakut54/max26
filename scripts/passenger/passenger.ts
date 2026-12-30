@@ -99,7 +99,7 @@ export function parseTrip(message: Message, now: number, onReject?:(reason:strin
     return reject("Другая тема или реклама");
   const direct = text.match(direction) ?? text.match(arrow);
   const route = direct ?? text.match(reversed);
-  if (!route || route[1] === route[2]) return reject("Нет двух точек маршрута");
+  if (!route || cities[route[1]] === cities[route[2]]) return reject("Нет двух точек маршрута");
   const extra =
     direct &&
     text

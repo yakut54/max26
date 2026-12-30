@@ -18,11 +18,7 @@ function name(word: string) {
 export function listingRoute(text: string) {
   const parts = [...text.matchAll(new RegExp(place, "gu"))];
   const stops = parts.map(part => name(part[0]));
-  if (!parts.length) return;
-  if (new Set(stops).size === 1) {
-    if (/пассажир|попутчик/u.test(text)) return stops[0];
-    return;
-  }
+  if (new Set(stops).size < 2) return;
   const first = parts[0];
   const second = parts[1];
   const before = text.slice(0, first.index);
