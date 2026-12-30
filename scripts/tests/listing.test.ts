@@ -6,6 +6,25 @@ import { isRepeat, tripDeadline } from "../passenger/passenger.ts";
 const now = Date.parse("2026-12-29T20:20:00+07:00");
 const message = (text: string) => ({ key: "1", at: now, text, forwarded: false });
 
+test("before 04:00 local time tomorrow means the coming morning unless a date is specified", () => {
+  const at = Date.parse("2026-12-31T02:20:08+07:00");
+  const published = Date.parse("2026-12-31T06:26:42+07:00");
+  const today = Date.parse("2026-12-31T00:00:00+07:00");
+  const tomorrow = Date.parse("2027-01-01T00:00:00+07:00");
+  const post = { ...message("Завтра Утром!!!увезу пассажиров Из Кызыла В Абакан 2000тр\nтел 89230000000"), at };
+  assert.equal(publishableListing(post,published)?.start,today);
+  assert.equal(publishableListing({...post,at:today+4*3600000-1},published)?.start,today);
+  assert.equal(publishableListing({...post,at:today+4*3600000},published)?.start,tomorrow);
+  assert.equal(publishableListing({...post,forwarded:true},published),undefined);
+  for (const date of ["1 января","01.01.2027","1-го"]) {
+    const text = post.text.replace("Завтра","Завтра "+date);
+    assert.equal(publishableListing({...post,text},published)?.start,tomorrow);
+  }
+  const text = "Завтра утром в 6:00 нужны пассажиры из Кызыла в Абакан 89230000000";
+  assert.equal(publishableListing({...post,text},published),undefined);
+  assert.equal(publishableListing({...post,text},at)?.start,today+6*3600000);
+});
+
 test("autopost requires a phone in the visible text, even for a valid trip",()=>{
   const route="Завтра еду из Кызыла в Абакан, возьму пассажиров";
   const reasons:string[]=[];

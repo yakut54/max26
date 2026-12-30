@@ -63,6 +63,7 @@ export function travelDate(text: string, message: Message) {
     return;
   }
   const relative = text.match(/послезавтра|завтра|сегодня/u)?.[0];
+  const overnight = relative === "завтра" && message.at - base < 4 * 3600000;
   const days = relative === "послезавтра" ? 2 : relative === "завтра" ? 1 : 0;
   const explicit = text.match(
     /(?:^|\s)(\d{1,2})(?:-?(?:го|ое|ого|е))?(?:\s+)(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)/u,
@@ -71,7 +72,7 @@ export function travelDate(text: string, message: Message) {
     explicit?.[1] ??
     text.match(/(?:^|\s)(\d{1,2})-?(?:го|ое|ого|е)(?![а-я])/u)?.[1];
   if (!number && (!relative || message.forwarded)) return;
-  const date = base + days * day;
+  const date = base + (overnight && !number ? 0 : days) * day;
   if (number) {
     const match = (time: number) => {
       const local = new Date(time + offset);
@@ -80,6 +81,7 @@ export function travelDate(text: string, message: Message) {
         (!explicit || local.getUTCMonth() === months.indexOf(explicit[2]))
       );
     };
+    if (overnight && match(base)) return base;
     if (relative) return match(date) ? date : undefined;
     for (let i = 0; i <= 7; i++)
       if (match(base + i * day)) return base + i * day;
