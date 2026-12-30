@@ -5,7 +5,7 @@ import { servicePage, emptyEditor } from "../max/max-tabs.ts";
 import { type Message } from "../passenger/passenger.ts";
 import { channel } from "./autopost-model.ts";
 import { LoadingTimeout, waitForContent } from "../max/max-ready.ts";
-import { waitForMedia } from "../max/message-media.ts";
+import { loadListingMedia } from "../max/message-media.ts";
 import { copyPostLink } from "../post-link.ts";
 import { type Material } from "./autopost-max.ts";
 import { readLinks, sameLinks } from "../max/message-links.ts";
@@ -49,6 +49,7 @@ async function openPost(page: Page, url: string, tag: string) {
   await link.waitFor();
   const description = page.locator(".card .description");
   const caption = (await description.innerText()).trim();
+  const advertised = await description.locator("img.attachmentThumb").count();
   const links = await description.locator("a[href]").evaluateAll(readLinks);
   await link.click();
   await page.waitForURL("https://web.max.ru" + channel);
@@ -60,7 +61,9 @@ async function openPost(page: Page, url: string, tag: string) {
   const rowKey = await resolvePostKey(url, messages, caption, (key) =>
     copyPostLink(page, { chatId: channel, key }, true),
   );
-  return { rowKey, links };
+  const photos = messages.find(item => item.key === rowKey)?.photoCount ?? 0;
+  if (photos < advertised) throw new LoadingTimeout("MAX показал только часть фото.");
+  return { rowKey, links, photos };
 }
 
 export async function readPost(
@@ -88,12 +91,12 @@ export async function readPost(
       window.name = name;
     }, tag);
     page.setDefaultTimeout(8000);
-    const { rowKey, links } = await openPost(page, url, tag);
+    const { rowKey, links, photos } = await openPost(page, url, tag);
     const row = page.locator('main [data-window-chat-key="' + rowKey + '"]');
     await row.waitFor();
     if (new URL(page.url()).pathname !== channel || (await row.count()) !== 1)
       throw Error("MAX открыл другой пост.");
-    const media = await waitForMedia(page, rowKey, 500);
+    const media = await loadListingMedia(page, rowKey, photos);
     if (media.state === "unsupported")
       throw Error(
         "В исходном посте есть видео или аудио. Поддерживаются только фотографии.",
@@ -110,6 +113,13 @@ export async function readPost(
         media.images.some((src,index)=>src!==message.images?.[index]))
       throw new LoadingTimeout("MAX не завершил загрузку фотографий поста.");
     const images = await getImages(page, message);
+    await page.evaluate(async photos => {
+      for (const photo of photos) {
+        const data = Uint8Array.from(atob(photo.data), char => char.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([data], {type:photo.type}));
+        bitmap.close();
+      }
+    }, images);
     const material: Material = {
       kind: greeting ? "greeting" : "link",
       source: url,

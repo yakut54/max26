@@ -1,9 +1,9 @@
 import type { BrowserContext, Page } from "playwright";
 import { chatTab } from "../max/max-tabs.ts";
-import { changedDraft, readDraft } from "../max/max-editor.ts";
+import { changedDraft, editorText, readDraft } from "../max/max-editor.ts";
 import { waitForDom } from "../max/dom-events.ts";
 import { changedLinks, readLinks, sameLinks } from "../max/message-links.ts";
-import type { Material } from "./autopost-max.ts";
+import type { Preparation } from "./preparation.ts";
 
 export const attachmentDraft = "В канале есть черновик с вложением. Проверьте его в MAX.";
 export const textDraft = "В канале есть текстовый черновик. Проверьте его в MAX.";
@@ -42,44 +42,51 @@ export async function waitForClearEditor(context: BrowserContext, targetId: stri
   },{quiet:250,timeout});
 }
 
-// Only undo a paste made in the empty service editor during this attempt.
-export async function discardOwnDraft(page:Page, targetId:string, post:Material) {
+export function matchingDraft(expected: Preparation, text: string, links: Preparation["links"], photos: string[]) {
+  if (!text && !photos.length) return false;
+  if (text && editorText(text) !== editorText(expected.text)) return false;
+  if (!sameLinks(text ? expected.links : [],links)) return false;
+  return photos.every((hash,index) => hash === expected.photos[index]);
+}
+
+export async function discardOwnDraft(page:Page, targetId:string, expected:Preparation) {
   if (await channelPage(page.context(),targetId)!==page) return false;
   const main=page.getByRole("main");
   const box=main.getByRole("textbox");
   const attachments=main.getByRole("button",{name:"Delete attachment",exact:true});
   const draft=await readDraft(page);
-  const content=(text:string)=>text.replace(/\s+/gu,"");
-  if(!draft && !post.images.length) return false;
-  if(draft && content(draft)!==content(post.message.text)) return false;
-  if(await attachments.count()!==post.images.length) return false;
-  const links=await box.locator("a[href]").evaluateAll(readLinks);
-  if(draft && !sameLinks(post.message.links??[],links)) return false;
-  const matches=await attachments.evaluateAll(async (buttons,images)=>{
-    for(const [i,button] of buttons.entries()){
-      const img=button.parentElement?.querySelector("img");
-      if(!img || !img.src.startsWith("blob:")) return false;
-      await img.decode();
-      const blob=await (await fetch(img.src)).blob();
-      const data=await new Promise<string>((resolve,reject)=>{
-        const reader=new FileReader();
-        reader.onload=()=>resolve(String(reader.result).split(",")[1]);
-        reader.onerror=()=>reject(reader.error);
-        reader.readAsDataURL(blob);
-      });
-      if(data!==images[i].data || !img.isConnected) return false;
-    }
-    return true;
-  },post.images);
-  if(!matches || await channelPage(page.context(),targetId)!==page || await readDraft(page)!==draft) return false;
-  for(let i=post.images.length-1;i>=0;i--){
-    if(await attachments.count()!==i+1 || await readDraft(page)!==draft) return false;
+  const readState = async () => {
+    if (await channelPage(page.context(),targetId)!==page || await readDraft(page)!==draft) return;
+    if (await main.locator('[aria-busy="true"],[role="progressbar"]').count()) return;
+    const links=await box.locator("a[href]").evaluateAll(readLinks);
+    const hashes=await attachments.evaluateAll(async buttons => {
+      const result: string[] = [];
+      for(const button of buttons){
+        const img=button.parentElement?.querySelector("img");
+        if(!img || !img.src.startsWith("blob:")) return;
+        const src=img.src;
+        await img.decode();
+        const bytes=await (await fetch(src)).arrayBuffer();
+        const digest=await crypto.subtle.digest("SHA-256",bytes);
+        if(!img.isConnected || img.src!==src) return;
+        result.push(Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join(""));
+      }
+      return result;
+    });
+    if(!hashes || !matchingDraft(expected,draft,links,hashes)) return;
+    if(await readDraft(page)===draft && await attachments.count()===hashes.length) return hashes.length;
+  };
+  const count=await waitForDom(main,readState,{quiet:300,timeout:3000});
+  for(let i=count-1;i>=0;i--){
+    if(await readState()!==i+1) return false;
     await attachments.nth(i).click({timeout:1000});
+    await waitForDom(main,async()=>await attachments.count()===i ? true : undefined,{timeout:2000});
   }
-  if(draft && await readDraft(page)===draft && await attachments.count()===0){
+  if(draft){
+    if(await readState()!==0) return false;
     await box.press("ControlOrMeta+a");
-    if(await readDraft(page)!==draft) return false;
+    if(await readState()!==0) return false;
     await box.press("Backspace");
   }
-  return await waitForClearEditor(page.context(),targetId,2500);
+  return waitForClearEditor(page.context(),targetId,2500);
 }

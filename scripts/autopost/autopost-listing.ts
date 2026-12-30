@@ -110,9 +110,9 @@ export async function findListing(
           ...message,
           images: media.images,
         }).catch(error => {
-          if (!(error instanceof Error) || !["Источник изображения не подтверждён.",
-            "MAX не вернул изображение объявления."].includes(error.message)) throw error;
-          reject(error.message);
+          if (page.isClosed()) throw error;
+          reject(error instanceof Error && error.message.startsWith("Источник изображения")
+            ? error.message : "Не удалось скачать фото");
           return undefined;
         });
         if (!images) continue;

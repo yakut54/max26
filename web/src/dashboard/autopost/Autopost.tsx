@@ -120,7 +120,7 @@ export function AutopostPanel({report,now,online}:Props) {
           {item.banner && <Link href={item.banner} target="_blank" rel="noreferrer">Здесь могла бы быть ваша реклама · 14:02 по Новосибирску</Link>}
           <small>Ежедневные посты выходят вне расписания цикла. Общая пауза останавливает все посты.</small>
         </Card>
-        <ScheduledPosts posts={item.scheduled} entries={auto.entries} now={now} revision={config.revision} admin={admin}
+        <ScheduledPosts paused={item.status==="paused"} posts={item.scheduled} retries={auto.progress.paidRetries} entries={auto.entries} now={now} revision={config.revision} admin={admin}
           disabled={!online||!!draft||auto.busy||!!pending||waiting||admin.busy}/>
       </Stack>
       <Stack>

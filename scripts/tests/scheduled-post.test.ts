@@ -33,11 +33,11 @@ test("seven fixed posts cross the year boundary without advancing the cycle",()=
   }
 });
 
-test("an expired time does not trigger a late post after a restart",()=>{
+test("a restart keeps delayed posts in the queue until the end of their local day",()=>{
   const auto={...config,scheduled};
   const progress=autoProgress([]);
-  assert.notEqual(autoTiming(auto,progress,times[0]+60000,0).kind,"scheduled");
-  assert.notEqual(autoTiming(auto,progress,times.at(-1)!+60000,0).kind,"scheduled");
+  assert.equal(autoTiming(auto,progress,times[0]+60000,0).kind,"scheduled");
+  assert.equal(autoTiming(auto,progress,times.at(-1)!+60000,0).kind,"scheduled");
 });
 
 test("daily posts repeat at local time and coexist with one-time posts",()=>{
@@ -50,7 +50,7 @@ test("daily posts repeat at local time and coexist with one-time posts",()=>{
   const next=upcomingPosts(auto.scheduled,first+86400000);
   assert.equal(next.find(post=>post.daily)?.at,first+86400000);
   const after=upcomingPosts(auto.scheduled,times.at(-1)!+60000);
-  assert.deepEqual(after.map(post=>post.at),[first+2*86400000,first+2*86400000+6*3600000]);
+  assert.deepEqual(after.map(post=>post.at),[times.at(-1),first+2*86400000,first+2*86400000+6*3600000]);
   assert.throws(()=>changeScheduledPosts(auto,op,times[0]-86400000));
   assert.throws(()=>changeScheduledPosts(auto,{...op,times:[first+86400000],daily:false},times[0]));
   assert.throws(()=>changeScheduledPosts(auto,{...op,times:[times[0]+(4*60+2)*60000]},times[0]));

@@ -66,7 +66,7 @@ export async function apply(op:Operation){
     chatId:typeof op.chat?.id==="string"&&/^\/-\d+$/.test(op.chat.id)?op.chat.id:undefined,
   };
   try{
-    const result=await (["autopostSettings","autopostStart","autopostPreview","autopostCheck","autopostSchedule","autopostRemoveSchedule"].includes(op.action)
+    const result=await (["autopostConfirm","autopostCancel","autopostSettings","autopostStart","autopostPreview","autopostCheck","autopostSchedule","autopostRemoveSchedule"].includes(op.action)
       ? withAutopostLock(()=>applyOperation(op)) : applyOperation(op));
     const detail=op.action==="autopostSettings" && op.cycle ? "Цикл · "+op.cycle.length+" · "+(op.periodHours??1)+" ч · "+
       op.cycle.map((kind,i)=>(i+1)+" "+kindLabels[kind]).join(" · ") :

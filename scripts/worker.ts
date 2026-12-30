@@ -65,7 +65,7 @@ async function canResumeAfterBrowserClose(current:State,config:Config) {
   const auto=(await catalog())?.autopost;
   if(!auto) return false;
   const pending=(await autoHistory(auto)).find(entry=>entry.state==="pending");
-  return pending ? !!pending.review : !current.autopost?.busy;
+  return pending ? !!(pending.review || pending.preparation) : !current.autopost?.busy;
 }
 
 async function supervise(config:Config) {

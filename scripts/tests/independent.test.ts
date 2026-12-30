@@ -162,3 +162,24 @@ test("third campaign shares the 10 gap without counting other campaigns as incom
   assert.equal(queue(dual,3).checks["/-1"].count,25);
   assert.equal(checkCounts(dual,"/-1",3,[...rows,row("26")],2).reason,"ready");
 });
+
+test("a mailing cannot take the account if its preparation reaches a paid reservation",async()=>{
+  const {adapter,config,clock,sent,run}=fixture();
+  config.autopost={...initialAutopost(),status:"active",scheduled:[{url:"paid",at:61000}]};
+  adapter.prepare=async()=>{
+    await clock.wait(2000);
+    return {reason:"ready",count:25,shared:10};
+  };
+  await run(5000);
+  assert.deepEqual(sent,[]);
+});
+
+test("paid work runs before chat reviews or mailing preparation",async()=>{
+  const {adapter,config,state,run}=fixture();
+  config.autopost={...initialAutopost(),status:"active",scheduled:[{url:"paid",at:0}]};
+  state.reviews={"/-1":{campaign:1,at:0,version:"a"}};
+  adapter.autopost=async()=>true;
+  adapter.review=async()=>assert.fail("Unexpected review");
+  adapter.prepare=async()=>assert.fail("Unexpected mailing");
+  await run(1000);
+});

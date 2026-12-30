@@ -1,3 +1,4 @@
+import { outstanding, paidTiming, splitSchedule, type RetryTimes } from "./paid-queue.ts";
 import { scheduleState, type Schedule } from "../admin/admin-model.ts";
 
 export type Kind = "listing" | "image" | "link";
@@ -5,10 +6,8 @@ export type PostKind = Kind | "greeting" | "banner" | "scheduled";
 export type ScheduledPost = { url: string; at: number; daily?: boolean };
 export type PostPreview = { text:string; thumbnails:string[] };
 export type Source = {
-  id: string;
-  name: string;
-  paused?: boolean;
-  limit?: number;
+  id: string; name: string;
+  paused?: boolean; limit?: number;
 };
 export type Autopost = Schedule & {
   target: Source;
@@ -75,6 +74,8 @@ export type AutoProgress = {
   bannerDay?: number;
   pending?: AutoEntry;
   error?: string;
+  paidRetries?: RetryTimes;
+  occupied?: number[];
 };
 export type AutoAttempt = {
   at: number;
@@ -122,25 +123,20 @@ export function completedPositions(entries: AutoEntry[], current: number) {
 const processed = (entry:AutoEntry) => entry.state==="confirmed" || entry.state==="unconfirmed";
 export function autoProgress(entries: AutoEntry[], length = 10, periodHours = 1): AutoProgress {
   const last = entries.find((e) => processed(e) && e.slot !== null);
-  const greeting = entries.find(
-    (e) => processed(e) && e.kind === "greeting",
-  );
+  const greeting = entries.find(e => processed(e) && e.kind === "greeting");
   const banner = entries.find((e) => processed(e) && e.kind === "banner");
   return {
     slot: last ? (last.slot! + 1 < length ? last.slot! + 1 : 0) : 0,
     nextAt: last ? last.at + cycleInterval(length, periodHours) : 0,
     greetingDay: greeting && dayStart(greeting.plannedAt),
     bannerDay: banner && dayStart(banner.plannedAt),
+    occupied: outstanding(entries),
     pending: entries.find((e) => e.state === "pending"),
   };
 }
 
 export function upcomingPosts(posts: ScheduledPost[] | undefined, now: number) {
-  return (posts ?? []).map(post => {
-    if (!post.daily || now < post.at + accountInterval) return post;
-    const days = Math.floor((now - post.at - accountInterval) / 86400000) + 1;
-    return { ...post, at: post.at + days * 86400000 };
-  }).filter(post => post.at + accountInterval > now).sort((a,b) => a.at - b.at);
+  return splitSchedule(posts, dayStart(now)).queue;
 }
 
 export function autoTiming(
@@ -169,19 +165,23 @@ export function autoTiming(
     : window.next === undefined
       ? Infinity
       : Math.max(window.next, progress.nextAt, accountReady);
-  const scheduled = upcomingPosts(config.scheduled, now)[0];
-  const fixed = Math.min(greeting, banner, scheduled?.at ?? Infinity);
+  const queue = upcomingPosts(config.scheduled, now).filter(post => !progress.occupied?.includes(post.at));
+  const paid = paidTiming(queue, now, progress.paidRetries);
+  const priority = paid?.priority ?? false;
+  const fixed = priority ? paid!.ready : Math.min(greeting, banner, paid?.ready ?? Infinity);
   const reserve = fixed - accountInterval;
-  const fixedFirst = ordinary >= reserve;
+  const fixedFirst = priority || ordinary >= reserve;
   const kind: PostKind = !fixedFirst ? config.cycle[progress.slot] :
-    fixed === greeting ? "greeting" : fixed === banner ? "banner" : "scheduled";
+    priority ? "scheduled" : fixed === greeting ? "greeting" : fixed === banner ? "banner" : "scheduled";
+  const scheduled = kind === "scheduled" ? paid?.post : undefined;
   const nextAt = fixedFirst ? Math.max(fixed, accountReady) : ordinary;
   return {
+    priority,
     greeting,
     banner,
     scheduled: kind === "scheduled" ? scheduled : undefined,
-    plannedAt: fixedFirst ? fixed : nextAt,
-    reserved: now >= reserve && now < fixed,
+    plannedAt: scheduled?.at ?? (fixedFirst ? fixed : nextAt),
+    reserved: priority ? now < nextAt : now >= reserve && now < fixed,
     nextAt,
     kind,
     due:

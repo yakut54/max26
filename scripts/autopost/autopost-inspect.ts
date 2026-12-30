@@ -124,6 +124,7 @@ export async function inspectAutoInput(
   kind: "link" | "source",
   input: string,
   account: string,
+  capture?: (post:Material) => void,
 ) {
   const url = kind === "source" ? maxUrl(input) : input.trim();
   if (kind === "link") postKey(url);
@@ -145,6 +146,7 @@ export async function inspectAutoInput(
           await savePreview(url, preview);
         },
       );
+      capture?.(post);
       return { url, text: post.message.text, photoCount: post.images.length };
     }
     const page = await context.newPage();

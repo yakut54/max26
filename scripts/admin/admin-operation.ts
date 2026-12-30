@@ -1,3 +1,5 @@
+import { paidCopy, savePaidSchedule } from "../autopost/paid-material.ts";
+import type { Material } from "../autopost/autopost-max.ts";
 import { catalog, db, saveCampaign, deleteArchivedCampaign, saveCatalog, validateCampaign, validateSchedule, workspace } from "../db/catalog.ts";
 import { nextCampaignId } from "./admin-model.ts";
 import type { Mailing } from "./admin-model.ts";
@@ -26,6 +28,12 @@ export async function applyOperation(op:Operation){
     if(op.action==="autopostSchedule" || op.action==="autopostRemoveSchedule"){
       if((await autoHistory(auto)).some(e=>e.state==="pending")) throw Error("Сначала сверьте последнюю публикацию.");
       changeScheduledPosts(auto,op,Date.now());
+      let material: Material | undefined;
+      if (op.action === "autopostSchedule" && op.url && !await paidCopy(auto.target.id,op.url)) {
+        await inspectAutoInput("link",op.url,config.account,post => { material = post; });
+        if (!material) throw Error("Не удалось сохранить платный пост.");
+      }
+      return savePaidSchedule(config,material);
     }else if(op.action==="autopostPreview"){
       if(auto.status==="active") throw Error("Приостановите автопостинг перед проверкой.");
       return previewAuto(auto,config.account);

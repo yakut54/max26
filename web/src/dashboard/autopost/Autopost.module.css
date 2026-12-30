@@ -15,7 +15,8 @@
 .scheduleActions > button { flex:1; }
 .scheduleActions > button:last-child:not(:disabled) { color:var(--color-danger-text); }
 .position[data-state="unconfirmed"] .positionStatus,
-.position[data-state="missed"] .positionStatus,
+.position[data-state="held"] .positionStatus,
+.position[data-state="late"] .positionStatus,
 .position[data-state="pending"] .positionStatus { color:var(--color-warning-text); }
 .positionStatus { display:inline-flex; gap:3px; align-items:center; font-size:12px; font-weight:500; }
 .position[data-state="done"] { background:var(--color-surface-sunken); }

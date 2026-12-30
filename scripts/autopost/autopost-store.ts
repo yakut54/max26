@@ -1,3 +1,6 @@
+import type { Preparation } from "./preparation.ts";
+import { completeSchedule, type RetryTimes } from "./paid-queue.ts";
+import { releaseCopies } from "./paid-material.ts";
 import { createHash } from "node:crypto";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { catalog, db, saveCatalog, workspace } from "../db/catalog.ts";
@@ -75,9 +78,10 @@ export async function withAutopostLock<T>(work:()=>Promise<T>) {
 }
 
 export type Review = {sentAt:number; step:number; previous:string[]; links:NonNullable<import("../passenger/passenger.ts").Message["links"]>; photos:string[]};
-export type StoredEntry = AutoEntry & {trip?: Trip; review?:Review};
+export type StoredEntry = AutoEntry & {trip?: Trip; review?:Review; preparation?:Preparation};
 const reviewDelays = [15000,30000,60000];
 export function reviewDue(entry:StoredEntry) {
+  if (entry.preparation && !entry.review) return entry.at;
   return entry.review ? entry.review.sentAt+reviewDelays[entry.review.step] : entry.at+60000;
 }
 export function nextReview(review?:Review) {
@@ -86,9 +90,9 @@ export function nextReview(review?:Review) {
 export async function autoHistory(config:Autopost) {
   await ensureAutoStore();
   const result = await db.query<StoredEntry>(`SELECT id,kind,slot,planned_kind AS "plannedKind",checks,cycle_size AS "cycleSize",planned_at::float8 AS "plannedAt",
-    at::float8 AS at,state,source,fingerprint,content,photo_count AS "photoCount",trip,review,post_url AS "postUrl",source_url AS "sourceUrl"
+    at::float8 AS at,state,source,fingerprint,content,photo_count AS "photoCount",trip,review,preparation,post_url AS "postUrl",source_url AS "sourceUrl"
     FROM max26_autopost WHERE workspace=$1 AND target=$2
-    AND (at >= $3 OR id IN (SELECT id FROM max26_autopost WHERE workspace=$1 AND target=$2 ORDER BY id DESC LIMIT 500)) ORDER BY id DESC`, [workspace,config.target.id,dayStart(Date.now())]);
+    AND (state='pending' OR (kind='scheduled' AND state='unconfirmed') OR at >= $3 OR id IN (SELECT id FROM max26_autopost WHERE workspace=$1 AND target=$2 ORDER BY id DESC LIMIT 500)) ORDER BY id DESC`, [workspace,config.target.id,dayStart(Date.now())]);
   return result.rows;
 }
 
@@ -99,8 +103,8 @@ export async function recordAttempt(config: Autopost, attempt: AutoAttempt) {
     attempt.kind,attempt.result,attempt.reason,attempt.retryAt,attempt.plannedKind,attempt.cycleSize,JSON.stringify(attempt.checks)]);
 }
 
-export async function autoReport(config:Autopost, busy:boolean, error?:string,retryAt?:number): Promise<AutoReport> {
-  const entries = (await autoHistory(config)).map(({trip,review,...entry})=>({
+export async function autoReport(config:Autopost, busy:boolean, error?:string,retryAt?:number,paidRetries?:RetryTimes): Promise<AutoReport> {
+  const entries = (await autoHistory(config)).map(({trip,review,preparation,...entry})=>({
     ...entry, reviewAt:entry.state==="pending" ? reviewDue({...entry,review}) : undefined,
   }));
   await restoreLegacyPlans(entries,config.target.id);
@@ -112,6 +116,7 @@ export async function autoReport(config:Autopost, busy:boolean, error?:string,re
   const usedPictures = new Set(today.filter(e=>e.kind==="image").map(e=>e.fingerprint));
   const progress = autoProgress(entries, config.cycle.length, config.periodHours);
   progress.error = error;
+  progress.paidRetries = paidRetries;
   progress.nextAt=Math.max(progress.nextAt,retryAt??0);
   return {
     progress, busy, pictures:available.size, attempts:attempts.rows,
@@ -124,11 +129,11 @@ export async function autoReport(config:Autopost, busy:boolean, error?:string,re
 export async function reserveAuto(config: Autopost, entry: Omit<StoredEntry,"id"|"state">) {
   await ensureAutoStore();
   const result = await db.query(`INSERT INTO max26_autopost
-    (workspace,target,kind,slot,planned_at,at,state,source,fingerprint,content,photo_count,trip,cycle_size,source_url,planned_kind,checks)
-    VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+    (workspace,target,kind,slot,planned_at,at,state,source,fingerprint,content,photo_count,trip,cycle_size,source_url,planned_kind,checks,preparation)
+    VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
     [workspace,config.target.id,entry.kind,entry.slot,entry.plannedAt,entry.at,entry.source,
       entry.fingerprint,entry.content,entry.photoCount,entry.trip,config.cycle.length,entry.sourceUrl,
-      entry.plannedKind,JSON.stringify(entry.checks)]);
+      entry.plannedKind,JSON.stringify(entry.checks),entry.preparation]);
   return Number(result.rows[0].id);
 }
 
@@ -139,7 +144,7 @@ export async function cancelPreparation(config:Autopost,id:number) {
 }
 
 export async function saveReview(config:Autopost,id:number,review:Review) {
-  const result=await db.query(`UPDATE max26_autopost SET review=$4
+  const result=await db.query(`UPDATE max26_autopost SET review=$4,preparation=NULL
     WHERE workspace=$1 AND target=$2 AND id=$3 AND state='pending'`,[workspace,config.target.id,id,review]);
   if(!result.rowCount) throw Error("Публикация уже проверена.");
 }
@@ -148,20 +153,20 @@ export async function finishAuto(config:Autopost,id:number,status:"confirmed"|"c
   const client=await db.connect();
   try {
     await client.query("BEGIN");
-    const result=await client.query(`UPDATE max26_autopost SET state=$3,post_url=$4,at=$5,review=NULL
-      WHERE workspace=$1 AND target=$2 AND id=$6 AND state='pending' RETURNING kind,planned_at::float8 AS planned`,
+    const result=await client.query(`UPDATE max26_autopost SET state=$3,post_url=$4,at=$5,review=NULL,preparation=NULL
+      WHERE workspace=$1 AND target=$2 AND id=$6
+        AND (state='pending' OR (kind='scheduled' AND state='unconfirmed' AND $3 IN ('confirmed','cancelled'))) RETURNING kind,source,planned_at::float8 AS planned`,
       [workspace,config.target.id,status,postUrl,at,id]);
     if (!result.rowCount) throw Error("Публикация уже проверена.");
     const row=result.rows[0];
-    if(row.kind==="scheduled"){
+    if(row.kind==="scheduled" && status!=="unconfirmed"){
       const current=await catalog(client);
       if(!current?.autopost || current.autopost.target.id!==config.target.id) throw Error("Канал изменился.");
-      const remaining=current.autopost.scheduled?.filter(post=>post.daily || (post.at!==row.planned && post.at>at))
-        .map(post=>post.daily && (row.planned-post.at)%86400000===0
-          ? {...post,at:row.planned+86400000} : post);
+      const remaining=status==="confirmed" ? completeSchedule(current.autopost.scheduled ?? [],row.planned,row.source) : current.autopost.scheduled;
       if(remaining?.length) current.autopost.scheduled=remaining;
       else delete current.autopost.scheduled;
       await saveCatalog(current,client);
+      await releaseCopies(client,current.autopost);
     }
     await client.query("COMMIT");
   }catch(error){

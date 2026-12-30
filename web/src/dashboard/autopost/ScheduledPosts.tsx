@@ -10,8 +10,10 @@ import type { useAdmin } from "../shared/Admin.tsx";
 import styles from "./Autopost.module.css";
 
 type Props = {
+  paused: boolean;
   posts?: ScheduledPost[];
   entries: AutoEntry[];
+  retries?: Record<number,number>;
   now: number;
   admin: ReturnType<typeof useAdmin>;
   disabled: boolean;
@@ -22,23 +24,24 @@ function label(post: ScheduledPost) {
   return stamp(post.at).slice(0,-3) + (post.daily ? " · Ежедневно" : "");
 }
 
-const labels={sent:"Отправлено",unconfirmed:"Не подтверждено",pending:"Сверяем",missed:"Пропущено",next:"Следующий",queued:"В очереди"};
+const labels={sent:"Отправлено",unconfirmed:"Не подтверждено",pending:"Сверяем",held:"Перенести",late:"Задержка",next:"Следующий",queued:"В очереди"};
 
-export function ScheduledPosts({posts, entries, now, admin, disabled, revision}:Props) {
+export function ScheduledPosts({paused, posts, entries, retries, now, admin, disabled, revision}:Props) {
   const [editor,setEditor]=useState<{post?:ScheduledPost;revision:number}>();
+  const [resolution,setResolution]=useState<{id:number;confirmed:boolean}>();
   const [remove,setRemove]=useState<ScheduledPost>();
   const [page,setPage]=useState(1);
   const cache=useRef<PreviewCache>(new Map());
-  const {next,today}=scheduledRows(posts,entries,now);
+  const {next,today,previous}=scheduledRows(posts,entries,now,retries);
+  const [olderPage,setOlderPage]=useState(1);
+  const older=slicePage(previous,olderPage,6);
   const visible=slicePage(next,page,6);
   const [historyPage,setHistoryPage]=useState(1);
   const history=slicePage(today,historyPage,6);
-  const original=(post:ScheduledPost)=>posts?.find(item=>item.url===post.url &&
-    (item.daily ? post.daily && minuteOf(item.at)===minuteOf(post.at) : item.at===post.at));
   const start=(post?:ScheduledPost)=>setEditor({post,revision});
   function row({post,entry,status}:ScheduledRow) {
     const title=label(post);
-    const editable=status==="next" || status==="queued";
+    const editable=!entry;
     const state=status==="next"?"current":status==="sent"?"done":status;
     return <div key={post.at} className={styles.position} data-state={state} aria-current={status==="next"?"step":undefined}>
       <div className={styles.positionLabel}>
@@ -50,15 +53,29 @@ export function ScheduledPosts({posts, entries, now, admin, disabled, revision}:
         <PostPreview url={post.url} label={title} cache={cache.current}/>
       </div>
       {status==="sent" && entry && <small>Время отправки · {clock(entry.at)} · Новосибирск</small>}
+      {status==="late" && <small>Пост в очереди. {retries?.[post.at] && retries[post.at]>now
+        ? "Повтор в "+clock(retries[post.at])+" по Новосибирску." : "Ожидает отправки."}</small>}
+      {status==="unconfirmed" && entry && (paused ? <Row>
+        <Button size="sm" disabled={disabled} onClick={()=>setResolution({id:entry.id,confirmed:true})}>Уже вышел</Button>
+        <Button size="sm" disabled={disabled} onClick={()=>setResolution({id:entry.id,confirmed:false})}>Вернуть в очередь</Button>
+      </Row> : <small>Проверьте канал. Для сверки приостановите автопостинг.</small>)}
       {editable && <Row className={styles.scheduleActions}>
-        <Button size="sm" disabled={disabled} aria-label={"Изменить · "+title} onClick={()=>start(post)}>Изменить</Button>
+        <Button size="sm" disabled={disabled} aria-label={"Изменить · "+title} onClick={()=>start(post)}>{status==="held"?"Назначить время":"Изменить"}</Button>
         <Button size="sm" disabled={disabled} aria-label={"Удалить · "+title} onClick={()=>setRemove(post)}>Удалить</Button>
       </Row>}
     </div>;
   }
 
   return <Card title="Посты по расписанию">
-    <small>Время по Новосибирску. Посты выходят вне цикла. Общая пауза останавливает отправку.</small>
+    <small>Платные посты выходят первыми. Время по Новосибирску (UTC+7). Общая пауза останавливает отправку.</small>
+    {previous.length>0 && <Disclosure title={"Прошлые даты · требуют проверки · "+previous.length}>
+      <Stack>
+        <small>Проверьте канал. Если пост ещё нужен, назначьте новое время.</small>
+        {older.rows.map(row)}
+        {older.pages>1 && <Pagination compact ariaLabel="Прошлые даты" page={older.page}
+          pageSize={6} total={previous.length} onChange={setOlderPage}/>}
+      </Stack>
+    </Disclosure>}
     <Button disabled={disabled} onClick={()=>start()}>Добавить пост</Button>
     {visible.rows.map(row)}
     {visible.pages>1 && <Pagination compact ariaLabel="Страницы расписания"
@@ -73,13 +90,21 @@ export function ScheduledPosts({posts, entries, now, admin, disabled, revision}:
     {editor && <ScheduleEditor post={editor.post} now={now} busy={admin.busy} disabled={disabled}
       close={()=>setEditor(undefined)} save={async values=>{
         const saved=await admin.execute("autopostSchedule",{
-          ...values,revision:editor.revision,replaceAt:editor.post && original(editor.post)?.at,
+          ...values,revision:editor.revision,replaceAt:editor.post?.at,
         },"Расписание сохранено");
         if(saved){setEditor(undefined);setPage(1);}
       }}/>}
+    {resolution && <ConfirmDialog title={resolution.confirmed?"Подтвердить публикацию?":"Разрешить повторную отправку?"}
+      confirmLabel="Подтвердить" onCancel={()=>setResolution(undefined)} onConfirm={async()=>{
+        const saved=await admin.execute(resolution.confirmed?"autopostConfirm":"autopostCancel",{entryId:resolution.id,revision});
+        if(saved)setResolution(undefined);
+        return saved;
+      }}>
+      {resolution.confirmed?"Подтвердите, что нашли пост в канале.":"Проверьте, что пост отсутствует в канале. Для прошлой даты назначьте новое время."}
+    </ConfirmDialog>}
     {remove && <ConfirmDialog title="Удалить из расписания?" confirmLabel="Удалить" onCancel={()=>setRemove(undefined)}
       onConfirm={async()=>{
-        const saved=await admin.execute("autopostRemoveSchedule",{replaceAt:original(remove)?.at,revision},"Пост удалён из расписания");
+        const saved=await admin.execute("autopostRemoveSchedule",{replaceAt:remove.at,revision},"Пост удалён из расписания");
         if(saved)setRemove(undefined);
         return saved;
       }}>
@@ -96,7 +121,7 @@ function ScheduleEditor({post,now,busy,disabled,close,save}:{
   const [checked,setChecked]=useState("");
   const [checking,setChecking]=useState(false);
   const [daily,setDaily]=useState(!!post?.daily);
-  const [times,setTimes]=useState([post?.at??Math.floor(now/3600000)*3600000+3600000]);
+  const [times,setTimes]=useState([post && post.at>now ? post.at : Math.floor(now/3600000)*3600000+3600000]);
   const notify=useToast();
   const min=Math.floor(now/60000)*60000+60000;
   const next=(value:number)=>{

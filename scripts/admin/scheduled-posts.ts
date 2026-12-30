@@ -1,9 +1,11 @@
+import { splitSchedule } from "../autopost/paid-queue.ts";
 import { bannerMinute, greetingMinute, dayStart, type Autopost } from "../autopost/autopost-model.ts";
 import { postKey } from "../autopost/autopost-post.ts";
 import type { Operation } from "../admin.ts";
 
 export function changeScheduledPosts(auto: Autopost, op: Operation, now: number) {
-  const previous = auto.scheduled ?? [];
+  const {queue,held} = splitSchedule(auto.scheduled,dayStart(now));
+  const previous = [...queue,...held];
   const remaining = previous.filter(post => post.at !== op.replaceAt);
   if (op.replaceAt !== undefined && remaining.length === previous.length)
     throw Error("Расписание изменилось. Обновите страницу.");
@@ -26,7 +28,7 @@ export function changeScheduledPosts(auto: Autopost, op: Operation, now: number)
     if (minute === greetingMinute || (auto.banner && minute === bannerMinute))
       throw Error("На это время уже назначен ежедневный пост.");
     if (next.slice(0,index).some(other => other.at === post.at ||
-        (other.daily || post.daily) && (post.at - other.at) % 86400000 === 0))
+        other.daily && (post.at - other.at) % 86400000 === 0))
       throw Error("На это время уже назначена публикация.");
   }
   auto.scheduled = next;

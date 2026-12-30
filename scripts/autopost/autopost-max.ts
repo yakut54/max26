@@ -1,3 +1,4 @@
+import { scheduledMaterial } from "./paid-material.ts";
 import { type BrowserContext, type Page } from "playwright";
 import { readMessages, getImages } from "../max/max-messages.ts";
 import { prepareMessage, confirmMessage, editorText, readDraft, changedDraft } from "../max/max-editor.ts";
@@ -33,7 +34,7 @@ export async function chooseMaterial(
 ): Promise<Material | undefined> {
   if (kind === "scheduled") {
     if (!scheduled) throw Error("Проверьте расписание поста.");
-    const post = await readPost(context, scheduled.url, false, account);
+    const post = await scheduledMaterial(context, config.target.id, scheduled.url, account);
     return { ...post, kind, fingerprint: post.fingerprint + ":" + scheduled.at };
   }
   if (kind === "greeting")

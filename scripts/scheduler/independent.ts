@@ -1,3 +1,4 @@
+import { accountInterval, upcomingPosts } from "../autopost/autopost-model.ts";
 import { processChat, queue, queues, type Adapter } from "./dual.ts";
 import { sendingAllowed, scheduleState, type Catalog } from "../admin/admin-model.ts";
 import { nextPassAt, type Rules, type State } from "./scheduler.ts";
@@ -49,7 +50,7 @@ export async function scheduleIndependent(
       changed = true;
     }
     const enabled = [];
-    for(const chatId of Object.keys(state.reviews??{})) await adapter.review?.(chatId);
+
     for (const item of config.campaigns) {
       if (item.status !== "active") continue;
       const q = queue(dual, item.id);
@@ -78,6 +79,16 @@ export async function scheduleIndependent(
     }
     if (changed) await adapter.save(state);
     if (config.autopost?.status === "active" && await adapter.autopost?.(config.autopost,now,revision)) {
+      await clock.wait(1000,true);
+      continue;
+    }
+    const paid = config.autopost?.status === "active" ? upcomingPosts(config.autopost.scheduled,now) : [];
+    const reserved = () => paid.some(post => post.at > now && post.at <= clock.now() + accountInterval);
+    for(const chatId of Object.keys(state.reviews??{})) {
+      if (reserved()) break;
+      await adapter.review?.(chatId);
+    }
+    if (reserved()) {
       await clock.wait(1000,true);
       continue;
     }
@@ -146,7 +157,7 @@ export async function scheduleIndependent(
       end,
       clock.now,
       clock.draw,
-      () => sendingAllowed(next, clock.now()) && (!window || !inWindow || sendingAllowed(window,clock.now())),
+      () => !reserved() && sendingAllowed(next, clock.now()) && (!window || !inWindow || sendingAllowed(window,clock.now())),
     );
     if (!processed) continue;
     dual.lastChecked = next.id;

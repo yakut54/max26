@@ -89,7 +89,7 @@ async function follow() {
       const activity=state?.autopost;
       const current=activity?.revision===config?.revision?activity:undefined;
       const auto=config?.autopost && await autoReport(config.autopost,
-        !!current?.busy && workerOnline,current?.error,current?.retryAt);
+        !!current?.busy && workerOnline,current?.error,current?.retryAt,current?.paidRetries);
       console.log(state ? JSON.stringify({...report(state,config,links),pauses,pause,pauseSecond,pauseAll,workerOnline,workerFailure,auto}) : "null");
       previous = version;
       lastUpdate = Date.now();
