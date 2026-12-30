@@ -2,7 +2,7 @@ DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT FROM pg_constraint WHERE conrelid = 'max26_autopost'::regclass
-      AND conname = 'max26_autopost_schedule_kind'
+      AND conname IN ('max26_autopost_schedule_kind', 'max26_autopost_scheduled_kind')
   ) THEN
     ALTER TABLE max26_autopost
       DROP CONSTRAINT IF EXISTS max26_autopost_kind_check,

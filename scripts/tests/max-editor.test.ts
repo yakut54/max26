@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BrowserContext, Page } from "playwright";
 import { normalizeLineBreaks } from "../max/max-messages.ts";
-import { matchingMessage, prepareMessage } from "../max/max-editor.ts";
+import { editorText, matchingMessage, prepareMessage } from "../max/max-editor.ts";
 import { linkedHtml, readLinks } from "../max/message-links.ts";
 import { editorIssue } from "../autopost/autopost-target.ts";
 import { editorIsClear, isDraftError } from "../autopost/draft-recovery.ts";
@@ -15,6 +15,13 @@ test("line endings are equivalent without changing spaces, emoji or blank lines"
   assert.equal(normalizeLineBreaks(expected.replaceAll("\n", "\r\n")), expected);
   assert.equal(normalizeLineBreaks(expected.replaceAll("\n", "\r")), expected);
   assert.notEqual(normalizeLineBreaks(expected.replace("  ", " ")), expected);
+});
+
+test("MAX can strip spaces before a newline without changing the caption", () => {
+  const text = "Условия подачи рекламы \nуточняйте у администратора канала";
+  assert.equal(editorText(text), text.replace(" \n", "\n"));
+  assert.notEqual(editorText(text), editorText(text.replace("подачи ", "подачи  ")));
+  assert.notEqual(editorText(text), editorText(text.replace("\n", "\n\n")));
 });
 
 test("a repost preserves the clickable label and confirms the exact destination", () => {

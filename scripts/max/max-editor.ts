@@ -6,6 +6,11 @@ import { changedLinks, linkedHtml, readLinks, sameLinks } from "./message-links.
 
 export const changedDraft = "Текст черновика отличается от объявления.";
 
+// MAX strips trailing spaces at line breaks when it pastes formatted text.
+export function editorText(text:string) {
+  return normalizeLineBreaks(text).replace(/ +\n/g, "\n");
+}
+
 export async function readDraft(page:Page) {
   const box = page.getByRole("main").getByRole("textbox");
   const draft = await box.evaluate((el) => {
@@ -52,7 +57,8 @@ export async function prepareMessage(
   const send = main.getByRole("button", { name: "Send message", exact: true });
   const expected = normalizeLineBreaks(message.text);
   const html = message.links?.length ? linkedHtml(expected, message.links) : undefined;
-  const current = (await readDraft(page)).trim();
+  const current = editorText((await readDraft(page)).trim());
+  const comparable = editorText(expected);
   const attachmentsPresent = await main
     .getByRole("button", { name: "Delete attachment" })
     .count();
@@ -62,7 +68,7 @@ export async function prepareMessage(
     attachmentsPresent
   )
     throw Error("Проверьте адрес или вложение в переписке.");
-  if (current && (current !== expected || images.length))
+  if (current && (current !== comparable || images.length))
     throw Error("Проверьте адрес или черновик в переписке.");
   await box.focus();
   if (images.length) {
@@ -116,9 +122,9 @@ export async function prepareMessage(
     await waitForDom(main, async () => {
       if (new URL(page.url()).pathname !== recipient.id) throw Error("Открыта другая переписка.");
       if (await page.locator('main[aria-busy="true"], main :is([aria-busy="true"],[role="progressbar"])').count()) return;
-      draft = (await readDraft(page)).trim();
+      draft = editorText((await readDraft(page)).trim());
       count = await attachments.count();
-      if (draft !== expected || count !== images.length) return;
+      if (draft !== comparable || count !== images.length) return;
       if (message.links?.length) {
         linksMatch = sameLinks(message.links, await box.locator("a[href]").evaluateAll(readLinks));
         if (!linksMatch) return;
@@ -127,7 +133,7 @@ export async function prepareMessage(
     }, { quiet: 250, timeout: 4000 });
   } catch (error) {
     if (!(error instanceof LoadingTimeout)) throw error;
-    if (draft !== expected) throw Error(changedDraft);
+    if (draft !== comparable) throw Error(changedDraft);
     if (count !== images.length) throw Error("Число вложений изменилось.");
     if (!linksMatch) throw Error(changedLinks);
     throw error;

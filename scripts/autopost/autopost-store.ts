@@ -23,6 +23,7 @@ export async function ensureAutoStore() {
     await client.query(await readFile(new URL("../db/migrations/009-post-preview.sql", import.meta.url), "utf8"));
     await client.query(await readFile(new URL("../db/migrations/010-scheduled-posts.sql", import.meta.url), "utf8"));
     await client.query(await readFile(new URL("../db/migrations/011-autopost-decisions.sql", import.meta.url), "utf8"));
+    await client.query(await readFile(new URL("../db/migrations/012-autopost-schedule-repair.sql", import.meta.url), "utf8"));
     await client.query("COMMIT");
     initialized = true;
   } catch (error) {
