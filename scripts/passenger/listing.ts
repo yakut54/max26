@@ -80,3 +80,16 @@ export function parseListing(message: Message, now: number, reject?: (reason: st
     validUntil, fingerprint: fingerprint(message.text), contact: tripContact(text),
   };
 }
+
+export function publishableListing(message: Message, now: number, reject?: (reason:string)=>void) {
+  const trip = parseListing(message, now, reject);
+  if (!trip) return;
+  const visible = message.text.normalize("NFKC").replace(/[–—−]/gu, "-");
+  const number = visible.match(/(?<!\d)(?:\+?7|8)[ \t()-]*[3489](?:[ \t()-]*\d){9}(?!\d)/u);
+  const contact = number && tripContact(number[0]);
+  if (!contact) {
+    reject?.("Нет телефона в тексте");
+    return;
+  }
+  return {...trip, contact};
+}

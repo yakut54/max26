@@ -73,11 +73,12 @@ export function AutopostPanel({report,now,online}:Props) {
   const hours=edited.periodHours??1;
   const interval=cycleInterval(length,hours);
   const positions=Math.ceil(windowLength(edited)*60000/interval);
-  const reservedLink=pending?.kind==="link" && dayStart(pending.at)===dayStart(now) ? pending.source : undefined;
+  const reservedLinks=new Set(auto.entries.filter(e=>e.kind==="link" && dayStart(e.at)===dayStart(now) &&
+    (e.state==="pending"||e.state==="unconfirmed")).map(e=>e.source));
   const usedLinks=edited.links.filter(link=>used.has(link)).length;
-  const needsReview=!!reservedLink && edited.links.includes(reservedLink) && !used.has(reservedLink);
-  const linkCount=needsReview
-    ? "Сегодня использовано "+usedLinks+" из "+edited.links.length+" · Нужна сверка 1 · Осталось "+(edited.links.length-usedLinks-1)
+  const reservedCount=edited.links.filter(link=>reservedLinks.has(link)&&!used.has(link)).length;
+  const linkCount=reservedCount
+    ? "Сегодня использовано "+usedLinks+" из "+edited.links.length+" · Исключено "+reservedCount+" · Осталось "+(edited.links.length-usedLinks-reservedCount)
     : materialCount(usedLinks,edited.links.length);
   return <Panel {...admin}>
     <Grid>
@@ -97,11 +98,11 @@ export function AutopostPanel({report,now,online}:Props) {
               <Link href={admin.preview.source} target="_blank" rel="noreferrer">Открыть источник</Link>}
             <p>{admin.preview.text}</p>
           </Stack>}
-          {pending && <Stack className={styles.review}>
+          {pending && item.status==="paused" && <Stack className={styles.review}>
             <Heading level={3}>Сверьте публикацию</Heading>
             <p>{kindLabels[pending.kind]} · {stamp(pending.at)} (Нск)</p>
             <p>{pending.content || pending.source}</p>
-            <small>Сначала приостановите автопостинг. Проверьте пост в канале.</small>
+            <small>Проверьте пост в канале.</small>
             <Row className={styles.actions}>
               <Button disabled={item.status!=="paused"||!online} onClick={()=>setResolution("autopostConfirm")}>Пост опубликован</Button>
               <Button disabled={item.status!=="paused"||!online} onClick={()=>setResolution("autopostCancel")}>Поста нет</Button>
@@ -113,13 +114,13 @@ export function AutopostPanel({report,now,online}:Props) {
           <AutopostList title={"Ссылки · "+linkCount}
             type="link" revision={revision}
             entries={edited.links.map(url=>({url,name:"Пост",usedAt:used.get(url),
-              status:url===reservedLink?"Нужна сверка":"Доступен"}))}
+              status:reservedLinks.has(url)?"Исключён до конца суток":"Доступен"}))}
             onChange={rows=>update({links:rows.map(row=>row.url)})}/>
           <Link href={item.greeting} target="_blank" rel="noreferrer">Приветствие · 08:02 по Новосибирску</Link>
           {item.banner && <Link href={item.banner} target="_blank" rel="noreferrer">Здесь могла бы быть ваша реклама · 14:02 по Новосибирску</Link>}
           <small>Ежедневные посты выходят вне расписания цикла. Общая пауза останавливает все посты.</small>
         </Card>
-        <ScheduledPosts posts={item.scheduled} now={now} revision={config.revision} admin={admin}
+        <ScheduledPosts posts={item.scheduled} entries={auto.entries} now={now} revision={config.revision} admin={admin}
           disabled={!online||!!draft||auto.busy||!!pending||waiting||admin.busy}/>
       </Stack>
       <Stack>

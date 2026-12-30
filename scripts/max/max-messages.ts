@@ -70,11 +70,21 @@ export async function readMessages(page: Page, incoming: boolean|"channel", limi
     }));
 }
 
+const imageOrigins = new Set(["https://i.oneme.ru", "https://i.cdn.oneme.ru"]);
+
+function validImage(type:string, bytes:Buffer) {
+  if (bytes.length < 12) return false;
+  if (type === "image/jpeg") return bytes.subarray(0,3).equals(Buffer.from([255,216,255]));
+  if (type === "image/png") return bytes.subarray(0,8).equals(Buffer.from("89504e470d0a1a0a","hex"));
+  return type === "image/webp" && bytes.toString("ascii",0,4)==="RIFF" &&
+    bytes.toString("ascii",8,12)==="WEBP";
+}
+
 export async function getImages(page: Page, message: Message) {
   const images = [];
   for (const src of message.images ?? []) {
     const url = new URL(src);
-    if (url.origin !== "https://i.oneme.ru")
+    if (!imageOrigins.has(url.origin) || url.username || url.password)
       throw Error("Источник изображения не подтверждён.");
     const response = await page
       .context()
@@ -84,8 +94,7 @@ export async function getImages(page: Page, message: Message) {
       const bytes = await response.body();
       if (
         !response.ok() ||
-        !["image/jpeg", "image/png", "image/webp"].includes(type) ||
-        !bytes.length
+        !validImage(type,bytes)
       )
         throw Error("MAX не вернул изображение объявления.");
       images.push({ type, data: bytes.toString("base64") });

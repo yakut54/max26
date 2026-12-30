@@ -58,12 +58,14 @@ async function managedPayload(payload:string,current:State){
 }
 async function canResumeAfterBrowserClose(current:State,config:Config) {
   if(!process.argv.includes("--resume") || !config.continuous || current.run?.status!=="stopped" ||
-    current.pending || current.dual?.pending || current.autopost?.busy || await pauseRequested("all")) return false;
+    current.pending || current.dual?.pending || await pauseRequested("all")) return false;
   const result=await db.query(`SELECT message FROM max26_event WHERE workspace=$1 AND scope='system'
     AND stage='Процесс публикаций' ORDER BY at DESC LIMIT 1`,[workspace]);
   if(result.rows[0]?.message!=="Вкладка или браузер закрыты") return false;
   const auto=(await catalog())?.autopost;
-  return !!auto && !(await autoHistory(auto)).some(entry=>entry.state==="pending");
+  if(!auto) return false;
+  const pending=(await autoHistory(auto)).find(entry=>entry.state==="pending");
+  return pending ? !!pending.review : !current.autopost?.busy;
 }
 
 async function supervise(config:Config) {

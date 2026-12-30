@@ -1,10 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseListing } from "../passenger/listing.ts";
+import { parseListing, publishableListing } from "../passenger/listing.ts";
 import { isRepeat, tripDeadline } from "../passenger/passenger.ts";
 
 const now = Date.parse("2026-12-29T20:20:00+07:00");
 const message = (text: string) => ({ key: "1", at: now, text, forwarded: false });
+
+test("autopost requires a phone in the visible text, even for a valid trip",()=>{
+  const route="Завтра еду из Кызыла в Абакан, возьму пассажиров";
+  const reasons:string[]=[];
+  assert.equal(publishableListing(message(route),now,r=>reasons.push(r)),undefined);
+  assert.deepEqual(reasons,["Нет телефона в тексте"]);
+  for(const suffix of [" 12:30 30.12.2026"," 8923456789"," 892345678901"," 89234\n567890"])
+    assert.equal(publishableListing(message(route+suffix),now),undefined);
+  for(const phone of ["+7 (923) 000-00-00","8 923 000 00 00","89230000000"])
+    assert.ok(publishableListing(message(route+"\n"+phone),now)?.contact);
+});
 
 test("autopost accepts passenger requests and schedules with clear routes", () => {
   const examples = [

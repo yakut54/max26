@@ -5,12 +5,14 @@ import { autoProgress, autoTiming, accountInterval, interval, kindLabels, type A
 import { logEvent } from "../events/event-store.ts";
 import { errorLabel } from "../events/event-model.ts";
 import { formatTime } from "../scheduler/scheduler.ts";
-import { withAutopostLock, autoHistory, finishAuto, reserveAuto, recordAttempt, type StoredEntry } from "./autopost-store.ts";
+import { withAutopostLock, autoHistory, finishAuto, reserveAuto, cancelPreparation, recordAttempt, reviewDue, type StoredEntry } from "./autopost-store.ts";
 import { LoadingTimeout } from "../max/max-ready.ts";
 import { errors } from "playwright";
 import { targetPage } from "./autopost-target.ts";
-import { waitForClearEditor, isDraftError } from "./draft-recovery.ts";
+import { discardOwnDraft, waitForClearEditor, isDraftError, editorIsClear } from "./draft-recovery.ts";
 import { chooseMaterial, prepareAuto } from "./autopost-max.ts";
+import { deliver } from "./delivery.ts";
+import { reviewPost } from "./review.ts";
 import { pauseRequested } from "../pause.ts";
 import type { State } from "../scheduler/scheduler.ts";
 
@@ -36,8 +38,18 @@ export function createAutopost(page:Page,state:State,account:string,
     }
     const activity=state.autopost;
     const progress=autoProgress(entries, config.cycle.length, config.periodHours);
-    if(progress.pending){
-      await wait("Ожидаем сверку публикации №"+progress.pending.id);
+    const pending=entries.find(entry=>entry.state==="pending");
+    if(pending){
+      if(now<reviewDue(pending)) return false;
+      await withAutopostLock(async()=>{
+        const current=(await autoHistory(config)).find(entry=>entry.id===pending.id && entry.state==="pending");
+        if(current && now>=reviewDue(current) && !await pauseRequested("all") && (await catalog())?.autopost?.status==="active"){
+          await reviewPost(page.context(),config,current,account);
+          state.autopost={revision,busy:false};
+          await save(state);
+        }
+        entries=await autoHistory(config);
+      });
       return false;
     }
     const retryAt=activity?.revision===revision ? activity.retryAt??0 : 0;
@@ -78,7 +90,6 @@ export function createAutopost(page:Page,state:State,account:string,
       const attempt: AutoAttempt = {at:Date.now(),slot:fixed?null:progress.slot,kind:timing.kind,
         plannedKind:timing.kind,cycleSize:config.cycle.length,checks,result:"skipped"};
       let stage = "Проверка доступа к MAX";
-      let reserved = false;
       let entryId:number|undefined;
       let errorReason:string|undefined;
       let linkMissing=false;
@@ -108,28 +119,43 @@ export function createAutopost(page:Page,state:State,account:string,
           attempt.reason="Пауза, изменение настроек или времени публикации.";
           return true;
         }
-        stage = "Подготовка черновика";
-        const ready=await prepareAuto(target,config,post);
-        const latest=await catalog();
-        const at=Date.now();
-        const allowed=autoTiming(config,progress,at,dual.nextAt);
-        if(latest?.revision!==revision || await pauseRequested("all") ||
-            !allowed.due || allowed.kind!==timing.kind || allowed.scheduled?.at!==timing.scheduled?.at ||
-            (post.trip && tripDeadline(post.trip)<=at))
-          throw Error("Проверьте черновик. Время публикации или настройки изменились.");
         stage = "Запись в журнал";
-        const id=await reserveAuto(config,{
-          kind:post.kind,slot:attempt.slot,plannedAt:timing.plannedAt,plannedKind:timing.kind,checks,
-          at,source:post.source,sourceUrl:post.sourceUrl,fingerprint:post.fingerprint,content:post.message.text,
-          photoCount:post.images.length,trip:post.trip
+        let empty=false;
+        const {id,postUrl}=await deliver({
+          reserve:async()=>{
+            entryId=await reserveAuto(config,{
+              kind:post.kind,slot:attempt.slot,plannedAt:timing.plannedAt,plannedKind:timing.kind,checks,
+              at:Date.now(),source:post.source,sourceUrl:post.sourceUrl,fingerprint:post.fingerprint,content:post.message.text,
+              photoCount:post.images.length,trip:post.trip
+            });
+            return entryId;
+          },
+          prepare:async()=>{
+            stage = "Подготовка черновика";
+            empty=await editorIsClear(context,config.target.id);
+            const ready=await prepareAuto(target,config,post,entryId!);
+            const latest=await catalog();
+            const at=Date.now();
+            const allowed=autoTiming(config,progress,at,dual.nextAt);
+            if(latest?.revision!==revision || await pauseRequested("all") ||
+                !allowed.due || allowed.kind!==timing.kind || allowed.scheduled?.at!==timing.scheduled?.at ||
+                (post.trip && tripDeadline(post.trip)<=at))
+              throw Error("Проверьте черновик. Время публикации или настройки изменились.");
+            dual.nextAt=at+accountInterval;
+            await save(state);
+            return beforeClick=>ready(()=>{
+              stage = "Подтверждение отправки";
+              return beforeClick();
+            });
+          },
+          cancel: async id=>{
+            await cancelPreparation(config,id);
+            if(empty && await discardOwnDraft(target,config.target.id,post).catch(()=>false)){
+              await logEvent({...destination,level:"info",stage:"Подготовка черновика",
+                message:"Планировщик убрал свой черновик до отправки"});
+            }
+          },
         });
-        reserved = true;
-        entryId=id;
-        stage = "Подтверждение отправки";
-        // Once the click is possible, assume it may have succeeded until MAX confirms it.
-        dual.nextAt=at+accountInterval;
-        await save(state);
-        const postUrl=await ready();
         await finishAuto(config,id,"confirmed",postUrl);
         linkMissing=!postUrl;
         dual.nextAt=Date.now()+accountInterval;
@@ -139,6 +165,7 @@ export function createAutopost(page:Page,state:State,account:string,
       } catch(error) {
         errorReason=errorLabel(error);
         entries=await autoHistory(config);
+        const reserved=entries.some(entry=>entry.state==="pending");
         const loading=error instanceof LoadingTimeout || error instanceof errors.TimeoutError;
         const reason=error instanceof Error && /^[А-ЯЁ]/.test(error.message)
           ? error.message : stage + (loading ? " · Истекло время ожидания MAX." : " · Не удалось завершить операцию.");
@@ -150,7 +177,7 @@ export function createAutopost(page:Page,state:State,account:string,
         if(entryId!==undefined) details.push("Публикация №"+entryId);
         if(attempt.retryAt) details.push("Повтор "+formatTime(attempt.retryAt));
         if(linkMissing) details.push("Ссылка на пост недоступна");
-        const result={confirmed:"MAX подтвердил публикацию",failed:"Ошибка подготовки",pending:"Нужна сверка",skipped:"Попытка отменена"};
+        const result={confirmed:"MAX подтвердил публикацию",failed:"Ошибка подготовки",pending:"Начата автоматическая сверка",skipped:"Попытка отменена"};
         await logEvent({...destination,level:attempt.result==="failed"||attempt.result==="pending"?"error":linkMissing?"warning":"info",
           stage,message:result[attempt.result],detail:[errorReason??attempt.reason,...details].filter(Boolean).join(" · ")});
         await save(state);

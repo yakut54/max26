@@ -26,8 +26,8 @@ export function JournalEntry({record,report}:{record:JournalRecord; report:Repor
                   : "warning"
               }
             >
-              {entry.state === "pending"
-                ? "Нужна сверка"
+              {entry.state === "unconfirmed" ? "Не подтверждено" : entry.state === "pending"
+                ? "Сверяем в MAX"
                 : entry.state === "cancelled"
                   ? "Отменено"
                   : "Подтверждено"}
@@ -82,8 +82,9 @@ export function JournalEntry({record,report}:{record:JournalRecord; report:Repor
                 (entry.cycleSize ?? 10)}
             <br />
             {entry.plannedKind && <>По плану · {kindLabels[entry.plannedKind]}<br /></>}
-            Отправлено · {kindLabels[entry.kind]} · Вложений {entry.photoCount}
+            {entry.state==="confirmed"?"Отправлено":"Материал"} · {kindLabels[entry.kind]} · Вложений {entry.photoCount}
             <br />
+            {entry.state==="unconfirmed" && <>MAX не подтвердил отправку. Планировщик исключил повтор и продолжил цикл.<br /></>}
             {entry.checks?.map((check,i)=><span key={i}>{check}<br /></span>)}
             {entry.content}
           </p>

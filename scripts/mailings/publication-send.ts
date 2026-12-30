@@ -5,6 +5,7 @@ import { assertWritableChat } from "../max/read-only-sources.ts";
 import { catalog } from "../db/catalog.ts";
 import { waitForChat } from "../max/max-ready.ts";
 import { waitForDom } from "../max/dom-events.ts";
+import { editorText } from "../max/max-editor.ts";
 import { destinations } from "../admin/admin-model.ts";
 import { check } from "./publication-guard.ts";
 import { type Editor, href } from "./publication-editor.ts";
@@ -44,19 +45,6 @@ export async function send(editor: Editor, chat: Chat, allowed:()=>boolean) {
     const text = await read();
     if (text.trim() && await sendButton.isVisible()) return text;
   }, { quiet:250, timeout:4000 });
-  for(const [i,line] of message.text.split("\n").entries()){
-    if(!line.endsWith(" ") || (await read()).split("\n")[i]?.endsWith(" ")) continue;
-    await box.evaluate((e,i)=>{
-      const r=document.createRange();
-      r.setStartBefore(e.querySelectorAll("br")[i]);
-      r.collapse(true);
-      e.focus();
-      const s=getSelection()!;
-      s.removeAllRanges();
-      s.addRange(r);
-    },i);
-    await page.keyboard.insertText(" ");
-  }
   editor.stage="Сверка черновика и получателя";
   await check(page);
   if(managed){
@@ -71,7 +59,7 @@ export async function send(editor: Editor, chat: Chat, allowed:()=>boolean) {
   await waitForDom(main, async()=>{
     if(new URL(page.url()).pathname!==chat.id || !allowed()) throw Error("Draft mismatch");
     const bold=await box.locator("strong,b").evaluateAll(nodes=>nodes.filter(node=>node.textContent?.trim()).length);
-    if(await read()!==message.text || bold!==(message.bold??2) ||
+    if(editorText(await read())!==editorText(message.text) || bold!==(message.bold??2) ||
        message.text.includes(href)&&await box.locator('a[href="'+href+'"]').count()!==1 ||
        await attachment.count()!==1 || !await sendButton.isEnabled()) return;
     return true;

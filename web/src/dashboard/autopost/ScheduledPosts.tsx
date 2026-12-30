@@ -1,15 +1,17 @@
 import { useRef, useState } from "react";
-import { Button, Card, ConfirmDialog, DateTimePicker, Dialog, Input, Link, Pagination, Row, Stack, Switch, useToast } from "../../ui/index.ts";
+import { Button, Card, ConfirmDialog, DateTimePicker, Dialog, Disclosure, Icon, Input, Link, Pagination, Row, Stack, Switch, useToast } from "../../ui/index.ts";
 import { dayOf, minuteOf, moment } from "../../lib/calendar.ts";
 import { clock, stamp } from "../../lib/format.ts";
 import { slicePage } from "../../lib/pagination.ts";
-import { upcomingPosts, type ScheduledPost } from "../../../../scripts/autopost/autopost-model.ts";
+import type { AutoEntry, ScheduledPost } from "../../../../scripts/autopost/autopost-model.ts";
+import { scheduledRows, type ScheduledRow } from "./scheduled-rows.ts";
 import { loadPreview, PostPreview, type PreviewCache } from "./PostPreview.tsx";
 import type { useAdmin } from "../shared/Admin.tsx";
 import styles from "./Autopost.module.css";
 
 type Props = {
   posts?: ScheduledPost[];
+  entries: AutoEntry[];
   now: number;
   admin: ReturnType<typeof useAdmin>;
   disabled: boolean;
@@ -17,38 +19,57 @@ type Props = {
 };
 
 function label(post: ScheduledPost) {
-  return post.daily ? "Ежедневно · "+clock(post.at).slice(0,5) : stamp(post.at).slice(0,-3);
+  return stamp(post.at).slice(0,-3) + (post.daily ? " · Ежедневно" : "");
 }
 
-export function ScheduledPosts({posts, now, admin, disabled, revision}:Props) {
+const labels={sent:"Отправлено",unconfirmed:"Не подтверждено",pending:"Сверяем",missed:"Пропущено",next:"Следующий",queued:"В очереди"};
+
+export function ScheduledPosts({posts, entries, now, admin, disabled, revision}:Props) {
   const [editor,setEditor]=useState<{post?:ScheduledPost;revision:number}>();
   const [remove,setRemove]=useState<ScheduledPost>();
   const [page,setPage]=useState(1);
   const cache=useRef<PreviewCache>(new Map());
-  const upcoming=upcomingPosts(posts,now);
-  const visible=slicePage(upcoming,page,6);
+  const {next,today}=scheduledRows(posts,entries,now);
+  const visible=slicePage(next,page,6);
+  const [historyPage,setHistoryPage]=useState(1);
+  const history=slicePage(today,historyPage,6);
   const original=(post:ScheduledPost)=>posts?.find(item=>item.url===post.url &&
     (item.daily ? post.daily && minuteOf(item.at)===minuteOf(post.at) : item.at===post.at));
   const start=(post?:ScheduledPost)=>setEditor({post,revision});
+  function row({post,entry,status}:ScheduledRow) {
+    const title=label(post);
+    const editable=status==="next" || status==="queued";
+    const state=status==="next"?"current":status==="sent"?"done":status;
+    return <div key={post.at} className={styles.position} data-state={state} aria-current={status==="next"?"step":undefined}>
+      <div className={styles.positionLabel}>
+        <Link href={entry?.postUrl??post.url} target="_blank" rel="noreferrer">{title}</Link>
+        <span className={styles.positionStatus}>
+          {status==="sent" && <Icon name="check" size={14}/>}
+          {labels[status]}
+        </span>
+        <PostPreview url={post.url} label={title} cache={cache.current}/>
+      </div>
+      {status==="sent" && entry && <small>Время отправки · {clock(entry.at)} · Новосибирск</small>}
+      {editable && <Row className={styles.scheduleActions}>
+        <Button size="sm" disabled={disabled} aria-label={"Изменить · "+title} onClick={()=>start(post)}>Изменить</Button>
+        <Button size="sm" disabled={disabled} aria-label={"Удалить · "+title} onClick={()=>setRemove(post)}>Удалить</Button>
+      </Row>}
+    </div>;
+  }
 
   return <Card title="Посты по расписанию">
     <small>Время по Новосибирску. Посты выходят вне цикла. Общая пауза останавливает отправку.</small>
     <Button disabled={disabled} onClick={()=>start()}>Добавить пост</Button>
-    {visible.rows.map(post=>{
-      const title=label(post);
-      return <div key={post.at} className={styles.post}>
-        <Row spread>
-          <Link href={post.url} target="_blank" rel="noreferrer">{title}</Link>
-          <PostPreview url={post.url} label={title} cache={cache.current}/>
-        </Row>
-        <Row>
-          <Button size="sm" disabled={disabled} aria-label={"Изменить · "+title} onClick={()=>start(post)}>Изменить</Button>
-          <Button size="sm" disabled={disabled} aria-label={"Удалить · "+title} onClick={()=>setRemove(post)}>Удалить</Button>
-        </Row>
-      </div>;
-    })}
+    {visible.rows.map(row)}
     {visible.pages>1 && <Pagination compact ariaLabel="Страницы расписания"
-      page={visible.page} pageSize={6} total={upcoming.length} onChange={setPage}/>}
+      page={visible.page} pageSize={6} total={next.length} onChange={setPage}/>}
+    {today.length>0 && <Disclosure title={"За сегодня · Отправлено "+today.filter(row=>row.status==="sent").length+" из "+today.length}>
+      <Stack>
+        {history.rows.map(row)}
+        {history.pages>1 && <Pagination compact ariaLabel="Страницы истории расписания"
+          page={history.page} pageSize={6} total={today.length} onChange={setHistoryPage}/>}
+      </Stack>
+    </Disclosure>}
     {editor && <ScheduleEditor post={editor.post} now={now} busy={admin.busy} disabled={disabled}
       close={()=>setEditor(undefined)} save={async values=>{
         const saved=await admin.execute("autopostSchedule",{

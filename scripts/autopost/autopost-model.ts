@@ -59,7 +59,8 @@ export type AutoEntry = {
   checks?: string[];
   plannedAt: number;
   at: number;
-  state: "pending" | "confirmed" | "cancelled";
+  state: "pending" | "confirmed" | "cancelled" | "unconfirmed";
+  reviewAt?: number;
   source: string;
   postUrl?: string;
   sourceUrl?: string;
@@ -109,7 +110,7 @@ export function completedPositions(entries: AutoEntry[], current: number) {
   const completed = new Map<number, AutoEntry>();
   if (current === 0) return completed;
   for (const entry of entries) {
-    if (entry.state !== "confirmed" || entry.slot === null) continue;
+    if (!processed(entry) || entry.slot === null) continue;
     if (entry.slot !== current - 1) break;
     completed.set(entry.slot, entry);
     current--;
@@ -118,12 +119,13 @@ export function completedPositions(entries: AutoEntry[], current: number) {
   return completed;
 }
 
+const processed = (entry:AutoEntry) => entry.state==="confirmed" || entry.state==="unconfirmed";
 export function autoProgress(entries: AutoEntry[], length = 10, periodHours = 1): AutoProgress {
-  const last = entries.find((e) => e.state === "confirmed" && e.slot !== null);
+  const last = entries.find((e) => processed(e) && e.slot !== null);
   const greeting = entries.find(
-    (e) => e.state === "confirmed" && e.kind === "greeting",
+    (e) => processed(e) && e.kind === "greeting",
   );
-  const banner = entries.find((e) => e.state === "confirmed" && e.kind === "banner");
+  const banner = entries.find((e) => processed(e) && e.kind === "banner");
   return {
     slot: last ? (last.slot! + 1 < length ? last.slot! + 1 : 0) : 0,
     nextAt: last ? last.at + cycleInterval(length, periodHours) : 0,

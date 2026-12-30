@@ -22,6 +22,21 @@ test("MAX can strip spaces before a newline without changing the caption", () =>
   assert.equal(editorText(text), text.replace(" \n", "\n"));
   assert.notEqual(editorText(text), editorText(text.replace("подачи ", "подачи  ")));
   assert.notEqual(editorText(text), editorText(text.replace("\n", "\n\n")));
+  assert.equal(editorText(text.replace(" \n","\u00a0\r\n")),editorText(text));
+  assert.equal(editorText("А\u202fБ"),"А Б");
+  assert.notEqual(editorText("А Б"),editorText("АБ"));
+});
+
+test("MAX can remove spaces at several line breaks in the same post", () => {
+  const text = "Кызыл → Абакан  \r\n🚗  Два места\u00a0\n \rВыезд 07:30\t\nТелефон";
+  const expected = "Кызыл → Абакан\n🚗  Два места\n\nВыезд 07:30\nТелефон";
+  assert.equal(editorText(text), expected);
+  const post = { key:"source", text, forwarded:false, images:["photo"] };
+  const match = (copy:string) => matchingMessage([{ ...post, key:"published", text:copy }], post, new Set());
+  assert.equal(match(expected), "published");
+  assert.equal(match(expected.replace("07:30", "07:31")), undefined);
+  assert.equal(match(expected.replace("\n\n", "\n")), undefined);
+  assert.equal(match(expected.replace("🚗  Два", "🚗 Два")), undefined);
 });
 
 test("a repost preserves the clickable label and confirms the exact destination", () => {

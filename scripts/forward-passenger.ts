@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { ensureSchema } from "./db/migrate.ts";
 import { chromium } from "playwright";
 import { catalog, db, workspace } from "./db/catalog.ts";
 import { confirmMessage, prepareMessage } from "./max/max-editor.ts";
@@ -35,9 +35,7 @@ async function run() {
   if(process.argv.includes("--send") && (settings.autopost?.status==="active" || await pauseRequested("all")))
     throw Error("Проверьте общую паузу и состояние автопостинга.");
   const scope = [workspace, recipient.id, source.id];
-  await db.query(
-    await readFile(new URL("./db/migrations/002-forward.sql", import.meta.url), "utf8"),
-  );
+  await ensureSchema(db);
   const client = await db.connect();
   const lock = [workspace, recipient.id].join(":");
   try {

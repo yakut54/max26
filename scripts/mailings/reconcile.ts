@@ -7,7 +7,8 @@ import { currentReview, resolveReview, validateReview, type ReviewRequest } from
 import type { Rules, State } from "../scheduler/scheduler.ts";
 import { waitForDom } from "../max/dom-events.ts";
 import { history } from "../max/chat-history.ts";
-import { readMessages, normalizeLineBreaks } from "../max/max-messages.ts";
+import { readMessages } from "../max/max-messages.ts";
+import { editorText } from "../max/max-editor.ts";
 import { waitForMedia } from "../max/message-media.ts";
 import { logEvent } from "../events/event-store.ts";
 import { check } from "./publication-guard.ts";
@@ -58,7 +59,7 @@ async function findReceipt(context:BrowserContext,chatId:string,version:string,s
       });
       if(candidates.length!==1) return;
       const [message]=await readMessages(page,false,1,candidates[0].key);
-      if(!message || message.text!==normalizeLineBreaks(post.text).trim() || message.images?.length!==1) return;
+      if(!message || editorText(message.text)!==editorText(post.text).trim() || message.images?.length!==1) return;
       const urls=post.text.match(/https?:\/\/[^\s<>]+/gu)??[];
       if(urls.some(url=>!message.links?.some(link=>link.href===new URL(url).href))) return;
       return message;

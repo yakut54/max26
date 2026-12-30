@@ -1,31 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import { db, workspace } from "../db/catalog.ts";
+import { ensureSchema } from "../db/migrate.ts";
 import { dayStart } from "../autopost/autopost-model.ts";
 import { logPageSize, type LogEvent, type LogFilter, type LogPage, type LogRow } from "./event-model.ts";
 
 const spool = "/profile/max26-events-"+createHash("sha256").update(workspace).digest("hex");
-let schema:Promise<void>|undefined;
-
-async function ensureSchema(){
-  if(!schema) schema=(async()=>{
-    const sql=await readFile(new URL("../db/migrations/008-event-log.sql",import.meta.url),"utf8");
-    const client=await db.connect();
-    try{
-      await client.query("BEGIN");
-      await client.query("SELECT pg_advisory_xact_lock(hashtext('max26-event-schema'))");
-      await client.query(sql);
-      await client.query("COMMIT");
-    }catch(error){
-      await client.query("ROLLBACK");
-      throw error;
-    }finally{client.release();}
-  })().catch(error=>{schema=undefined;throw error;});
-  return schema;
-}
 
 async function insert(row:LogRow){
-  await ensureSchema();
+  await ensureSchema(db);
   await db.query(`INSERT INTO max26_event
     (workspace,event_id,at,scope,level,campaign,chat_id,chat_name,stage,message,detail)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
@@ -101,7 +84,7 @@ export function eventConditions(filter:LogFilter){
 
 export async function eventPage(filter:LogFilter):Promise<LogPage>{
   const {where,values}=eventConditions(filter);
-  await ensureSchema();
+  await ensureSchema(db);
   await flushSpool();
   const count=await db.query("SELECT count(*)::int AS total FROM max26_event WHERE "+where,values);
   const total:number=count.rows[0].total;

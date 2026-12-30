@@ -23,7 +23,7 @@ export function CyclePositions({ report, now, online, cycle, options, onChange }
   const previews = useMemo<PreviewCache>(() => new Map(), [cycleId]);
   const timing = autoTiming(item, auto.progress, now, report.nextAt);
   const preparing = online && auto.busy && ["listing","image","link"].includes(timing.kind);
-  const label = pending?.slot === current ? "Нужна сверка" : preparing && current === slot ? "Готовим" : "Следующий";
+  const label = preparing && current === slot ? "Готовим" : pending?.slot === current ? "Сверяем" : "Следующий";
   const start = expanded ? 0 : Math.max(0, Math.min(current - 1, cycle.length - 4));
   const visible = cycle.slice(start, expanded ? cycle.length : start + 4);
 
@@ -33,20 +33,21 @@ export function CyclePositions({ report, now, online, cycle, options, onChange }
         const index = start + offset;
         const done = index < current;
         const next = index === current;
-        const state = done ? "done" : next ? "current" : "upcoming";
         const entry = completed.get(index);
         const badge = entry && replacement(entry);
         const title = "Пост " + (index + 1);
-        const status = done ? "Выполнено" : next ? label : "В очереди";
+        const uncertain=entry?.state==="unconfirmed";
+        const state = uncertain ? "unconfirmed" : done ? "done" : next ? "current" : "upcoming";
+        const status = uncertain ? "Без подтверждения" : done ? "Выполнено" : next ? label : "В очереди";
         return <div key={index} className={styles.position} data-state={state}
           aria-current={next ? "step" : undefined}>
           <div className={styles.positionLabel}>
             <span>{title}</span>
             <span className={styles.positionStatus}>
-              {done && <Icon name="check" size={14}/>}
+              {done && !uncertain && <Icon name="check" size={14}/>}
               {status}
             </span>
-            {entry && <PostPreview key={entry.id} entry={entry} label={title} cache={previews}/>}
+            {entry && !uncertain && <PostPreview key={entry.id} entry={entry} label={title} cache={previews}/>}
           </div>
           <Select aria-label={[title, status, badge?.description].filter(Boolean).join(" · ")}
             suffix={badge?.badge} options={options} value={kind}

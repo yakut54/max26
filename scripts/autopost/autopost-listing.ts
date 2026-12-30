@@ -2,9 +2,9 @@ import { type BrowserContext, type Page } from "playwright";
 import { sourceTab } from "../max/max-tabs.ts";
 import { readMessages, getImages } from "../max/max-messages.ts";
 import { openChat } from "../max/max-tabs.ts";
-import { readDraft } from "../max/max-editor.ts";
+import { editorText, readDraft } from "../max/max-editor.ts";
 import { fingerprint, formatListing, isRepeat, defaultMessageLimit } from "../passenger/passenger.ts";
-import { parseListing } from "../passenger/listing.ts";
+import { parseListing, publishableListing } from "../passenger/listing.ts";
 import { type AutoEntry, type Autopost, type Source } from "./autopost-model.ts";
 import { type StoredEntry } from "./autopost-store.ts";
 import { LoadingTimeout, waitForContent } from "../max/max-ready.ts";
@@ -26,7 +26,7 @@ async function listingMedia(page: Page, key: string): Promise<MessageMedia | {st
 
 export function sourceOrder(sources: Source[], entries: AutoEntry[]) {
   // History is newest first. A preview or a fallback must not advance the search.
-  const last = entries.find(entry => entry.kind === "listing" && entry.state === "confirmed");
+  const last = entries.find(entry => entry.kind === "listing" && (entry.state === "confirmed" || entry.state === "unconfirmed"));
   const start = sources.findIndex(source => "https://web.max.ru" + source.id === last?.source) + 1;
   return [...sources.slice(start), ...sources.slice(0, start)].filter(source => !source.paused);
 }
@@ -79,11 +79,11 @@ export async function findListing(
       for (const message of messages.reverse()) {
         checked++;
         const text = formatListing(message.text);
-        if (draft && text !== draft) {
+        if (draft && editorText(text) !== editorText(draft)) {
           reject("Не совпадает с черновиком");
           continue;
         }
-        const trip = parseListing(message, Date.now(), reject);
+        const trip = publishableListing(message, Date.now(), reject);
         if (!trip) continue;
         if (
           seen.has(trip.fingerprint) ||
@@ -108,7 +108,13 @@ export async function findListing(
         const images = await getImages(page, {
           ...message,
           images: media.images,
+        }).catch(error => {
+          if (!(error instanceof Error) || !["Источник изображения не подтверждён.",
+            "MAX не вернул изображение объявления."].includes(error.message)) throw error;
+          reject(error.message);
+          return undefined;
         });
+        if (!images) continue;
         selected = true;
         return {
           kind: "listing" as const,

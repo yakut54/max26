@@ -4,35 +4,10 @@ import { catalog, db, saveCatalog, workspace } from "../db/catalog.ts";
 import { autoProgress, dayStart, type AutoAttempt, type AutoEntry, type Autopost, type AutoReport, type PostPreview } from "./autopost-model.ts";
 import type { Trip } from "../passenger/passenger.ts";
 import { restoreLegacyPlans } from "./legacy-plans.ts";
+import { ensureSchema } from "../db/migrate.ts";
 
-let initialized = false;
 const cachedPictures = new Map<string,{signature:string; hash:string; image:{name:string;type:string;data:string}}>();
-export async function ensureAutoStore() {
-  if (initialized) return;
-  const sql = await readFile(new URL("../db/migrations/003-autopost.sql", import.meta.url), "utf8");
-  const client = await db.connect();
-  try {
-    await client.query("BEGIN");
-    await client.query("SELECT pg_advisory_xact_lock(hashtext('max26-autopost-schema'))");
-    await client.query(sql);
-    await client.query(await readFile(new URL("../db/migrations/004-autopost-cycle.sql", import.meta.url), "utf8"));
-    await client.query(await readFile(new URL("../db/migrations/005-autopost-original.sql", import.meta.url), "utf8"));
-    await client.query(await readFile(new URL("../db/migrations/006-autopost-attempts.sql", import.meta.url), "utf8"));
-    await client.query(await readFile(new URL("../db/migrations/007-autopost-banner.sql", import.meta.url), "utf8"));
-    await client.query(await readFile(new URL("../db/migrations/008-event-log.sql", import.meta.url), "utf8"));
-    await client.query(await readFile(new URL("../db/migrations/009-post-preview.sql", import.meta.url), "utf8"));
-    await client.query(await readFile(new URL("../db/migrations/010-scheduled-posts.sql", import.meta.url), "utf8"));
-    await client.query(await readFile(new URL("../db/migrations/011-autopost-decisions.sql", import.meta.url), "utf8"));
-    await client.query(await readFile(new URL("../db/migrations/012-autopost-schedule-repair.sql", import.meta.url), "utf8"));
-    await client.query("COMMIT");
-    initialized = true;
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
-}
+export const ensureAutoStore = () => ensureSchema(db);
 
 export async function storedPreview(url:string) {
   await ensureAutoStore();
@@ -99,11 +74,19 @@ export async function withAutopostLock<T>(work:()=>Promise<T>) {
   } finally { client.release(); }
 }
 
-export type StoredEntry = AutoEntry & {trip?: Trip};
+export type Review = {sentAt:number; step:number; previous:string[]; links:NonNullable<import("../passenger/passenger.ts").Message["links"]>; photos:string[]};
+export type StoredEntry = AutoEntry & {trip?: Trip; review?:Review};
+const reviewDelays = [15000,30000,60000];
+export function reviewDue(entry:StoredEntry) {
+  return entry.review ? entry.review.sentAt+reviewDelays[entry.review.step] : entry.at+60000;
+}
+export function nextReview(review?:Review) {
+  return review && review.step+1<reviewDelays.length ? {...review,step:review.step+1} : undefined;
+}
 export async function autoHistory(config:Autopost) {
   await ensureAutoStore();
   const result = await db.query<StoredEntry>(`SELECT id,kind,slot,planned_kind AS "plannedKind",checks,cycle_size AS "cycleSize",planned_at::float8 AS "plannedAt",
-    at::float8 AS at,state,source,fingerprint,content,photo_count AS "photoCount",trip,post_url AS "postUrl",source_url AS "sourceUrl"
+    at::float8 AS at,state,source,fingerprint,content,photo_count AS "photoCount",trip,review,post_url AS "postUrl",source_url AS "sourceUrl"
     FROM max26_autopost WHERE workspace=$1 AND target=$2
     AND (at >= $3 OR id IN (SELECT id FROM max26_autopost WHERE workspace=$1 AND target=$2 ORDER BY id DESC LIMIT 500)) ORDER BY id DESC`, [workspace,config.target.id,dayStart(Date.now())]);
   return result.rows;
@@ -117,7 +100,9 @@ export async function recordAttempt(config: Autopost, attempt: AutoAttempt) {
 }
 
 export async function autoReport(config:Autopost, busy:boolean, error?:string,retryAt?:number): Promise<AutoReport> {
-  const entries = await autoHistory(config);
+  const entries = (await autoHistory(config)).map(({trip,review,...entry})=>({
+    ...entry, reviewAt:entry.state==="pending" ? reviewDue({...entry,review}) : undefined,
+  }));
   await restoreLegacyPlans(entries,config.target.id);
   const attempts = await db.query<AutoAttempt>(`SELECT at::float8 AS at,slot,kind,result,reason,planned_kind AS "plannedKind",cycle_size AS "cycleSize",checks,
     retry_at::float8 AS "retryAt" FROM max26_autopost_attempt
@@ -132,11 +117,12 @@ export async function autoReport(config:Autopost, busy:boolean, error?:string,re
     progress, busy, pictures:available.size, attempts:attempts.rows,
     usedPictures:[...available.keys()].filter(hash=>usedPictures.has(hash)).length,
     usedLinks:config.links.filter(url=>today.some(e=>e.kind==="link" && e.source===url)).length,
-    entries:entries.map(({trip,...entry})=>entry)
+    entries
   };
 }
 
 export async function reserveAuto(config: Autopost, entry: Omit<StoredEntry,"id"|"state">) {
+  await ensureAutoStore();
   const result = await db.query(`INSERT INTO max26_autopost
     (workspace,target,kind,slot,planned_at,at,state,source,fingerprint,content,photo_count,trip,cycle_size,source_url,planned_kind,checks)
     VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
@@ -146,11 +132,23 @@ export async function reserveAuto(config: Autopost, entry: Omit<StoredEntry,"id"
   return Number(result.rows[0].id);
 }
 
-export async function finishAuto(config:Autopost,id:number,status:"confirmed"|"cancelled",postUrl?:string,at=Date.now()) {
+export async function cancelPreparation(config:Autopost,id:number) {
+  const result = await db.query(`UPDATE max26_autopost SET state='cancelled'
+    WHERE workspace=$1 AND target=$2 AND id=$3 AND state='pending'`,[workspace,config.target.id,id]);
+  if(result.rowCount!==1) throw Error("Не удалось отменить подготовку поста.");
+}
+
+export async function saveReview(config:Autopost,id:number,review:Review) {
+  const result=await db.query(`UPDATE max26_autopost SET review=$4
+    WHERE workspace=$1 AND target=$2 AND id=$3 AND state='pending'`,[workspace,config.target.id,id,review]);
+  if(!result.rowCount) throw Error("Публикация уже проверена.");
+}
+
+export async function finishAuto(config:Autopost,id:number,status:"confirmed"|"cancelled"|"unconfirmed",postUrl?:string,at=Date.now()) {
   const client=await db.connect();
   try {
     await client.query("BEGIN");
-    const result=await client.query(`UPDATE max26_autopost SET state=$3,post_url=$4,at=$5
+    const result=await client.query(`UPDATE max26_autopost SET state=$3,post_url=$4,at=$5,review=NULL
       WHERE workspace=$1 AND target=$2 AND id=$6 AND state='pending' RETURNING kind,planned_at::float8 AS planned`,
       [workspace,config.target.id,status,postUrl,at,id]);
     if (!result.rowCount) throw Error("Публикация уже проверена.");

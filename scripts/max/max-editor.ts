@@ -8,7 +8,7 @@ export const changedDraft = "Текст черновика отличается 
 
 // MAX strips trailing spaces at line breaks when it pastes formatted text.
 export function editorText(text:string) {
-  return normalizeLineBreaks(text).replace(/ +\n/g, "\n");
+  return normalizeLineBreaks(text).replace(/[\u00a0\u202f]/gu," ").replace(/[ \t]+\n/g, "\n");
 }
 
 export async function readDraft(page:Page) {
@@ -142,7 +142,7 @@ export async function prepareMessage(
 }
 
 export function matchingMessage(messages:Message[], message:Message, oldKeys:Set<string>, sentAt?:number){
-  const normalize=(text:string)=>text.replace(/\s+/gu,"");
+  const normalize=(text:string)=>editorText(text).trim();
   const matches=messages.filter(m=>
     !oldKeys.has(m.key) &&
     (sentAt===undefined || m.at!==undefined && m.at>=sentAt) &&

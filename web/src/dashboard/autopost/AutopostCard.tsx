@@ -25,9 +25,9 @@ export function AutopostCard({report,now,online,locked}:Props & {locked?:boolean
   const stopped=!online || !report.workerOnline || report.run?.status!=="running";
   const timing=autoTiming(item,progress,now,report.nextAt);
   const today=entries.filter(e=>e.state==="confirmed"&&dayStart(e.at)===dayStart(now));
-  const status=progress.pending?"Нужна сверка":item.status==="draft"?"Черновик":
+  const status=busy?"Готовим пост":progress.pending && active?"Сверяем в MAX":item.status==="draft"?"Черновик":
     !active?"На паузе":paused?(report.dual?.pausedAt!=null?"На общей паузе":"Останавливается…"):stopped?"Планировщик остановлен":
-    report.workerFailure?"Восстановление":busy?"Готовим пост":progress.error?"Ошибка подготовки":timing.reserved?"Ждём пост по расписанию":
+    report.workerFailure?"Восстановление":progress.error?"Ошибка подготовки":timing.reserved?"Ждём пост по расписанию":
     !scheduleState(item,now).open?"Вне расписания цикла":timing.nextAt>now?"Ожидает отправки":"Работает";
   const enabled=active&&!paused&&!stopped&&!progress.pending&&!report.workerFailure;
   const draft=item.status==="draft";
@@ -42,7 +42,7 @@ export function AutopostCard({report,now,online,locked}:Props & {locked?:boolean
     else void start();
   }
   return <PublicationCard title="Автопостинг" subtitle={item.target.name} initial="А"
-    status={status} tone={progress.pending?"danger":item.status==="paused"||active&&paused?"warning":progress.error?"danger":
+    status={status} tone={progress.pending?"warning":item.status==="paused"||active&&paused?"warning":progress.error?"danger":
       active&&report.workerFailure?"warning":enabled&&(busy||timing.nextAt<=now)?"success":"neutral"}
     metrics={[{label:"Постов сегодня",value:today.length},{label:"Следующая позиция",value:(progress.slot+1)+" из "+item.cycle.length}]}
     progress={{label:"Цикл публикаций",value:progress.slot,max:item.cycle.length}}
@@ -61,7 +61,10 @@ export function AutopostCard({report,now,online,locked}:Props & {locked?:boolean
       onClick={changeStatus}/>}>
     <small>Ежедневные посты · 08:02 и 14:02 по Новосибирску</small>
     {progress.error && <Banner tone="warning">{progress.error}</Banner>}
-    {progress.pending && <Banner tone="warning">Проверьте результат отправки в канале. Сверка доступна в разделе «Автопостинг».</Banner>}
+    {progress.pending && !busy && active && <Banner tone="warning">
+      Планировщик проверяет публикацию №{progress.pending.id} в MAX.
+      {progress.pending.reviewAt && " Следующая проверка · "+stamp(progress.pending.reviewAt)+" · Новосибирск."}
+    </Banner>}
     {!item.checkedAt && <small>Перед запуском проверьте канал в MAX.</small>}
     {confirm && <PublicationStartDialog title="Запустить автопостинг?" recipient={"Канал — "+item.target.name}
       schedule={scheduleLabel(item)} onConfirm={start} onCancel={()=>setConfirm(false)}>

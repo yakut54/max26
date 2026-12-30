@@ -1,9 +1,10 @@
 import { type BrowserContext, type Page } from "playwright";
 import { readMessages, getImages } from "../max/max-messages.ts";
-import { prepareMessage, confirmMessage } from "../max/max-editor.ts";
+import { prepareMessage, confirmMessage, editorText, readDraft, changedDraft } from "../max/max-editor.ts";
 import { fingerprint, tripDeadline, type Message, type Trip } from "../passenger/passenger.ts";
 import { alternatives, dayStart, type Autopost, type PostKind, type ScheduledPost } from "./autopost-model.ts";
-import { pictures, type StoredEntry } from "./autopost-store.ts";
+import { pictures, saveReview, type StoredEntry } from "./autopost-store.ts";
+import { photoDigest } from "./review.ts";
 import { captureLink } from "../post-link.ts";
 import { logEvent } from "../events/event-store.ts";
 import { readPost } from "./autopost-post.ts";
@@ -115,6 +116,7 @@ export async function prepareAuto(
   page: Page,
   config: Autopost,
   material: Material,
+  id:number,
 ) {
   const before = await readMessages(page, "channel", 25);
   if (
@@ -129,7 +131,11 @@ export async function prepareAuto(
     material.images,
     config.target,
   );
-  return async () => {
+  return async (beforeClick:()=>Promise<void>) => {
+    if(editorText((await readDraft(page)).trim())!==editorText(material.message.text).trim())
+      throw Error(changedDraft);
+    if(await page.getByRole("main").getByRole("button",{name:"Delete attachment"}).count()!==material.images.length)
+      throw Error("Число вложений изменилось.");
     if (material.message.links?.length) {
       const links = await page.getByRole("main").getByRole("textbox").locator("a[href]").evaluateAll(readLinks);
       if (!sameLinks(material.message.links, links)) throw Error(changedLinks);
@@ -140,6 +146,11 @@ export async function prepareAuto(
     )
       throw Error("Проверьте канал и время выезда.");
     const sentAt = Date.now();
+    await saveReview(config,id,{
+      sentAt, step:0, previous:[...previous], links:material.message.links??[],
+      photos:material.images.map(photoDigest),
+    });
+    await beforeClick();
     await send.click({ timeout: 3000 });
     const key = await confirmMessage(
       page,
