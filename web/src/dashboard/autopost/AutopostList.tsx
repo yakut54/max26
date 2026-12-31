@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { PostPreview, type PreviewCache } from "./PostPreview.tsx";
-import { Button, Checkbox, Disclosure, Icon, Link, NumberInput, Pagination, Row, Stack, Switch, Textarea, useToast } from "../../ui/index.ts";
+import { Button, Checkbox, Disclosure, Icon, Link, Pagination, Row, Stack, Switch, Textarea, useToast } from "../../ui/index.ts";
 import { clock } from "../../lib/format.ts";
 import { slicePage } from "../../lib/pagination.ts";
 import styles from "./Autopost.module.css";
@@ -150,7 +150,5 @@ function SourceFields({item,update,onSearchChange,searchDisabled}:Pick<Props,"on
           onChange={changeSearch}>Искать объявления</Switch>
       : <Checkbox checked={!item.paused} onChange={value=>update({paused:!value})}>Искать объявления</Checkbox>}
     <small>{onSearchChange?"Изменение сохраняется сразу.":"Нажмите «Сохранить», чтобы применить изменения."}</small>
-    <NumberInput label="Искать среди последних загруженных сообщений" min={1} max={100} value={item.limit??25}
-      onChange={value=>{if(typeof value==="number" && Number.isInteger(value) && value>=1 && value<=100)update({limit:value});}}/>
   </Disclosure>;
 }

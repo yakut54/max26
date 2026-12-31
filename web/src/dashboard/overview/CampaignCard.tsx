@@ -5,6 +5,7 @@ import { useMailingControl } from "../shared/hooks.ts";
 import { campaignStats } from "../shared/summary.ts";
 import type { Report } from "../shared/report.ts";
 import { crossesMidnight, minutesLabel, scheduleLabel, scheduleState } from "../../../../scripts/admin/admin-model.ts";
+import { dailyBannerVersion } from "../../../../scripts/admin/banners.ts";
 import { targetIds } from "../shared/campaigns.ts";
 import { campaignTimer } from "./CampaignTimer.tsx";
 
@@ -48,7 +49,8 @@ export function CampaignCard({
     !queue?.pausedAt &&
     (report.dual?.active ?? 1) === id;
   const stats = campaignStats(report, id, now);
-  const version = item?.version ?? report.dual?.versions[id];
+  const version = item?.bannerMode==="daily" && !sending
+    ? dailyBannerVersion(item,now) : report.dual?.versions[id] ?? item?.version;
   const cursor = queue?.cursor ?? 0;
   const paused = !!data?.pause || !!queue?.pausedAt;
   const frozenAt = report.dual?.pausedAt;

@@ -20,9 +20,11 @@ export type Operation={
   campaign:Mailing;
   chat:ChatEdit & Partial<Pick<Destination,"approved"|"check">>;
   image?:string|null;
+  banners?:string[];
   caption?:CaptionPart[];
   schedule?:Schedule;
   cycle?:Autopost["cycle"];
+  listingReplacement?:Autopost["listingReplacement"] | null;
   periodHours?:number;
   sources?:Array<string | Autopost["sources"][number]>;
   links?:string[];
@@ -69,7 +71,8 @@ export async function apply(op:Operation){
     const result=await (["autopostConfirm","autopostCancel","autopostSettings","autopostStart","autopostPreview","autopostCheck","autopostSchedule","autopostRemoveSchedule"].includes(op.action)
       ? withAutopostLock(()=>applyOperation(op)) : applyOperation(op));
     const detail=op.action==="autopostSettings" && op.cycle ? "Цикл · "+op.cycle.length+" · "+(op.periodHours??1)+" ч · "+
-      op.cycle.map((kind,i)=>(i+1)+" "+kindLabels[kind]).join(" · ") :
+      op.cycle.map((kind,i)=>(i+1)+" "+kindLabels[kind]).join(" · ") +
+      (op.listingReplacement===undefined ? "" : " · Замена объявления · "+(op.listingReplacement?kindLabels[op.listingReplacement]:"Отключена")) :
       op.action==="autopostSchedule" ? (op.daily?"Ежедневно":"Разово")+" · "+op.url+" · "+op.times!.map(formatTime).join(" · ") :
       op.action==="autopostRemoveSchedule" ? formatTime(op.replaceAt!) :
       op.action==="chat" && op.chat.dailyWindow ? dailyLabel(op.chat.dailyWindow):

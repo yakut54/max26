@@ -41,6 +41,9 @@ export type Mailing=Schedule & {
   id:number;
   name:string;
   version:string;
+  extraBanners?:string[];
+  bannerMode?:import("./banners.ts").BannerMode;
+  bannerStartDay?:number;
   captionVersion?:string;
   text:string;
   min:number;

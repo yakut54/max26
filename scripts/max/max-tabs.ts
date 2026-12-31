@@ -51,6 +51,15 @@ export async function openChat(
   const page = await servicePage(context, tabName, account, url);
   if (page.url() !== url) {
     const path = new URL(page.url()).pathname;
+    if (tabName === sourceTab) {
+      const menu = page.locator('[role="dialog"].popover').filter({
+        hasText: /Copy message link|Скопировать ссылку на сообщение/i,
+      });
+      if (await menu.count() === 1 && await menu.isVisible()) {
+        await page.keyboard.press("Escape");
+        await menu.waitFor({state:"hidden",timeout:2500});
+      }
+    }
     if (path !== "/:settings/profile" && path !== "/" && !await emptyEditor(page,tabName,path))
       throw Error("В служебной вкладке MAX есть черновик или открыто окно. Проверьте вкладку.");
     await page.goto(url, {

@@ -1,0 +1,6 @@
+.field { display: grid; gap: 12px; min-width: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.tile { display: grid; gap: 4px; min-width: 0; }
+.tile img { width: 100%; height: 94px; object-fit: contain; border-radius: 10px; background: var(--color-surface-sunken); }
+.field [role="alert"] { color: var(--color-danger-text); }
+.tile button { color: var(--color-danger-text); }

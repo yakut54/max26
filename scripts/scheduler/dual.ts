@@ -1,6 +1,8 @@
 import { journalFor, type Campaign, type Check, type Material, type Publication, type State, type Chat, type Rules } from "./scheduler.ts";
 
 export type Queue = {
+  nextBanner?:string;
+  lastBanner?:string;
   nextAt?:number;
   interval?:string;
   lastSent?:number;
@@ -107,6 +109,8 @@ export async function processChat(state:State,rules:Rules,adapter:Adapter,chat:C
       return false;
     }
     const key=await adapter.send(chat,id,allowed);
+    q.lastBanner=dual.versions[id];
+    delete q.nextBanner;
     if(key===undefined){
       state.reviews??={};
       state.reviews[chat.id]={campaign:id,at:q.checks[chat.id].at,version:dual.versions[id]};

@@ -173,13 +173,10 @@ export function parseTrip(message: Message, now: number, onReject?:(reason:strin
 }
 
 export function isRepeat(trip: Trip, previous: Trip) {
-  if (trip.key === previous.key || trip.fingerprint === previous.fingerprint)
-    return true;
-  if (
-    trip.route !== previous.route ||
-    midnight(trip.start) !== midnight(previous.start)
-  )
-    return false;
+  if (trip.key === previous.key) return true;
+  if (midnight(trip.start) !== midnight(previous.start)) return false;
+  if (trip.fingerprint === previous.fingerprint) return true;
+  if (trip.route !== previous.route) return false;
   if (trip.contact && previous.contact)
     return trip.contact === previous.contact;
   return trip.start <= previous.end && previous.start <= trip.end;

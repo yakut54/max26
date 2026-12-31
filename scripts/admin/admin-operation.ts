@@ -48,10 +48,9 @@ export async function applyOperation(op:Operation){
       const sources = op.sources.map(value => {
         const source = typeof value==="string" ? auto.sources.find(item=>item.id===value) : value;
         if (!source || !/^\/-\d+$/.test(source.id) || source.id===auto.target.id || typeof source.name!=="string" ||
-            !source.name.trim() || source.paused!==undefined && typeof source.paused!=="boolean" ||
-            source.limit!==undefined && (!Number.isInteger(source.limit)||source.limit<1||source.limit>100))
-          throw Error("Проверьте адрес, название и глубину поиска источника.");
-        return {id:source.id,name:source.name.trim(),paused:!!source.paused,limit:source.limit??25};
+            !source.name.trim() || source.paused!==undefined && typeof source.paused!=="boolean")
+          throw Error("Проверьте адрес и название источника.");
+        return {id:source.id,name:source.name.trim(),paused:!!source.paused};
       });
       if(new Set(sources.map(s=>s.id)).size!==sources.length) throw Error("Источник уже есть в списке.");
       const links=op.links??auto.links;
@@ -62,6 +61,11 @@ export async function applyOperation(op:Operation){
       auto.sources=sources;
       auto.links=links;
       auto.cycle=op.cycle;
+      if(op.listingReplacement!==undefined){
+        if(op.listingReplacement!==null && op.listingReplacement!=="image" && op.listingReplacement!=="link")
+          throw Error("Выберите картинку или перепост для замены объявления.");
+        auto.listingReplacement=op.listingReplacement??undefined;
+      }
       if(op.periodHours!==undefined) auto.periodHours=validatePeriodHours(op.periodHours);
       auto.start=schedule.start;
       auto.end=schedule.end;
@@ -107,7 +111,10 @@ export async function applyOperation(op:Operation){
     const item:Mailing={id,name:data.name.trim(),text:data.text,min:data.min,max:data.max,
       start:data.start,end:data.end,startsAt:data.startsAt,endsAt:data.endsAt,
       targets:data.targets,muted:data.muted,status:old?.status??"draft",version:""};
-    if(op.image===null) item.status="draft";
+    if(op.image===null || op.banners?.length===0) item.status="draft";
+    if(data.bannerMode!==undefined && data.bannerMode!=="random" && data.bannerMode!=="daily")
+      throw Error("Выберите способ смены баннеров.");
+    item.bannerMode=data.bannerMode ?? old?.bannerMode;
     validateCampaign(item,config);
     if(config.campaigns.some(c=>c.id!==id&&c.status!=="archived"&&c.name.toLowerCase()===item.name.toLowerCase()))
       throw Error("Название уже используется");
@@ -115,7 +122,7 @@ export async function applyOperation(op:Operation){
       typeof part?.text!=="string"||part.bold!==undefined&&typeof part.bold!=="boolean"||
       part.href!==undefined&&(typeof part.href!=="string"||!/^https?:\/\//i.test(part.href)))))
       throw Error("Проверьте разметку текста.");
-    await saveCampaign(config,item,old,op.image,op.caption);
+    await saveCampaign(config,item,old,op.image,op.caption,op.banners);
     data.id=id;
     return;
   }else if(op.action==="deleteCampaign"){

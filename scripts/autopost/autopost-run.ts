@@ -1,23 +1,21 @@
 import { preparation, recoverEditor } from "./preparation.ts";
 import { createPrefetch } from "./paid-material.ts";
 import { watchDraft } from "./draft-watch.ts";
-import type { Page } from "playwright";
+import { errors, type Page } from "playwright";
 import { tripDeadline } from "../passenger/passenger.ts";
 import { catalog } from "../db/catalog.ts";
 import { autoProgress, autoTiming, accountInterval, interval, kindLabels, type AutoAttempt, type Autopost } from "./autopost-model.ts";
 import { logEvent } from "../events/event-store.ts";
 import { errorLabel } from "../events/event-model.ts";
-import { formatTime } from "../scheduler/scheduler.ts";
+import { formatTime, type State } from "../scheduler/scheduler.ts";
 import { withAutopostLock, autoHistory, finishAuto, reserveAuto, cancelPreparation, recordAttempt, reviewDue, type StoredEntry } from "./autopost-store.ts";
 import { LoadingTimeout } from "../max/max-ready.ts";
-import { errors } from "playwright";
 import { targetPage } from "./autopost-target.ts";
 import { editorIsClear, unmatchedDraft } from "./draft-recovery.ts";
 import { chooseMaterial, prepareAuto } from "./autopost-max.ts";
 import { deliver } from "./delivery.ts";
 import { reviewPost } from "./review.ts";
 import { pauseRequested } from "../pause.ts";
-import type { State } from "../scheduler/scheduler.ts";
 
 export function createAutopost(page:Page,state:State,account:string,
   save:(state:State)=>Promise<void>,check:(page:Page)=>Promise<void>){
@@ -105,6 +103,15 @@ export function createAutopost(page:Page,state:State,account:string,
         if(entries[0]?.preparation) await recoverEditor(context,config,account,entries[0]);
         stage = "Поиск материала";
         const post=await chooseMaterial(context,config,timing.kind,entries,account,true,timing.scheduled,checks);
+        if(!post && timing.kind==="listing"){
+          const retryAt=Date.now()+60000;
+          const reason=config.listingReplacement
+            ? "Нет подходящего объявления. Недоступна замена «"+kindLabels[config.listingReplacement]+"»."
+            : "Нет подходящего объявления за последний час. Замена отключена.";
+          state.autopost={revision,busy:false,paidRetries,retryAt,waitingForListing:true};
+          Object.assign(attempt,{retryAt,reason});
+          return false;
+        }
         if(!post) throw Error("Нет новых объявлений, картинок и ссылок.");
         attempt.kind = post.kind;
         await logEvent({...destination,level:"info",stage:"Выбор материала",
@@ -179,7 +186,8 @@ export function createAutopost(page:Page,state:State,account:string,
         if(entryId!==undefined) details.push("Публикация №"+entryId);
         if(attempt.retryAt) details.push("Повтор "+formatTime(attempt.retryAt));
         if(linkMissing) details.push("Ссылка на пост недоступна");
-        const result={confirmed:"MAX подтвердил публикацию",failed:"Ошибка подготовки",pending:"Начата автоматическая сверка",skipped:"Попытка отменена"};
+        const result={confirmed:"MAX подтвердил публикацию",failed:"Ошибка подготовки",pending:"Начата автоматическая сверка",
+          skipped:attempt.retryAt?"Ожидаем новое объявление":"Попытка отменена"};
         await logEvent({...destination,level:attempt.result==="failed"||attempt.result==="pending"?"error":linkMissing?"warning":"info",
           stage,message:result[attempt.result],detail:[errorReason??attempt.reason,...details].filter(Boolean).join(" · ")});
         await save(state);

@@ -5,10 +5,7 @@ export type Kind = "listing" | "image" | "link";
 export type PostKind = Kind | "greeting" | "banner" | "scheduled";
 export type ScheduledPost = { url: string; at: number; daily?: boolean };
 export type PostPreview = { text:string; thumbnails:string[] };
-export type Source = {
-  id: string; name: string;
-  paused?: boolean; limit?: number;
-};
+export type Source = { id: string; name: string; paused?: boolean };
 export type Autopost = Schedule & {
   target: Source;
   sources: Source[];
@@ -18,6 +15,7 @@ export type Autopost = Schedule & {
   bannerEnabledAt?: number;
   scheduled?: ScheduledPost[];
   cycle: Kind[];
+  listingReplacement?: "image" | "link";
   periodHours?: number;
   status: "draft" | "active" | "paused";
   checkedAt?: number;
@@ -74,6 +72,7 @@ export type AutoProgress = {
   bannerDay?: number;
   pending?: AutoEntry;
   error?: string;
+  waitingForListing?: boolean;
   paidRetries?: RetryTimes;
   occupied?: number[];
 };
@@ -192,8 +191,8 @@ export function autoTiming(
   };
 }
 
-export function alternatives(kind: Kind): Kind[] {
-  if (kind === "listing") return ["listing", "image", "link"];
+export function alternatives(kind: Kind, replacement?: Autopost["listingReplacement"]): Kind[] {
+  if (kind === "listing") return replacement ? ["listing", replacement] : ["listing"];
   return kind === "image"
     ? ["image", "listing", "link"]
     : ["link", "listing", "image"];

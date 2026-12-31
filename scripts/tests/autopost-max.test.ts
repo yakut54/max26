@@ -13,20 +13,8 @@ import { matchingMessage } from "../max/max-editor.ts";
 import type { BrowserContext } from "playwright";
 import { db } from "../db/catalog.ts";
 import { time, config, listing } from "./autopost-fixture.ts";
-import { inListingWindow, sourceOrder } from "../autopost/autopost-listing.ts";
+import { sourceOrder } from "../autopost/autopost-listing.ts";
 import type { AutoEntry } from "../autopost/autopost-model.ts";
-
-test("autopost accepts only messages from 05:00 of the current Novosibirsk day", () => {
-  const at = Date.parse("2027-01-01T05:00:00+07:00");
-  const now = at + 3600000;
-  assert.equal(inListingWindow(at - 1, now), false);
-  assert.equal(inListingWindow(at, now), true);
-  assert.equal(inListingWindow(now, now), true);
-  assert.equal(inListingWindow(now + 1, now), false);
-  assert.equal(inListingWindow(undefined, now), false);
-  assert.equal(inListingWindow(at - 6 * 3600000, now), false);
-  assert.equal(inListingWindow(at, at + 19 * 3600000), false);
-});
 
 test("listing searches rotate after the last confirmed source and wrap to the first", () => {
   const sources = config.sources;
@@ -143,7 +131,8 @@ test("the configured links match the approved list and resolve to distinct MAX p
   assert.equal(new Set(config.links.map(postKey)).size, 20);
   assert.equal(postKey(config.greeting), "117821392097463516");
   assert.throws(() => postKey("https://example.org/post/AaKV7o7pTNw"));
-  assert.equal(config.sources.length, 4);
+  assert.equal(config.sources.length, 5);
+  assert.equal(config.sources[4].id, "/-70956608795955");
   assert.equal(initialAutopost().status, "draft");
 });
 

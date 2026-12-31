@@ -7,6 +7,7 @@ import { waitForChat } from "../max/max-ready.ts";
 import { waitForDom } from "../max/dom-events.ts";
 import { editorText } from "../max/max-editor.ts";
 import { destinations } from "../admin/admin-model.ts";
+import { bannerVersions, dailyBannerVersion } from "../admin/banners.ts";
 import { check } from "./publication-guard.ts";
 import { type Editor, href } from "./publication-editor.ts";
 
@@ -52,7 +53,8 @@ export async function send(editor: Editor, chat: Chat, allowed:()=>boolean) {
     await check(page);
     const latest=await catalog();
     const current=latest?.campaigns.find(item=>item.id===state.dual!.pending);
-    if(!latest||current?.status!=="active"||current.version!==message.version||
+    if(!latest||current?.status!=="active"||!bannerVersions(current).includes(message.version)||
+      (current.bannerMode==="daily" && dailyBannerVersion(current,Date.now())!==message.version)||
       !destinations(latest,current).includes(chat.id)) throw Error("Destination or material changed during preparation");
   }
   if(!managed&&/https?:\/\//i.test(message.text)&&await pinnedLinkRestriction(main)) throw Error("Pinned link restriction changed");

@@ -10,12 +10,15 @@ export type FilePickerProps = Pick<InputHTMLAttributes<HTMLInputElement>, "id" |
   hint?: string;
   maxBytes?: number;
   emptyText?: string;
-  onChange: (file: File | null) => void;
+  onChange?: (file: File | null) => void;
+  onFiles?: (files: File[]) => void;
+  maxFiles?: number;
+  onChecking?: (checking: boolean) => void;
   validate?: (file: File) => Promise<string | undefined>;
 };
 
 export function FilePicker({
-  label, hint, maxBytes, emptyText, onChange, validate, id, accept, disabled, required, name,
+  label, hint, maxBytes, emptyText, onChange, onFiles, maxFiles, onChecking, validate, id, accept, disabled, required, name,
 }: FilePickerProps) {
   const input = useRef<HTMLInputElement>(null);
   const zone = useRef<HTMLDivElement>(null);
@@ -50,18 +53,31 @@ export function FilePicker({
     const request = ++sequence.current;
     setError("");
     setChecking(true);
+    onChecking?.(true);
     field.setCustomValidity("Дождитесь проверки файла.");
-    let issue = fileError(files, accept, maxBytes);
-    if (!issue && validate) {
-      try {
-        issue = await validate(files[0]);
-      } catch {
-        issue = "Не удалось прочитать файл.";
+    let issue = onFiles && maxFiles !== undefined && files.length > maxFiles
+      ? "Можно добавить ещё " + maxFiles + " файлов." : undefined;
+    for (const candidate of onFiles ? files : [files[0]]) {
+      if (issue) break;
+      issue = fileError(onFiles ? [candidate] : files, accept, maxBytes);
+      if (!issue && validate) {
+        try {
+          issue = await validate(candidate);
+        } catch {
+          issue = "Не удалось прочитать файл.";
+        }
       }
     }
     if (request !== sequence.current) return;
     setChecking(false);
+    onChecking?.(false);
     field.setCustomValidity("");
+    if (onFiles) {
+      field.value = "";
+      if (issue) setError(issue);
+      else onFiles(files);
+      return;
+    }
     const selected = issue ? file : files[0];
     const transfer = new DataTransfer();
     if (selected) transfer.items.add(selected);
@@ -71,7 +87,7 @@ export function FilePicker({
       return;
     }
     setFile(selected);
-    onChange(selected);
+    onChange?.(selected);
   };
 
   const remove = () => {
@@ -84,7 +100,7 @@ export function FilePicker({
       input.current.setCustomValidity("");
       input.current.focus();
     }
-    onChange(null);
+    onChange?.(null);
   };
 
   const drag = (event: DragEvent<HTMLDivElement>) => {
@@ -107,7 +123,7 @@ export function FilePicker({
           setDragging(false);
           if (event.dataTransfer.files.length) void choose(Array.from(event.dataTransfer.files));
         }}>
-        <input ref={input} type="file" id={controlId} name={name} accept={accept} required={required}
+        <input ref={input} type="file" multiple={!!onFiles} id={controlId} name={name} accept={accept} required={required}
           disabled={disabled} className={styles.input} aria-describedby={messageId}
           aria-invalid={!!error} aria-busy={checking}
           onChange={event => {
@@ -115,8 +131,8 @@ export function FilePicker({
             if (files.length) void choose(files);
           }} />
         <Icon name={file && !dragging ? "check" : "upload"} size={24} className={styles.icon} />
-        <span className={styles.action}>{file || emptyText ? "Заменить файл" : "Выбрать файл"}</span>
-        <span className={styles.instructions}>{dragging ? "Отпустите файл здесь" : "или перетащите сюда"}</span>
+        <span className={styles.action}>{onFiles ? "Добавить файлы" : file || emptyText ? "Заменить файл" : "Выбрать файл"}</span>
+        <span className={styles.instructions}>{dragging ? (onFiles ? "Отпустите файлы здесь" : "Отпустите файл здесь") : "или перетащите сюда"}</span>
         {hint && <span className={styles.hint}>{hint}</span>}
       </div>
       <div id={messageId} className={styles.status}>

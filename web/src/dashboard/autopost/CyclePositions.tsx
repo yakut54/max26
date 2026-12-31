@@ -23,7 +23,8 @@ export function CyclePositions({ report, now, online, cycle, options, onChange }
   const previews = useMemo<PreviewCache>(() => new Map(), [cycleId]);
   const timing = autoTiming(item, auto.progress, now, report.nextAt);
   const preparing = online && auto.busy && ["listing","image","link"].includes(timing.kind);
-  const label = preparing && current === slot ? "Готовим" : pending?.slot === current ? "Сверяем" : "Следующий";
+  const label = preparing && current === slot ? "Готовим" : pending?.slot === current ? "Сверяем" :
+    auto.progress.waitingForListing && current===slot && timing.kind==="listing" ? "Ждём объявление" : "Следующий";
   const start = expanded ? 0 : Math.max(0, Math.min(current - 1, cycle.length - 4));
   const visible = cycle.slice(start, expanded ? cycle.length : start + 4);
 

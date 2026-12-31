@@ -75,7 +75,7 @@ export function JournalAttempts({report,route}:PageProps) {
                 confirmed: "Опубликовано",
                 failed: "Ошибка",
                 pending: "Начата сверка",
-                skipped: "Пропущено",
+                skipped: item.retryAt ? "Ожидаем новое объявление" : "Пропущено",
               }[item.result]
             }
           </span>

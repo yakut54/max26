@@ -1,9 +1,10 @@
+import { listingPages, inListingWindow } from "./listing-history.ts";
 import { type BrowserContext, type Page } from "playwright";
 import { sourceTab } from "../max/max-tabs.ts";
 import { readMessages, getImages } from "../max/max-messages.ts";
 import { openChat } from "../max/max-tabs.ts";
 import { editorText, readDraft } from "../max/max-editor.ts";
-import { fingerprint, formatListing, isRepeat, defaultMessageLimit } from "../passenger/passenger.ts";
+import { fingerprint, formatListing, isRepeat } from "../passenger/passenger.ts";
 import { parseListing, publishableListing } from "../passenger/listing.ts";
 import { dayStart, type AutoEntry, type Autopost, type Source } from "./autopost-model.ts";
 import { type StoredEntry } from "./autopost-store.ts";
@@ -25,9 +26,7 @@ async function listingMedia(page: Page, key: string, count:number): Promise<Mess
   }
 }
 
-export function inListingWindow(sentAt: number | undefined, now: number) {
-  return sentAt !== undefined && sentAt >= dayStart(now) + 5 * 3600000 && sentAt <= now;
-}
+export { inListingWindow };
 
 export function sourceOrder(sources: Source[], entries: AutoEntry[]) {
   // History is newest first. A preview or a fallback must not advance the search.
@@ -49,14 +48,15 @@ export async function findListing(
     .map((e) => e.trip!);
   const seen = new Set(
     entries
-      .filter((e) => e.kind === "listing" && e.state !== "cancelled")
+      .filter((e) => e.kind === "listing" && e.state !== "cancelled" && dayStart(e.at) === dayStart(Date.now()))
       .map((e) => fingerprint(e.content)),
   );
   const target = await targetPage(context, config, account, true);
   const draft = (await readDraft(target)).trim();
   const recent = await readMessages(target, "channel", 25);
   for (const message of recent) {
-    if (message.text) seen.add(fingerprint(message.text));
+    if (message.text && message.at !== undefined && dayStart(message.at) === dayStart(Date.now()))
+      seen.add(fingerprint(message.text));
     const trip = parseListing(message, Date.now());
     if (trip) known.push(trip);
   }
@@ -76,67 +76,65 @@ export async function findListing(
     try {
       const page = await openChat(context, source, account, false, sourceTab);
       await waitForContent(page.getByRole("main"), "source");
-      const messages = await readMessages(
-        page,
-        true,
-        source.limit ?? defaultMessageLimit,
-      );
-      for (const message of messages.reverse()) {
-        checked++;
-        const now = Date.now();
-        if (!inListingWindow(message.at, now)) {
-          reject(message.at === undefined || message.at > now
-            ? "Дата сообщения неизвестна или в будущем"
-            : "До 05:00 текущего дня по Новосибирску");
-          continue;
+      for await (const messages of listingPages(page)) {
+        for (const message of messages) {
+          checked++;
+          const now = Date.now();
+          if (!inListingWindow(message.at, now)) {
+            reject(message.at === undefined || message.at > now
+              ? "Дата сообщения неизвестна или в будущем"
+              : message.at < dayStart(now) + 5 * 3600000
+                ? "До 05:00 текущего дня по Новосибирску" : "Старше одного часа");
+            continue;
+          }
+          const text = formatListing(message.text);
+          if (draft && editorText(text) !== editorText(draft)) {
+            reject("Не совпадает с черновиком");
+            continue;
+          }
+          const trip = publishableListing(message, now, reject);
+          if (!trip) continue;
+          if (
+            seen.has(trip.fingerprint) ||
+            known.some((previous) => isRepeat(trip, previous))
+          ) {
+            reject("Повтор");
+            continue;
+          }
+          const media = await listingMedia(page, message.key, message.photoCount??0);
+          if (media.state !== "ready") {
+            reject(
+              media.state === "unsupported"
+                ? "В объявлении видео или аудио"
+                : "Фото не загрузилось",
+            );
+            continue;
+          }
+          if (draft && media.images.length) {
+            reject("Не совпадает с черновиком");
+            continue;
+          }
+          const images = await getImages(page, {
+            ...message,
+            images: media.images,
+          }).catch(error => {
+            if (page.isClosed()) throw error;
+            reject(error instanceof Error && error.message.startsWith("Источник изображения")
+              ? error.message : "Не удалось скачать фото");
+            return undefined;
+          });
+          if (!images) continue;
+          selected = true;
+          return {
+            kind: "listing" as const,
+            source: "https://web.max.ru" + source.id,
+            sourceUrl: originalMessageUrl(source.id, message.key),
+            fingerprint: trip.fingerprint,
+            trip,
+            message: { ...message, text, images: media.images },
+            images,
+          };
         }
-        const text = formatListing(message.text);
-        if (draft && editorText(text) !== editorText(draft)) {
-          reject("Не совпадает с черновиком");
-          continue;
-        }
-        const trip = publishableListing(message, now, reject);
-        if (!trip) continue;
-        if (
-          seen.has(trip.fingerprint) ||
-          known.some((previous) => isRepeat(trip, previous))
-        ) {
-          reject("Повтор");
-          continue;
-        }
-        const media = await listingMedia(page, message.key, message.photoCount??0);
-        if (media.state !== "ready") {
-          reject(
-            media.state === "unsupported"
-              ? "В объявлении видео или аудио"
-              : "Фото не загрузилось",
-          );
-          continue;
-        }
-        if (draft && media.images.length) {
-          reject("Не совпадает с черновиком");
-          continue;
-        }
-        const images = await getImages(page, {
-          ...message,
-          images: media.images,
-        }).catch(error => {
-          if (page.isClosed()) throw error;
-          reject(error instanceof Error && error.message.startsWith("Источник изображения")
-            ? error.message : "Не удалось скачать фото");
-          return undefined;
-        });
-        if (!images) continue;
-        selected = true;
-        return {
-          kind: "listing" as const,
-          source: "https://web.max.ru" + source.id,
-          sourceUrl: originalMessageUrl(source.id, message.key),
-          fingerprint: trip.fingerprint,
-          trip,
-          message: { ...message, text, images: media.images },
-          images,
-        };
       }
     } catch (error) {
       failure = errorLabel(error);

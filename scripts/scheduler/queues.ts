@@ -1,4 +1,5 @@
 import { queue } from "./dual.ts";
+import { bannerVersions } from "../admin/banners.ts";
 import { dailyLimit, destinations, sendingAllowed, type Catalog, type Destination, type Mailing } from "../admin/admin-model.ts";
 import { type State } from "./scheduler.ts";
 import { needsDailyCheck } from "../max/chat-rules.ts";
@@ -61,7 +62,11 @@ export function syncQueues(state: State, config: Catalog, clock: Clock) {
     ].find((key) => targets.includes(key));
     q.cursor = next ? targets.indexOf(next) : 0;
     q.targets = targets;
-    dual.versions[item.id] = item.version;
+    if (dual.pending !== item.id) {
+      if (item.bannerMode !== "random" || !q.nextBanner || !bannerVersions(item).includes(q.nextBanner))
+        delete q.nextBanner;
+      dual.versions[item.id] = q.nextBanner ?? item.version;
+    }
     const interval = item.min + "-" + item.max;
     if (q.interval !== interval) {
       const last = state.journal?.findLast(

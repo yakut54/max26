@@ -49,7 +49,7 @@ export async function chooseMaterial(
   const today = entries.filter(
     (e) => e.state !== "cancelled" && dayStart(e.at) === dayStart(Date.now()),
   );
-  for (const type of alternatives(kind)) {
+  for (const type of alternatives(kind,config.listingReplacement)) {
     if (type === "listing") {
       const listing = await findListing(
         context,
@@ -122,7 +122,8 @@ export async function prepareAuto(
   const before = await readMessages(page, "channel", 25);
   if (
     material.trip &&
-    before.some((m) => fingerprint(m.text) === material.trip?.fingerprint)
+    before.some((m) => m.at !== undefined && dayStart(m.at) === dayStart(Date.now()) &&
+      fingerprint(m.text) === material.trip?.fingerprint)
   )
     throw Error("В канале уже есть это объявление.");
   const previous = new Set(before.map((m) => m.key));
@@ -142,10 +143,10 @@ export async function prepareAuto(
       if (!sameLinks(material.message.links, links)) throw Error(changedLinks);
     }
     const sentAt = Date.now();
-    if (
-      new URL(page.url()).pathname !== config.target.id ||
-      (material.trip && (!inListingWindow(material.message.at, sentAt) || sentAt >= tripDeadline(material.trip)))
-    )
+    if (material.trip && !inListingWindow(material.message.at, sentAt))
+      throw Error("Объявление вышло за пределы последнего часа.");
+    if (new URL(page.url()).pathname !== config.target.id ||
+      (material.trip && sentAt >= tripDeadline(material.trip)))
       throw Error("Проверьте канал и время выезда.");
     await saveReview(config,id,{
       sentAt, step:0, previous:[...previous], links:material.message.links??[],

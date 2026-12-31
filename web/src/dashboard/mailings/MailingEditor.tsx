@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
-import { Banner, Button, Card, ConfirmDialog, FilePicker, Grid, Heading, Input, NumberInput, PreviewImage, Row, SaveBar, Select, Textarea } from "../../ui/index.ts";
+import { useState } from "react";
+import { Button, Card, ConfirmDialog, Grid, Heading, Input, NumberInput, PreviewImage, Row, SaveBar, Select, Textarea } from "../../ui/index.ts";
 import { defaultWindow, type Catalog, type Mailing } from "../../../../scripts/admin/admin-model.ts";
+import { bannerVersions, dailyBannerVersion } from "../../../../scripts/admin/banners.ts";
+import { MailingBanners, bannerSrc } from "./MailingBanners.tsx";
 import styles from "../shared/Admin.module.css";
 import { ScheduleFields } from "../shared/ScheduleFields.tsx";
 import { useEditorChats } from "./useEditorChats.tsx";
@@ -34,22 +36,10 @@ export function Editor({
   const [formVersion, setFormVersion] = useState(0);
   const [closing, setClosing] = useState(false);
 
-  const [image, setImage] = useState("");
-  const [banner, setBanner] = useState<File | null>(null);
-  const [removeBanner, setRemoveBanner] = useState(false);
+  const [originalBanners] = useState(() => bannerVersions(original));
+  const [banners,setBanners] = useState(originalBanners);
+  const [loading,setLoading] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    setError("");
-    setImage("");
-    if (!banner) return;
-    const reader = new FileReader();
-    reader.onload = () => setImage(String(reader.result));
-    reader.onerror = () => setError("Не удалось прочитать баннер. Выберите другой файл.");
-    reader.readAsDataURL(banner);
-    return () => reader.abort();
-  }, [banner]);
-
   const [hours, setHours] = useState(
     item.min % 60 === 0 && item.max % 60 === 0,
   );
@@ -57,27 +47,27 @@ export function Editor({
   const update = (patch: Partial<Mailing>) =>
     setItem((prev) => ({ ...prev, ...patch }));
   const {revision,targets,dialog}=useEditorChats(config,item,admin,update);
-  const src = banner ? image : item.version && !removeBanner ? "/banner/" + item.version : "";
+  const mode = item.bannerMode ?? "random";
+  const changedBanners = banners.length !== originalBanners.length ||
+    banners.some((value,index) => value !== originalBanners[index]);
+  const unchangedRotation = !changedBanners && mode === original.bannerMode;
+  const preview = unchangedRotation ? dailyBannerVersion(item,Date.now()) : banners[0];
   const active = item.status === "active";
-  const changed = !!banner || removeBanner ||
+  const removed = originalBanners.filter(value => !banners.includes(value));
+  const removeBanner = !banners.length && !!removed.length;
+  const changed = changedBanners || (banners.length > 1 && mode !== (original.bannerMode ?? "random")) ||
     editableFields.some(key => item[key] !== original[key]) ||
     !sameSelection(item.targets,original.targets) || !sameSelection(item.muted,original.muted);
-  const canSave = changed && !busy && !error && (!!src || (!banner && !!item.id));
+  const canSave = changed && !busy && !loading && (!!banners.length || !!item.id);
   function discard() {
     setItem(original);
     setHours(original.min % 60 === 0 && original.max % 60 === 0);
-    setBanner(null);
-    setRemoveBanner(false);
+    setBanners(originalBanners);
     setFormVersion(version=>version+1);
   }
 
-  const replacing = !!item.version && !!banner;
-  const shared = config.campaigns.some(c => c.id !== item.id && c.version === item.version);
-  const actionLabel = removeBanner
-    ? active ? "Удалить баннер и остановить рассылку" : "Удалить баннер"
-    : "Заменить баннер";
   const save = async () => {
-    const saved = await execute("campaign", { campaign: item, image: removeBanner ? null : image, revision });
+    const saved = await execute("campaign", { campaign: item, banners, revision });
     if (saved) cancel();
     return saved;
   };
@@ -88,13 +78,13 @@ export function Editor({
       onSubmit={async (event) => {
         event.preventDefault();
         if (!canSave) return;
-        if (removeBanner || replacing) setConfirming(true);
+        if (removed.length) setConfirming(true);
         else await save();
       }}
     >
       <Row className={styles.line}>
         <Heading level={2}>{item.id ? "Редактирование рассылки" : "Новая рассылка"}</Heading>
-        <Button onClick={()=>changed?setClosing(true):cancel()}>Закрыть</Button>
+        <Button disabled={loading} onClick={()=>changed?setClosing(true):cancel()}>Закрыть</Button>
       </Row>
       <Grid columns="editor" className={styles.editorGrid}>
         <Card as="div" className={styles.form}>
@@ -102,31 +92,9 @@ export function Editor({
             onChange={name => update({ name })} />
           <Textarea label="Текст публикации" required maxLength={4000} rows={9} value={item.text}
             onChange={text => update({ text })} />
-          <FilePicker
-            label="Баннер"
-            hint="JPEG, PNG или WebP до 5 МБ"
-            accept="image/jpeg,image/png,image/webp"
-            maxBytes={5 * 1024 * 1024}
-            required={!item.id}
-            emptyText={item.version && !removeBanner ? "Используется текущий баннер" : undefined}
-            onChange={file => {setBanner(file); setRemoveBanner(false)}}
-            validate={async file => {
-              try {
-                const bitmap = await createImageBitmap(file);
-                bitmap.close();
-              } catch {
-                return "Изображение повреждено. Выберите другой баннер.";
-              }
-            }}
-          />
-          {item.version && !banner && <Button variant="ghost" onClick={() => setRemoveBanner(!removeBanner)}>
-            {removeBanner ? "Отменить удаление" : "Удалить текущий баннер"}
-          </Button>}
-          {removeBanner && <Banner tone="warning">
-            {active ? "После удаления рассылка остановится и перейдёт в черновики." : "Для запуска черновика понадобится новый баннер."}
-          </Banner>}
-          {replacing && <Banner tone="info">После сохранения рассылка будет использовать новый баннер.</Banner>}
-          {error && <span role="alert">{error}</span>}
+          <MailingBanners key={formVersion} banners={banners} mode={mode} active={active}
+            busy={busy || loading} onChange={setBanners} onMode={bannerMode => update({bannerMode})}
+            onLoading={setLoading}/>
           <Heading level={3}>Интервал между отправками</Heading>
           <div className={styles.interval}>
             <NumberInput label="От" required min={1} max={10080 / unit}
@@ -155,12 +123,12 @@ export function Editor({
         </Card>
         <Card as="div" className={styles.preview}>
           <Heading level={3}>Предпросмотр</Heading>
-          {src && <PreviewImage src={src} alt="Баннер" />}
+          {preview && <PreviewImage src={bannerSrc(preview)} alt="Баннер" />}
           <p>{item.text}</p>
         </Card>
       </Grid>
       {targets}
-      {changed && <SaveBar onDiscard={discard}>
+      {changed && !loading && <SaveBar onDiscard={discard}>
         <Button variant={removeBanner ? "danger" : "primary"} type="submit" disabled={!canSave}>
           Сохранить
         </Button>
@@ -170,15 +138,13 @@ export function Editor({
         <p>Несохранённые изменения рассылки будут потеряны.</p>
       </ConfirmDialog>}
       {confirming && <ConfirmDialog
-        title={removeBanner ? "Удалить баннер?" : "Заменить баннер?"}
-        confirmLabel={actionLabel}
+        title={"Удалить из рассылки · " + removed.length}
+        confirmLabel={removeBanner && active ? "Удалить и остановить" : "Сохранить изменения"}
         onConfirm={save}
         onCancel={() => setConfirming(false)}
       >
         {removeBanner && active && <p>Рассылка «{item.name}» остановится и перейдёт в черновики.</p>}
-        {shared
-          ? <p>Другие рассылки используют этот баннер. Он останется в журнале.</p>
-          : <p>Прежний баннер исчезнет из журнала. Восстановить его в панели нельзя.</p>}
+        <p>Система удалит баннеры, которые больше не используются в других рассылках. В журнале останется текст.</p>
         {removeBanner && <p>Чтобы запустить рассылку, загрузите новый баннер и нажмите «Запустить».</p>}
       </ConfirmDialog>}
     </form>

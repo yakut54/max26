@@ -113,7 +113,9 @@ test("an uncertain send blocks retries and cancelled entries do not advance the 
 
 test("daily limits change at local midnight and fallback keeps the scheduled position",()=>{
   assert.equal(dayStart(time("00:00:00"))-dayStart(time("00:00:00")-1),86400000);
-  assert.deepEqual(alternatives("listing"),["listing","image","link"]);
+  assert.deepEqual(alternatives("listing"),["listing"]);
+  assert.deepEqual(alternatives("listing","image"),["listing","image"]);
+  assert.deepEqual(alternatives("listing","link"),["listing","link"]);
   assert.deepEqual(alternatives("image"),["image","listing","link"]);
   assert.deepEqual(alternatives("link"),["link","listing","image"]);
   assert.equal(autoProgress([{...entry(3,time("10:00:00")),kind:"image"}]).slot,4);

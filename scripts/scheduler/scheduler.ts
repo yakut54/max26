@@ -22,7 +22,7 @@ export type Entry = Pick<Publication,"key"|"threshold"> & { chatId:string; at:nu
 export type Check = {at:number; reason:string; count?:number; threshold?:number; gap?:Counter["gap"]; shared?:number; retry?:boolean};
 export type Visit = Check & {chatId:string; pass:number; campaign?:number};
 export type State = {
-  autopost?: {paidRetries?:Record<number,number>; busy:boolean; error?:string; retryAt?:number; revision:number};
+  autopost?: {paidRetries?:Record<number,number>; busy:boolean; error?:string; retryAt?:number; revision:number; waitingForListing?:boolean};
   dual?:import("./dual.ts").Dual;
   chats: Chat[];
   cursor: number;

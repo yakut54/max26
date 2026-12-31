@@ -1,3 +1,4 @@
+import { bannerDay, bannerVersions, maxBanners } from "../admin/banners.ts";
 import type pg from "pg";
 import { createHash } from "node:crypto";
 import type { Catalog, Mailing } from "../admin/admin-model.ts";
@@ -50,12 +51,12 @@ async function editPost(
     : old?.captionVersion
       ? (
           await client.query(
-            "SELEэжэCT caption AS text,html,bold FROM max26_material WHERE workspace=$1 AND version=$2",
+            "SELECT caption AS text,html,bold FROM max26_material WHERE workspace=$1 AND version=$2",
             [workspace, old.captionVersion],
           )
         ).rows[0]
       : undefined;
-  if (!image && previous?.text === text) return previous.version;
+  if (!image && !caption && previous?.text === text && old?.version) return old.version;
   const match = image?.match(
     /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/,
   );
@@ -100,7 +101,7 @@ async function editPost(
 }
 
 async function releaseUnusedBanners(config: Catalog, client: pg.PoolClient) {
-  const retained = config.campaigns.map((c) => c.version).filter(Boolean);
+  const retained = config.campaigns.flatMap(bannerVersions);
   await client.query(
     "UPDATE max26_material SET image=NULL WHERE workspace=$1 AND image IS NOT NULL AND NOT (version=ANY($2::text[]))",
     [workspace, retained],
@@ -139,6 +140,7 @@ export async function saveCampaign(
   old: Mailing | undefined,
   image?: string | null,
   caption?: CaptionPart[],
+  banners?: string[],
 ) {
   const client = await db.connect();
   try {
@@ -149,18 +151,33 @@ export async function saveCampaign(
     );
     if (locked.rows[0]?.revision !== config.revision)
       throw Error("Данные изменились. Откройте форму заново.");
-    if (image === null) {
-      if (!old?.version) throw Error("Баннер уже удалён");
-      item.status = "draft";
-      item.version = "";
-      item.captionVersion = old.version;
-    } else if (old && !old.version && !image) {
-      item.version = "";
-      item.captionVersion = old.captionVersion;
-    } else {
-      item.version = await editPost(client, item.text, old, image, caption);
+    const existing = old ? bannerVersions(old) : [];
+    if (banners !== undefined && (!Array.isArray(banners) || image !== undefined))
+      throw Error("Проверьте список баннеров.");
+    const requested = banners ?? (image === null ? [] : image ? [image] : existing);
+    if (requested.length > maxBanners)
+      throw Error("Добавьте до " + maxBanners + " баннеров.");
+    const versions: string[] = [];
+    for (const value of requested) {
+      if (typeof value !== "string" || (!existing.includes(value) && !value.startsWith("data:image/")))
+        throw Error("Выберите баннер из этой рассылки или загрузите новый файл.");
+      const saved = existing.includes(value);
+      const previous = saved && old ? { ...old, version: value } : old;
+      const version = await editPost(client,item.text,previous,saved ? undefined : value,caption);
+      if (versions.includes(version)) throw Error("Этот баннер уже добавлен.");
+      versions.push(version);
     }
-    if (old) Object.assign(old, item, { captionVersion: item.captionVersion });
+    item.version = versions[0] ?? "";
+    item.extraBanners = versions.length > 1 ? versions.slice(1) : undefined;
+    item.captionVersion = item.version ? undefined : old?.version || old?.captionVersion;
+    if (!item.version) item.status = "draft";
+    item.bannerMode = versions.length > 1 ? item.bannerMode ?? "random" : undefined;
+    const sameOrder = existing.length === versions.length && existing.every((v,i) => v === requested[i]);
+    item.bannerStartDay = item.bannerMode === "daily"
+      ? (sameOrder && old?.bannerMode === "daily" ? old.bannerStartDay : undefined)
+        ?? bannerDay(Math.max(Date.now(), item.startsAt ?? 0))
+      : undefined;
+    if (old) Object.assign(old, item);
     else {
       config.campaigns.push(item);
       config.lastCampaignId = item.id;

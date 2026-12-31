@@ -37,7 +37,7 @@ export function messageTime(key: string, clock: string, now: number) {
 export function travelDate(text: string, message: Message) {
   if (message.at === undefined) return;
   const base = midnight(message.at);
-  const numeric = text.match(/(?:^|\s)(\d{1,2})\.(0[1-9]|1[0-2])(?:\.(\d{2}|\d{4}))?(?=\s|$|[,!])/u);
+  const numeric = text.match(/(?:^|\s)(\d{1,2})\.(0[1-9]|1[0-2])(?:\.(\d{2}|\d{4}))?(?=\s|$|[,!]|\.(?:\s|$))/u);
   if (numeric && !/\d{1,2}\.\d{2}\s*-/u.test(text)) {
     const year = numeric[3] && Number(numeric[3]);
     for (let i = 0; i <= 7; i++) {

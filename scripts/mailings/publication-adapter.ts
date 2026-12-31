@@ -1,4 +1,7 @@
 import { type State, type Chat, type Campaign } from "../scheduler/scheduler.ts";
+import { randomInt } from "node:crypto";
+import { selectBanner } from "../admin/banners.ts";
+import { queue } from "../scheduler/dual.ts";
 import { pauseRequested } from "../pause.ts";
 import { material } from "../db/catalog.ts";
 import { captureLink } from "../post-link.ts";
@@ -24,11 +27,17 @@ export function createAdapter(editor:Editor, input:Input, save:(state:State)=>Pr
       editor.stage="Загрузка материала";
       try{
         if(managed){
-          const post=await material(state.dual!.versions[id]).catch(error=>{
+          const campaign=editor.settings().campaigns.find(item=>item.id===id);
+          if(!campaign) return {reason:"material_unavailable"};
+          const q=queue(state.dual!,id);
+          const version=selectBanner(campaign,Date.now(),q.nextBanner,q.lastBanner,randomInt);
+          if(campaign.bannerMode==="random") q.nextBanner=version;
+          const post=await material(version).catch(error=>{
             if(error.message==="Материал не найден") return undefined;
             throw error;
           });
           if(!post) return {reason:"material_unavailable"};
+          state.dual!.versions[id]=post.version;
           editor.message={...post,image:post.image.toJSON(),filename:"banner."+post.mime.split("/")[1]};
           state.dual!.materials[post.version]={text:post.text,version:post.version,mime:post.mime};
         }else editor.message=id===1?input.message:input.second!;

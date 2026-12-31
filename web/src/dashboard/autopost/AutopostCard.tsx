@@ -24,11 +24,12 @@ export function AutopostCard({report,now,online,locked}:Props & {locked?:boolean
   const paused=locked || report.pauseAll || report.dual?.pausedAt!=null;
   const stopped=!online || !report.workerOnline || report.run?.status!=="running";
   const timing=autoTiming(item,progress,now,report.nextAt);
+  const waiting=progress.waitingForListing && timing.kind==="listing";
   const today=entries.filter(e=>e.state==="confirmed"&&dayStart(e.at)===dayStart(now));
   const status=busy?"Готовим пост":progress.pending && active?"Сверяем в MAX":item.status==="draft"?"Черновик":
     !active?"На паузе":paused?(report.dual?.pausedAt!=null?"На общей паузе":"Останавливается…"):stopped?"Планировщик остановлен":
     report.workerFailure?"Восстановление":progress.error?"Ошибка подготовки":timing.reserved?"Ждём пост по расписанию":
-    !scheduleState(item,now).open?"Вне расписания цикла":timing.nextAt>now?"Ожидает отправки":"Работает";
+    !scheduleState(item,now).open?"Вне расписания цикла":waiting?"Ждём новое объявление":timing.nextAt>now?"Ожидает отправки":"Работает";
   const enabled=active&&!paused&&!stopped&&!progress.pending&&!report.workerFailure;
   const draft=item.status==="draft";
   const start=async()=>{
@@ -47,7 +48,7 @@ export function AutopostCard({report,now,online,locked}:Props & {locked?:boolean
     metrics={[{label:"Постов сегодня",value:today.length},{label:"Следующая позиция",value:(progress.slot+1)+" из "+item.cycle.length}]}
     progress={{label:"Цикл публикаций",value:progress.slot,max:item.cycle.length}}
     timer={enabled && Number.isFinite(timing.nextAt) ? {
-      label:progress.error?"До повторной попытки":"До следующей попытки",
+      label:waiting?"До повторного поиска":progress.error?"До повторной попытки":"До следующей попытки",
       value:<span role="timer" aria-label="Автопостинг · До следующей попытки">
         <Countdown deadline={timing.nextAt} now={now} zero="Сейчас"/>
       </span>,

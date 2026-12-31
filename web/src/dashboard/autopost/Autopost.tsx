@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Card, ConfirmDialog, NumberInput, Grid, Heading, Link, Row, SaveBar, Select, Stack } from "../../ui/index.ts";
+import { Button, Card, ConfirmDialog, NumberInput, Grid, Heading, Link, Row, SaveBar, Select, Stack, Switch } from "../../ui/index.ts";
 import { dayStart, kindLabels, maxPostsPerCycle, maxPeriodHours, cycleInterval, type Autopost } from "../../../../scripts/autopost/autopost-model.ts";
 import { windowLength, windowMinutes } from "../../../../scripts/admin/admin-model.ts";
 import { formatCountdown, stamp } from "../../lib/format.ts";
@@ -23,9 +23,10 @@ function settingsOf(item:Autopost) {
     schedule:{start,end,startsAt:item.startsAt,endsAt:item.endsAt},
     periodHours:item.periodHours??1,
     cycle:item.cycle,
+    listingReplacement:item.listingReplacement??null,
     links:item.links,
     sources:item.sources.map(source=>({
-      id:source.id,name:source.name,paused:!!source.paused,limit:source.limit??25,
+      id:source.id,name:source.name,paused:!!source.paused,
     })),
   };
 }
@@ -140,9 +141,19 @@ export function AutopostPanel({report,now,online}:Props) {
           <small>Интервал между постами · {formatCountdown(Math.round(interval/1000)*1000,"Сейчас")}. После последнего поста порядок повторяется без дополнительной паузы.</small>
           <CyclePositions report={report} now={now} online={online} cycle={edited.cycle}
             options={options} onChange={cycle=>update({cycle})}/>
-          <small>Если материал закончился, планировщик выберет другой доступный пост.</small>
+          <Switch checked={!!edited.listingReplacement}
+            onChange={enabled=>update({listingReplacement:enabled?"image":undefined})}>
+            Разрешить замену объявления
+          </Switch>
+          {edited.listingReplacement && <Select label="Чем заменить объявление"
+            options={options.filter(item=>item.value!=="listing")} value={edited.listingReplacement}
+            onChange={value=>update({listingReplacement:value==="link"?"link":"image"})}/>}
+          <small>{edited.listingReplacement
+            ? "Если объявления и выбранной замены нет, поиск повторится через минуту."
+            : "Если объявления нет, поиск повторится через минуту на той же позиции."}</small>
         </Card>
         <Card title="Источники объявлений">
+          <small>До 25 последних сообщений за час в каждом чате. Начало поиска за день · 05:00 по Новосибирску.</small>
           <AutopostList type="source" revision={revision} title={"Чаты · "+edited.sources.length}
             onSearchChange={draft?undefined:(id,enabled)=>save({...edited,
               sources:edited.sources.map(source=>source.id===id?{...source,paused:!enabled}:source)})}

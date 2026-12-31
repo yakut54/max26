@@ -103,7 +103,7 @@ export async function recordAttempt(config: Autopost, attempt: AutoAttempt) {
     attempt.kind,attempt.result,attempt.reason,attempt.retryAt,attempt.plannedKind,attempt.cycleSize,JSON.stringify(attempt.checks)]);
 }
 
-export async function autoReport(config:Autopost, busy:boolean, error?:string,retryAt?:number,paidRetries?:RetryTimes): Promise<AutoReport> {
+export async function autoReport(config:Autopost, busy:boolean, error?:string,retryAt?:number,paidRetries?:RetryTimes,waitingForListing?:boolean): Promise<AutoReport> {
   const entries = (await autoHistory(config)).map(({trip,review,preparation,...entry})=>({
     ...entry, reviewAt:entry.state==="pending" ? reviewDue({...entry,review}) : undefined,
   }));
@@ -116,6 +116,7 @@ export async function autoReport(config:Autopost, busy:boolean, error?:string,re
   const usedPictures = new Set(today.filter(e=>e.kind==="image").map(e=>e.fingerprint));
   const progress = autoProgress(entries, config.cycle.length, config.periodHours);
   progress.error = error;
+  progress.waitingForListing = waitingForListing;
   progress.paidRetries = paidRetries;
   progress.nextAt=Math.max(progress.nextAt,retryAt??0);
   return {

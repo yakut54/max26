@@ -1,4 +1,5 @@
 import { Badge, Disclosure, PreviewImage, Link } from "../../ui/index.ts";
+import { bannerVersions } from "../../../../scripts/admin/banners.ts";
 import { stamp } from "../../lib/format.ts";
 import { sourceLabel } from "./journal.ts";
 import type { Report } from "../shared/report.ts";
@@ -127,7 +128,7 @@ export function JournalEntry({record,report}:{record:JournalRecord; report:Repor
         <div className={styles.material}>
           {report.config &&
           !report.config.campaigns.some(
-            (c) => c.version === record.version,
+            (c) => bannerVersions(c).some(version => version === record.version),
           ) ? (
             <small>Баннер удалён</small>
           ) : (

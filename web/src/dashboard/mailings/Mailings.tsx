@@ -1,3 +1,4 @@
+import { bannerVersions, dailyBannerVersion } from "../../../../scripts/admin/banners.ts";
 import { useState } from "react";
 import { Badge, Button, Card, ConfirmDialog, Disclosure, Heading, PreviewImage, Row } from "../../ui/index.ts";
 import { defaultWindow, destinations, minutesLabel, scheduleLabel, scheduleState, type Mailing } from "../../../../scripts/admin/admin-model.ts";
@@ -69,14 +70,18 @@ export function Mailings(props: MailingProps & ArchiveProps) {
             .filter((item) => (item.status === "archived") === archive)
             .map((item) => {
               const ready = destinations(config, item).length;
+              const banners = bannerVersions(item);
+              const version = item.bannerMode === "daily" ? dailyBannerVersion(item,props.now)
+                : banners.find(value => value === props.report.dual?.versions[item.id]) ?? item.version;
               const paused=!!props.report.pauses?.[item.id] || props.report.queues?.[item.id]?.pausedAt!=null;
               const expired = item.status === "active" && scheduleState(item, props.now).reason === "expired";
               return (
                 <Card as="article" key={item.id} className={styles.item}>
                   <Row className={styles.line}>
-                    {item.version && <PreviewImage src={"/banner/" + item.version} alt={item.name} />}
+                    {item.version && <PreviewImage src={"/banner/" + version} alt={item.name} />}
                     <div className={styles.grow}>
                       <Heading level={3}>{item.name}</Heading>
+                      {banners.length > 1 && <small>Баннеров · {banners.length} · {item.bannerMode==="daily" ? "Смена раз в сутки" : "Случайный выбор"}</small>}
                       {!item.version && <Badge variant="warning">Добавьте баннер</Badge>}
                       <span>
                         {minutesLabel(item)} между отправками · {scheduleLabel(item)} ·{" "}
@@ -155,9 +160,7 @@ export function Mailings(props: MailingProps & ArchiveProps) {
               return saved;
             }}>
             <p>Настройки рассылки будут удалены. История отправок сохранится.</p>
-            {removing.version && <p>{config.campaigns.some(item=>item.id!==removing.id && item.version===removing.version)
-              ? "Баннер используется в другой рассылке и сохранится."
-              : "Баннер будет удалён. В журнале останется текст публикации."}</p>}
+            {removing.version && <p>Система удалит баннеры, которые больше не используются. В журнале останется текст.</p>}
           </ConfirmDialog>}
           {archive &&
             !config.campaigns.some((item) => item.status === "archived") && (

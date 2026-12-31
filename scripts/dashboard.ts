@@ -1,4 +1,5 @@
 import { handleStartupError } from "./server/startup-error.ts";
+import { bannerVersions, maxBanners } from "./admin/banners.ts";
 import { createServer, type ServerResponse } from "node:http";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -85,7 +86,7 @@ const server = createServer(async (req,res)=>{
       let size=0;
       for await(const chunk of req){
         size+=chunk.length;
-        if(size>8*1024*1024) return res.writeHead(413).end();
+        if(size>maxBanners*7*1024*1024+1024*1024) return res.writeHead(413).end();
         chunks.push(chunk);
       }
       const proc=spawn("docker",["compose","exec","-T","browser","node","scripts/admin.ts"],{windowsHide:true,timeout:60000});
@@ -148,7 +149,7 @@ const server = createServer(async (req,res)=>{
   } else if(/^\/banner\/[a-f0-9]{64}$/.test(req.url??"")){
     const version=req.url!.slice(8);
     if(latest?.config){
-      if(!latest.config.campaigns.some(c=>c.version===version)) return res.writeHead(404).end();
+      if(!latest.config.campaigns.some(c=>bannerVersions(c).includes(version))) return res.writeHead(404).end();
       const image=await execute("docker",["compose","exec","-T","browser","node","scripts/admin.ts","image",version],
         {encoding:"buffer",windowsHide:true,maxBuffer:6000000,timeout:15000}).then(r=>r.stdout,()=>null);
       if(image?.length){
