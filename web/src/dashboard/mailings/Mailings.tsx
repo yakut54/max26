@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Badge, Button, Card, ConfirmDialog, Disclosure, Heading, PreviewImage, Row } from "../../ui/index.ts";
-import { defaultWindow, destinations, minutesLabel, scheduleLabel, type Mailing } from "../../../../scripts/admin/admin-model.ts";
+import { defaultWindow, destinations, minutesLabel, scheduleLabel, scheduleState, type Mailing } from "../../../../scripts/admin/admin-model.ts";
 import styles from "../shared/Admin.module.css";
 import { useMailingControl } from "../shared/hooks.ts";
 import { PublicationControl, PublicationStartDialog } from "../shared/PublicationCard.tsx";
@@ -70,6 +70,7 @@ export function Mailings(props: MailingProps & ArchiveProps) {
             .map((item) => {
               const ready = destinations(config, item).length;
               const paused=!!props.report.pauses?.[item.id] || props.report.queues?.[item.id]?.pausedAt!=null;
+              const expired = item.status === "active" && scheduleState(item, props.now).reason === "expired";
               return (
                 <Card as="article" key={item.id} className={styles.item}>
                   <Row className={styles.line}>
@@ -83,9 +84,9 @@ export function Mailings(props: MailingProps & ArchiveProps) {
                       </span>
                     </div>
                     <Badge
-                      variant={item.status === "active" ? (paused ? "warning" : "success") : "neutral"}
+                      variant={item.status === "active" && !expired ? (paused ? "warning" : "success") : "neutral"}
                     >
-                      {item.status==="active" && paused ? "На паузе" : statuses[item.status]}
+                      {expired ? "Срок истёк" : item.status==="active" && paused ? "На паузе" : statuses[item.status]}
                     </Badge>
                   </Row>
                   <Disclosure title="Текст публикации">
@@ -103,7 +104,7 @@ export function Mailings(props: MailingProps & ArchiveProps) {
                       <Button variant="ghost" onClick={()=>setRemoving(item)}>Удалить навсегда</Button></>
                     ) : (
                       <>
-                        {item.status==="active" && <MailingActions {...props} item={item}/>}
+                        {item.status==="active" && !expired && <MailingActions {...props} item={item}/>}
                         <Button onClick={() => start(item)}>
                           Редактировать
                         </Button>
