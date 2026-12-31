@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { travelDate } from "./trip-time.ts";
+import { normalizeTripDates, travelDate } from "./trip-time.ts";
 
 export type Message = {
   key: string;
@@ -77,19 +77,29 @@ export function fingerprint(text: string) {
   );
 }
 
-export function formatListing(text:string) {
-  return text.replace(/^([ \t]*)\u25AB\uFE0F?[ \t]*(?=\S)/gmu,"$1🔹 ");
+export function formatListing(text: string) {
+  return text.replace(/^([ \t]*)\u25AB\uFE0F?[ \t]*(?=\S)/gmu, "$1🔹 ");
 }
 
-export function parseTrip(message: Message, now: number, onReject?:(reason:string)=>void): Trip | undefined {
-  const reject=(reason:string)=>{onReject?.(reason);return undefined;};
-  if (message.at === undefined || message.at > now) return reject("Дата сообщения неизвестна или в будущем");
+export function parseTrip(
+  message: Message,
+  now: number,
+  onReject?: (reason: string) => void,
+): Trip | undefined {
+  const reject = (reason: string) => {
+    onReject?.(reason);
+    return undefined;
+  };
+  if (message.at === undefined || message.at > now)
+    return reject("Дата сообщения неизвестна или в будущем");
   if (now - message.at > day) return reject("Сообщение старше суток");
-  const text = message.text
-    .toLowerCase()
-    .normalize("NFKC")
-    .replace(/[–—−]/g, "-")
-    .replace(/\s+/g, " ");
+  const text = normalizeTripDates(
+    message.text
+      .toLowerCase()
+      .normalize("NFKC")
+      .replace(/[–—−]/g, "-")
+      .replace(/\s+/g, " "),
+  );
   if (
     !/пассажир|попутчик|свободн[а-я]* мест|места есть|выезжаю|забираю с аэропорта/u.test(
       text,
@@ -99,12 +109,15 @@ export function parseTrip(message: Message, now: number, onReject?:(reason:strin
     return reject("Другая тема или реклама");
   const direct = text.match(direction) ?? text.match(arrow);
   const route = direct ?? text.match(reversed);
-  if (!route || cities[route[1]] === cities[route[2]]) return reject("Нет двух точек маршрута");
+  if (!route || cities[route[1]] === cities[route[2]])
+    return reject("Нет двух точек маршрута");
   const extra =
     direct &&
     text
       .slice(route.index! + route[0].length)
-      .match(/^(?:\s*,\s*(?:минусинск|черногорск|абакан|кызыл|красноярск)(?![а-я]))+/u)?.[0];
+      .match(
+        /^(?:\s*,\s*(?:минусинск|черногорск|абакан|кызыл|красноярск)(?![а-я]))+/u,
+      )?.[0];
   const locations =
     text.match(new RegExp("(?<![а-я])" + city + "(?![а-я])", "gu")) ?? [];
   if (
@@ -133,7 +146,8 @@ export function parseTrip(message: Message, now: number, onReject?:(reason:strin
   );
   const range =
     interval && (!time || interval.index! < time.index!) ? interval : time;
-  if (!range || (!range[2] && !range[3] && !range[0].includes("ч"))) return reject("Неясное время выезда");
+  if (!range || (!range[2] && !range[3] && !range[0].includes("ч")))
+    return reject("Неясное время выезда");
   const extraTime = clockText
     .slice(range.index! + range[0].length)
     .match(/^\s*(\d{1,2}):(\d{2})(?!\d)/u);
@@ -156,7 +170,8 @@ export function parseTrip(message: Message, now: number, onReject?:(reason:strin
   if (extraTime) {
     const hour = Number(extraTime[1]),
       minute = Number(extraTime[2]);
-    if (hour > 23 || minute > 59) return reject("Неверное время второго выезда");
+    if (hour > 23 || minute > 59)
+      return reject("Неверное время второго выезда");
     const next = date + (hour * 60 + minute) * 60000;
     if (next <= start) return reject("Неверный порядок выездов");
     departures.push(next);
@@ -190,7 +205,8 @@ export function selectTrip(
   limit = defaultMessageLimit,
 ) {
   for (const message of messages.slice(-limit).reverse()) {
-    if (requireImage && !(message.photoCount ?? message.images?.length)) continue;
+    if (requireImage && !(message.photoCount ?? message.images?.length))
+      continue;
     const trip = parseTrip(message, now);
     if (trip && !previous.some((item) => isRepeat(trip, item))) return trip;
   }

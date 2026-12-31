@@ -34,6 +34,20 @@ export function messageTime(key: string, clock: string, now: number) {
     return time;
 }
 
+export function normalizeTripDates(text: string) {
+  return text
+    .replace(/(\d{1,2})\s*-?\s*(ого|го|ое|е)(?![а-яё])/gu, "$1-$2")
+    .replace(/(?<!\d)(\d{1,2})\s*([./-])\s*(0[1-9]|1[0-2])(?:\s*\2\s*(\d{4}|\d{2}))?(?:\s*г\.?)?(?=$|[\s,.!?])/gu,
+      (raw,day,separator,month,year) => {
+        // A range such as 6-7 or 10-12 is a departure time unless a year is present.
+        if (separator === "-" && !year) return raw;
+        return day+"."+month+(year ? "."+year : "");
+      })
+    .replace(/(сегодня|завтра|послезавтра)(?:,?\s+)(\d{1,2})-(0[1-9]|1[0-2])(?=\s|$|[,.!?])/gu, "$1 $2.$3")
+    .replace(/(сегодня|завтра|послезавтра),?\s+(\d{1,2})(?=\s+(?:увезу|еду|выезжаю|нужны|утром|вечером|днём|ночью|в\s+\d|из\s|с\s)|$|[,!])/gu,
+      "$1 $2-го");
+}
+
 export function travelDate(text: string, message: Message) {
   if (message.at === undefined) return;
   const base = midnight(message.at);

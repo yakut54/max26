@@ -5,6 +5,22 @@ import { isRepeat, tripDeadline } from "../passenger/passenger.ts";
 
 const now = Date.parse("2026-12-29T20:20:00+07:00");
 const message = (text: string) => ({ key: "1", at: now, text, forwarded: false });
+test("forwarded listings accept equivalent date formats and reject inconsistent dates",()=>{
+  const at = Date.parse("2026-12-31T12:48:23+07:00");
+  const departure = Date.parse("2026-12-31T15:00:00+07:00");
+  const dates = ["31 ого","31","31-го","31 ое","31 - ого","31.12","31.12.26","31 декабря","31/12","31-12","31.12.2026","31 . 12 . 2026","31-го декабря","31го","31 декабря!",
+    "31.12.26г.","31-12-2026","31.12.26 г.","31 декабря 2026 года","31.12.2026г","31.12.2026 г."];
+  for(const date of dates){
+    const text = "Сегодня "+date+" Увезу в Кызыл из Красноярска. Выезд 15:00-17:00 89230000000";
+    const post = {...message(text),at,forwarded:true};
+    assert.equal(publishableListing(post,at)?.start,departure,date);
+    assert.equal(publishableListing(post,departure),undefined,date);
+  }
+  for(const date of ["30 ого","30/12","31.12.25г.","31-12-2025"]){
+    const text = "Сегодня "+date+" Увезу в Кызыл из Красноярска. Выезд 15:00-17:00 89230000000";
+    assert.equal(publishableListing({...message(text),at,forwarded:true},at),undefined,date);
+  }
+});
 
 test("before 04:00 local time tomorrow means the coming morning unless a date is specified", () => {
   const at = Date.parse("2026-12-31T02:20:08+07:00");
@@ -66,6 +82,9 @@ test("short routes, a date with a trailing period and a separate return trip",()
   assert.equal(publishableListing(sorsk,checked)?.route,"Абакан → Сорск");
   const spaced = {...message("Завтра 1 - ого января нужен 1-2 пассажир с Кызыла в Красноярск выезд обязательно 14-15 часов 89230000000"),at};
   assert.equal(publishableListing(spaced,checked)?.start,Date.parse("2027-01-01T14:00:00+07:00"));
+  const forwarded = {...message("Сегодня 31 ого Увезу в Кызыл из Красноярска. Выезд 15:00-17:00 89230000000"),at,forwarded:true};
+  assert.equal(publishableListing(forwarded,checked)?.start,Date.parse("2026-12-31T15:00:00+07:00"));
+  assert.equal(publishableListing({...forwarded,text:forwarded.text.replace("31 ого","30 ого")},checked),undefined);
   const pair = {...message("2-го января нужны пассажиры из Кызыла в Красноярск. Обратно 2-го из Красноярска в Кызыл! 89230000000"),at};
   assert.equal(publishableListing(pair,checked)?.route,"Кызыл → Красноярск");
   for (const text of ["Есть 1 пасс Абакан Кызыл за 1000.", "Кызылдан Абакан че пассажир"]) {

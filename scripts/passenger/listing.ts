@@ -3,19 +3,18 @@ import {
   type Message, type Trip,
 } from "./passenger.ts";
 import { listingRoute } from "./listing-route.ts";
-import { travelDate } from "./trip-time.ts";
+import { normalizeTripDates, travelDate } from "./trip-time.ts";
 
 // The original message stays intact. Only the search text loses decorations.
 function searchText(text: string) {
-  return text.toLowerCase().normalize("NFKC")
+  return normalizeTripDates(text.toLowerCase().normalize("NFKC")
     .replace(/\ufe0f/gu, "")
     .replace(/[–—−]/gu, "-")
-    .replace(/(\d{1,2})\s*-\s*(ого|го)(?![а-яё])/gu, "$1-$2")
     .replace(/(?<![а-яё])пасс(?![а-яё])/gu, "пассажир")
     .replace(/(?<![а-яё])кызылдан\s+абакан\s*че(?![а-яё])/gu, "из кызыла в абакан")
     .replace(/(?<![а-яё])абакандан\s+кызыл\s*че(?![а-яё])/gu, "из абакана в кызыл")
     .replace(/\s*➡\s*(?=в\s)/gu, " ")
-    .replace(/\s+/gu, " ");
+    .replace(/\s+/gu, " "));
 }
 
 function departureTimes(text: string, date: number) {
