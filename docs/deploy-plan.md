@@ -48,8 +48,10 @@
 - Ресурсы: 2 vCPU, 3.8 ГиБ RAM, swap 0 Б. Доступно около 2.7 ГиБ RAM.
 - Диск: 38 ГБ, занято 8.3 ГБ, свободно 30 ГБ (23%).
 - Docker активен. На сервере работают три других проекта: `portfolio`, `bot-vizitka`, `exali54`.
-- `exali54-caddy-1` (`caddy:2.10.2`) занимает порты 80 и 443 (TCP и UDP). Административный порт 2019 не опубликован на хосте.
-- `Caddyfile` смонтирован в контейнер из `/root/exali54/Caddyfile`. Caddy подключен к сетям `exali54_default` и `portfolio_default`.
+- `exali54-caddy-1` (`caddy:2.10.2`) занимает порты 80 и 443 (TCP и UDP). Порт 2019 не опубликован на хосте: он используется сайтом метрик `:2019` внутри Caddyfile.
+- `Caddyfile` смонтирован в контейнер из `/root/exali54/Caddyfile`. В глобальном блоке стоит `admin off`. API администратора отключен.
+- Caddy подключен к сетям `exali54_default` и `portfolio_default`.
+- В `Caddyfile` уже есть сайты `exali54.ru`, `portfolio.exali54.ru`, `bot-vizitka.exali54.ru`. Они проксируют на контейнеры по именам сервисов.
 - `exali54-db-1` (`postgres:16.11-alpine`) слушает `127.0.0.1:5432`.
 - `bot-vizitka-app-1` слушает `127.0.0.1:8001`.
 - `portfolio-app-1` слушает `0.0.0.0:8000`.
@@ -74,13 +76,33 @@ Caddy уже используют другие проекты, в том чис�
 Безопасный способ добавить max26 в существующий Caddy:
 
 1. Сделать резервную копию `/root/exali54/Caddyfile`.
-2. Подключить контейнер max26 к сети `exali54_default` как внешнюю сеть. Тогда Caddy увидит его по имени без изменения сети Caddy.
-3. Добавить в `Caddyfile` отдельный блок сайта `max26.exali54.ru` с проксированием на `max26-app:8787`.
-4. Проверить конфигурацию командой `caddy validate`.
-5. Применить конфигурацию командой `caddy reload` без перезапуска контейнеров `exali54`.
-6. Проверить сайты `exali54`, `portfolio`, `bot-vizitka` после перезагрузки.
+2. Подключить контейнер max26 к сети `exali54_default` как внешнюю сеть с именем `max26-app`. Тогда Caddy увидит его по имени без изменения сети Caddy.
+3. Добавить в глобальный блок `Caddyfile` строку `admin localhost:2020`. Порт 2020 не публикуется на хосте. Порт 2019 занят сайтом метрик, поэтому его использовать нельзя.
+4. Добавить в `Caddyfile` отдельный блок сайта `max26.exali54.ru` с проксированием на `max26-app:8787`, ограничением размера тела запроса и заголовками безопасности.
+5. Проверить конфигурацию временным контейнером: `docker run --rm -v /root/exali54/Caddyfile:/etc/caddy/Caddyfile:ro caddy:2.10.2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile`.
+6. Так как сейчас стоит `admin off`, первый запуск новой конфигурации требует короткого перезапуска `exali54-caddy-1`. Это дает паузу 1–3 секунды для `exali54`, `portfolio` и `bot-vizitka`. Предупредить пользователей заранее.
+7. После запуска проверить все четыре сайта и сертификат.
+8. Дальше применять изменения без простоя: `docker exec exali54-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile --address localhost:2020`.
 
-Не выполнять `docker compose down`, не удалять сети и тома других проектов.
+Пример блока max26:
+
+```caddy
+max26.exali54.ru {
+    encode zstd gzip
+    request_body {
+        max_size 16MB
+    }
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+    reverse_proxy max26-app:8787
+}
+```
+
+Не выполнять `docker compose down`, не удалять сети и тома других проектов. Не перезапускать сервисы `exali54`, `portfolio` и `bot-vizitka` без необходимости.
 
 ## 3. Исправленный аудит
 
@@ -172,7 +194,7 @@ Caddy уже используют другие проекты, в том чис�
 
 1. Получить SSH-пользователя и ключ. Не использовать пароль в файлах.
 2. Проверить сервер командами только на чтение: `uname -a`, `free -h`, `nproc`, `df -h`, `docker ps`, `docker compose ls`, `ss -tulpn`, `caddy version`.
-3. Прочитать конфигурацию существующего `exali54-caddy-1`: compose-файл, `Caddyfile`, тома и сети. Сохранить резервную копию конфигурации. Не ломать проекты `exali54`, `portfolio` и `bot-vizitka`.
+3. Прочитать конфигурацию существующего `exali54-caddy-1`: compose-файл, `Caddyfile`, тома и сети. Сохранить резервную копию конфигурации. Учесть `admin off` и сайт метрик `:2019`. Не ломать проекты `exali54`, `portfolio` и `bot-vizitka`.
 4. Проверить DNS `max26.exali54.ru`. Добавить A-запись на `5.35.95.79`, если ее нет.
 5. Зафиксировать список других контейнеров и их порты. Учитывать их при изменениях.
 6. Проверить свободный порт `127.0.0.1:8787` и способ связи Caddy с контейнером max26. Предпочтительно подключить Caddy к сети max26 или подключить max26 к сети `exali54_default` через явную внешнюю сеть.
