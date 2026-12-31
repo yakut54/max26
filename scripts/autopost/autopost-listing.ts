@@ -5,7 +5,7 @@ import { openChat } from "../max/max-tabs.ts";
 import { editorText, readDraft } from "../max/max-editor.ts";
 import { fingerprint, formatListing, isRepeat, defaultMessageLimit } from "../passenger/passenger.ts";
 import { parseListing, publishableListing } from "../passenger/listing.ts";
-import { type AutoEntry, type Autopost, type Source } from "./autopost-model.ts";
+import { dayStart, type AutoEntry, type Autopost, type Source } from "./autopost-model.ts";
 import { type StoredEntry } from "./autopost-store.ts";
 import { LoadingTimeout, waitForContent } from "../max/max-ready.ts";
 import { loadListingMedia, type MessageMedia } from "../max/message-media.ts";
@@ -23,6 +23,10 @@ async function listingMedia(page: Page, key: string, count:number): Promise<Mess
       (error.name==="TimeoutError" || error.message==="Число вложений изменилось.")) return { state: "timeout" };
     throw error;
   }
+}
+
+export function inListingWindow(sentAt: number | undefined, now: number) {
+  return sentAt !== undefined && sentAt >= dayStart(now) + 5 * 3600000 && sentAt <= now;
 }
 
 export function sourceOrder(sources: Source[], entries: AutoEntry[]) {
@@ -79,12 +83,19 @@ export async function findListing(
       );
       for (const message of messages.reverse()) {
         checked++;
+        const now = Date.now();
+        if (!inListingWindow(message.at, now)) {
+          reject(message.at === undefined || message.at > now
+            ? "Дата сообщения неизвестна или в будущем"
+            : "До 05:00 текущего дня по Новосибирску");
+          continue;
+        }
         const text = formatListing(message.text);
         if (draft && editorText(text) !== editorText(draft)) {
           reject("Не совпадает с черновиком");
           continue;
         }
-        const trip = publishableListing(message, Date.now(), reject);
+        const trip = publishableListing(message, now, reject);
         if (!trip) continue;
         if (
           seen.has(trip.fingerprint) ||

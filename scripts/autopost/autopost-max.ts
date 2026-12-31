@@ -9,7 +9,7 @@ import { photoDigest } from "./review.ts";
 import { captureLink } from "../post-link.ts";
 import { logEvent } from "../events/event-store.ts";
 import { readPost } from "./autopost-post.ts";
-import { findListing } from "./autopost-listing.ts";
+import { findListing, inListingWindow } from "./autopost-listing.ts";
 import { changedLinks, readLinks, sameLinks } from "../max/message-links.ts";
 
 export type Material = {
@@ -141,12 +141,12 @@ export async function prepareAuto(
       const links = await page.getByRole("main").getByRole("textbox").locator("a[href]").evaluateAll(readLinks);
       if (!sameLinks(material.message.links, links)) throw Error(changedLinks);
     }
+    const sentAt = Date.now();
     if (
       new URL(page.url()).pathname !== config.target.id ||
-      (material.trip && Date.now() >= tripDeadline(material.trip))
+      (material.trip && (!inListingWindow(material.message.at, sentAt) || sentAt >= tripDeadline(material.trip)))
     )
       throw Error("Проверьте канал и время выезда.");
-    const sentAt = Date.now();
     await saveReview(config,id,{
       sentAt, step:0, previous:[...previous], links:material.message.links??[],
       photos:material.images.map(photoDigest),
