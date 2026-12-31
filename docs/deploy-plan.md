@@ -26,7 +26,7 @@
 | --- | --- |
 | Runtime | Node 24.13.0, TypeScript strict |
 | HTTP-сервер | `node:http` в `scripts/dashboard.ts`. Fastify не установлен |
-| Зависимости | `pg` 8.16.3, `playwright` 1.57.0, React 19.3.1. Fastify, Zod, Pino, Vitest отсутствуют |
+| Зависимости | `pg` 8.16.3, `playwright` 1.57.0, React 19.3.1. Fastify, Zod, Pino отсутствуют. Тесты идут на встроенном `node:test` |
 | Проверки | `npm test`: 185 тестов, 179 прошли, 6 пропущены, ошибок нет. `npm run typecheck`: ошибок нет |
 | База | PostgreSQL 17.7 в Docker. Миграции 001–014. Проверка контрольных сумм и advisory lock есть |
 | Рабочее пространство | Константа `MAX26_WORKSPACE ?? "max26-Y"` в `scripts/db/catalog-data.ts`. Поле `workspace` есть в таблицах |
@@ -155,8 +155,8 @@
 3. Закрепить версии действий GitHub по SHA. Использовать `actions/checkout`, `actions/setup-node`, `docker/setup-buildx-action`, `docker/login-action`, `docker/build-push-action`.
 4. Добавить Dependabot для npm и GitHub Actions. Версии зависимостей фиксировать точно, как уже принято в проекте.
 5. Обновить `.env.example`: перечислить все переменные из раздела 8 без секретов.
-6. Утвердить новые зависимости: Fastify, Zod, Pino, Vitest (уже в утвержденном стеке), `@node-rs/argon2`, почтовый клиент или SDK выбранного провайдера. Добавить `@fastify/cookie`, `@fastify/static`, при необходимости `@fastify/rate-limit`.
-7. Перевести тесты на Vitest или вести новые тесты на Vitest с планом переноса старых. Сохранить все 185 проверок зелеными.
+6. Утвердить новые зависимости: Fastify и Zod (Pino идет в составе Fastify), `@node-rs/argon2`, почтовый клиент или SDK выбранного провайдера. Добавить `@fastify/cookie`, `@fastify/static`, при необходимости `@fastify/rate-limit`.
+7. Оставить тесты на встроенном `node:test`. Не переводить их на Vitest. Новые тесты писать в том же стиле. Сохранить все 185 проверок зелеными.
 
 Результат: CI проходит на каждом pull request. Секреты и `.env` не попадают в Git.
 
