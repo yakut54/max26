@@ -7,6 +7,7 @@ import { errorLabel } from "./events/event-model.ts";
 import { type Input } from "./mailings/publication-editor.ts";
 import { stopped, closing } from "./mailings/publication-guard.ts";
 import { run } from "./mailings/publication-run.ts";
+import { socketName } from "./db/workspace.ts";
 
 const live = process.argv.includes("--live");
 const stdin:Buffer[]=[];
@@ -20,7 +21,7 @@ const window=roundTheClock?undefined:workWindow(now,input.rules.dailyStartHour,i
 const end=window?Math.min(window.end,Number(process.env.MAX26_DEADLINE??window.end)):forever;
 if(live && window && !(now>=window.start && now<end)) throw Error("Outside publication hours");
 const lock=createServer(socket=>socket.destroy());
-lock.listen("\0max26-publications-Y");
+lock.listen(socketName("publications"));
 await once(lock,"listening");
 try {
   const browser=await chromium.connectOverCDP("http://127.0.0.1:9222");

@@ -29,6 +29,7 @@ services:
     environment:
       TZ: Asia/Novosibirsk
       DATABASE_URL: postgresql://max26:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/max26
+      BROWSER_TOKEN: ${BROWSER_TOKEN:-}
     depends_on:
       db:
         condition: service_healthy
@@ -43,6 +44,7 @@ services:
       - /tmp:mode=1777
     ports:
       - "127.0.0.1:6080:6080"
+      - "127.0.0.1:8788:8788"
     networks:
       - browser_net
       - default

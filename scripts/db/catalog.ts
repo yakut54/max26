@@ -2,9 +2,10 @@ import { bannerDay, bannerVersions, maxBanners } from "../admin/banners.ts";
 import type pg from "pg";
 import { createHash } from "node:crypto";
 import type { Catalog, Mailing } from "../admin/admin-model.ts";
-import { db, workspace, material, saveCatalog, storePost } from "./catalog-data.ts";
+import { db, material, saveCatalog, storePost } from "./catalog-data.ts";
+import { currentWorkspace } from "./workspace.ts";
 
-export { db, workspace, material, saveCatalog, catalog, seed } from "./catalog-data.ts";
+export { db, material, saveCatalog, catalog, seed } from "./catalog-data.ts";
 export { validateCampaign, validateSchedule } from "./catalog-validation.ts";
 
 function escapeHtml(text: string) {
@@ -46,8 +47,9 @@ async function editPost(
   image?: string,
   caption?: CaptionPart[],
 ) {
+  const workspace = currentWorkspace();
   const previous = old?.version
-    ? await material(old.version, client)
+    ? await material(old.version, client, workspace)
     : old?.captionVersion
       ? (
           await client.query(
@@ -96,6 +98,7 @@ async function editPost(
       bold: composed?.bold ?? (previous?.text === text ? previous.bold : 0),
     },
     client,
+    workspace,
   );
   return version;
 }
@@ -104,7 +107,7 @@ async function releaseUnusedBanners(config: Catalog, client: pg.PoolClient) {
   const retained = config.campaigns.flatMap(bannerVersions);
   await client.query(
     "UPDATE max26_material SET image=NULL WHERE workspace=$1 AND image IS NOT NULL AND NOT (version=ANY($2::text[]))",
-    [workspace, retained],
+    [currentWorkspace(), retained],
   );
 }
 
@@ -142,6 +145,7 @@ export async function saveCampaign(
   caption?: CaptionPart[],
   banners?: string[],
 ) {
+  const workspace = currentWorkspace();
   const client = await db.connect();
   try {
     await client.query("BEGIN");

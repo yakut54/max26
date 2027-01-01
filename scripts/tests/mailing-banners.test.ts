@@ -4,7 +4,8 @@ import { bannerDay, bannerVersions, dailyBannerVersion, selectBanner } from "../
 import { fixture, rules } from "./independent-fixture.ts";
 import { processChat } from "../scheduler/dual.ts";
 import { syncQueues } from "../scheduler/queues.ts";
-import { db, workspace, catalog, material, saveCampaign } from "../db/catalog.ts";
+import { db, catalog, material, saveCampaign } from "../db/catalog.ts";
+import { currentWorkspace } from "../db/workspace.ts";
 import { ensureSchema } from "../db/migrate.ts";
 
 const midnight = Date.parse("2027-01-01T00:00:00+07:00");
@@ -49,7 +50,7 @@ test("PostgreSQL keeps all banners and deletes only unused images",{
     const draft={...item,status:"draft" as const,version:"",bannerMode:"daily" as const};
     const image=(byte:number)=>"data:image/png;base64,"+Buffer.from("89504e470d0a1a0a"+String(byte).repeat(16),"hex").toString("base64");
     await db.query("INSERT INTO pg_temp.max26_catalog(workspace,settings) VALUES($1,$2)",
-      [workspace,{...config,campaigns:[]}]);
+      [currentWorkspace(),{...config,campaigns:[]}]);
     await saveCampaign((await catalog())!,draft,undefined,undefined,undefined,[image(1),image(2)]);
     let current=(await catalog())!;
     let saved=current.campaigns[0];

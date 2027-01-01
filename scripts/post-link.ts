@@ -1,10 +1,10 @@
 import { postRef, validPostUrl } from "./max/post-ref.ts";
 import { chromium, type Page } from "playwright";
-import { readFile } from "node:fs/promises";
 import type { Entry, State } from "./scheduler/scheduler.ts";
 import { journalFor } from "./scheduler/scheduler.ts";
-import { db, workspace } from "./db/catalog.ts";
-import { statePath } from "./history.ts";
+import { db } from "./db/catalog.ts";
+import { currentWorkspace } from "./db/workspace.ts";
+import { readPublicationState } from "./db/state-store.ts";
 import { waitForEarlierRows } from "./max/chat-history.ts";
 
 export async function captureLink(page:Page,entry:Pick<Entry,"chatId"|"key">,channel=false){
@@ -12,7 +12,7 @@ export async function captureLink(page:Page,entry:Pick<Entry,"chatId"|"key">,cha
   if(!ref) return;
   const url=await copyPostLink(page,entry,channel);
   if(!url) return;
-  await db.query("INSERT INTO max26_post_link(workspace,ref,url) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[workspace,ref,url]);
+  await db.query("INSERT INTO max26_post_link(workspace,ref,url) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",[currentWorkspace(),ref,url]);
   return url;
 }
 
@@ -75,11 +75,12 @@ export async function copyPostLink(page:Page,entry:Pick<Entry,"chatId"|"key">,ch
   return url;
 }
 
-async function lookup(ref:string){
-  const state:State=JSON.parse(await readFile(statePath,"utf8"));
+export async function lookup(ref:string){
+  const state:State|undefined=await readPublicationState();
+  if(!state) return;
   const entry=journalFor(state).find(item=>postRef(item)===ref);
   if(!entry) return;
-  const saved=await db.query("SELECT url FROM max26_post_link WHERE workspace=$1 AND ref=$2",[workspace,ref]);
+  const saved=await db.query("SELECT url FROM max26_post_link WHERE workspace=$1 AND ref=$2",[currentWorkspace(),ref]);
   if(saved.rows[0]&&validPostUrl(saved.rows[0].url,entry.chatId)) return saved.rows[0].url;
   const browser=await chromium.connectOverCDP("http://127.0.0.1:9222");
   const page=await browser.contexts()[0].newPage();

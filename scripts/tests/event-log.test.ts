@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chatCheckEvent, errorLabel } from "../events/event-model.ts";
 import { eventConditions } from "../events/event-store.ts";
-import { workspace } from "../db/catalog.ts";
+import { currentWorkspace } from "../db/workspace.ts";
 import { parseTrip } from "../passenger/passenger.ts";
 
 test("a chat check records both counters and the next attempt",()=>{
@@ -18,7 +18,7 @@ test("event filters always scope the query and use a Novosibirsk calendar day",(
   const filter={scope:"2",level:"error",query:"Тест",date:start+3600000,page:1};
   const {where,values}=eventConditions(filter);
   assert.match(where,/workspace=\$1.*scope='mailing'.*campaign=\$2/);
-  assert.deepEqual(values,[workspace,2,"error",start,start+86400000,"Тест"]);
+  assert.deepEqual(values,[currentWorkspace(),2,"error",start,start+86400000,"Тест"]);
   assert.ok(!where.includes(filter.query));
   assert.throws(()=>eventConditions({...filter,scope:"unexpected"}));
   assert.throws(()=>eventConditions({...filter,page:-1}));

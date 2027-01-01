@@ -1,5 +1,6 @@
 import type { BrowserContext } from "playwright";
-import { db, workspace } from "../db/catalog.ts";
+import { db } from "../db/catalog.ts";
+import { currentWorkspace } from "../db/workspace.ts";
 import { logEvent } from "../events/event-store.ts";
 import { openChat } from "../max/max-tabs.ts";
 import { waitForChat } from "../max/max-ready.ts";
@@ -26,6 +27,6 @@ export async function recoverEditor(context: BrowserContext, config: Autopost, a
       stage:"Восстановление редактора",message:"Удалён черновик планировщика до отправки",detail:"Попытка №"+row.id});
   }
   await db.query(`UPDATE max26_autopost SET preparation=NULL
-    WHERE workspace=$1 AND target=$2 AND id=$3 AND state='cancelled'`,[workspace,target.id,row.id]);
+    WHERE workspace=$1 AND target=$2 AND id=$3 AND state='cancelled'`,[currentWorkspace(),target.id,row.id]);
   delete row.preparation;
 }

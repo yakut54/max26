@@ -1,29 +1,32 @@
 import { spawn } from "node:child_process";
-import { readFile, writeFile, rename, access } from "node:fs/promises";
+import { access } from "node:fs/promises";
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
-import { statePath } from "./history.ts";
 import { canRecover, consecutiveFailures, failureLimit, forever, workWindow } from "./scheduler/recovery.ts";
-import { workerPath, type WorkerFailure } from "./scheduler/worker-status.ts";
+import type { WorkerFailure } from "./scheduler/worker-status.ts";
 import { formatTime, type State } from "./scheduler/scheduler.ts";
-import { catalog, seed, db, workspace } from "./db/catalog.ts";
+import { catalog, seed, db } from "./db/catalog.ts";
+import { currentWorkspace, socketName } from "./db/workspace.ts";
+import { isStopped, readPublicationState, readWorkerStatus, saveWorkerStatus, setStopped } from "./db/state-store.ts";
 import { autoHistory } from "./autopost/autopost-store.ts";
 import { pauseRequested } from "./pause.ts";
 import { logEvent } from "./events/event-store.ts";
 import { errorLabel } from "./events/event-model.ts";
 
-const stopPath="/profile/max26-stop";
 type Config={payload:string; end:number; startHour:number; stopHour:number; failures:number; continuous?:true; failure?:WorkerFailure};
 const exists=(path:string)=>access(path).then(()=>true,()=>false);
-const stopped=async()=>await exists(stopPath)||await exists("/tmp/max26-stop");
-const state=async():Promise<State>=>JSON.parse(await readFile(statePath,"utf8"));
+const stopped=async()=>await exists("/tmp/max26-stop")||await isStopped();
+async function state():Promise<State>{
+  const current=await readPublicationState();
+  if(!current) throw Error("Publication state not found");
+  return current;
+}
 const decode=(payload:string)=>JSON.parse(Buffer.from(payload,"base64").toString("utf8"));
 const browserReady=()=>fetch("http://127.0.0.1:9222/json/version",{signal:AbortSignal.timeout(3000)})
   .then(response=>response.ok,()=>false);
 async function save(config:Config){
-  await writeFile(workerPath+".tmp",JSON.stringify(config),{mode:0o600,flush:true});
-  await rename(workerPath+".tmp",workerPath);
+  await saveWorkerStatus(config);
 }
 
 async function recordFailure(config:Config, reason:WorkerFailure["reason"], retry:boolean){
@@ -60,7 +63,7 @@ async function canResumeAfterBrowserClose(current:State,config:Config) {
   if(!process.argv.includes("--resume") || !config.continuous || current.run?.status!=="stopped" ||
     current.pending || current.dual?.pending || await pauseRequested("all")) return false;
   const result=await db.query(`SELECT message FROM max26_event WHERE workspace=$1 AND scope='system'
-    AND stage='Процесс публикаций' ORDER BY at DESC LIMIT 1`,[workspace]);
+    AND stage='Процесс публикаций' ORDER BY at DESC LIMIT 1`,[currentWorkspace()]);
   if(result.rows[0]?.message!=="Вкладка или браузер закрыты") return false;
   const auto=(await catalog())?.autopost;
   if(!auto) return false;
@@ -133,10 +136,13 @@ async function supervise(config:Config) {
 
 async function main(){
   const lock=createServer(socket=>socket.destroy());
-  lock.listen("\0max26-worker-Y");
+  lock.listen(socketName("worker"));
   await once(lock,"listening");
   try {
-    if(await stopped()) throw Error("Stopped");
+    if(await stopped()){
+      await setStopped(true);
+      throw Error("Stopped");
+    }
     if(process.argv.includes("--enable")){
       const chunks:Buffer[]=[];
       for await(const chunk of process.stdin) chunks.push(chunk);
@@ -157,8 +163,9 @@ async function main(){
       console.log(managed?"Круглосуточно":"Начало "+formatTime(start)+" Остановка "+formatTime(end));
       return;
     }
-    if(await exists(workerPath)){
-      const config:Config=JSON.parse(await readFile(workerPath,"utf8"));
+    const stored=await readWorkerStatus();
+    if(stored){
+      const config:Config=stored;
       const current=await state();
       config.payload=await managedPayload(config.payload,current);
       // A scheduler saved before the continuous mode changes to it on its first start.

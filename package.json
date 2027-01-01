@@ -10,6 +10,8 @@
     "publications": "node scripts/start.ts",
     "dashboard": "npm run build:web && node scripts/dashboard.ts",
     "channels:sync": "node scripts/channel-export.ts",
+    "migrate": "node scripts/db/migrate.ts --apply",
+    "jobs": "node scripts/jobs.ts",
     "build:web": "vite build",
     "test": "node --test \"scripts/tests/*.test.ts\" \"web/src/**/*.test.ts\"",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",

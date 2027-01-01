@@ -1,4 +1,5 @@
-import { db, workspace } from "../db/catalog.ts";
+import { db } from "../db/catalog.ts";
+import { currentWorkspace } from "../db/workspace.ts";
 import { kindLabels, type AutoEntry, type Kind } from "./autopost-model.ts";
 
 const kinds: Kind[] = ["listing", "image", "link"];
@@ -22,6 +23,6 @@ export async function restoreLegacyPlans(entries: AutoEntry[], target: string) {
   const result = await db.query<{detail:string}>(`SELECT detail FROM max26_event
     WHERE workspace=$1 AND scope='auto' AND chat_id=$2 AND at >= $3
       AND stage='Подтверждение отправки' AND message='MAX подтвердил публикацию'
-      AND detail IS NOT NULL`, [workspace, target, Math.min(...missing.map(entry => entry.at)) - 60000]);
+      AND detail IS NOT NULL`, [currentWorkspace(), target, Math.min(...missing.map(entry => entry.at)) - 60000]);
   restorePlans(missing, result.rows.map(row => row.detail));
 }

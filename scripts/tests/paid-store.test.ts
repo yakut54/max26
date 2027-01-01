@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { db, workspace, catalog } from "../db/catalog.ts";
+import { db, catalog } from "../db/catalog.ts";
+import { currentWorkspace } from "../db/workspace.ts";
 import { ensureSchema } from "../db/migrate.ts";
 import { autoHistory, reserveAuto, finishAuto, saveReview, cancelPreparation } from "../autopost/autopost-store.ts";
 import { paidCopy, savePaidSchedule } from "../autopost/paid-material.ts";
@@ -20,7 +21,7 @@ test("PostgreSQL preserves paid debt, preparation and snapshots across successfu
     const auto={...config,scheduled:[{at:60000,url:source},{at:120000,url:source}]};
     const material={kind:"link" as const,source,message,fingerprint:postKey(source),images:[]};
     await db.query("INSERT INTO pg_temp.max26_catalog(workspace,settings) VALUES($1,$2)",
-      [workspace,{account:"test",autopost:auto,campaigns:[],chats:[]}]);
+      [currentWorkspace(),{account:"test",autopost:auto,campaigns:[],chats:[]}]);
     await savePaidSchedule((await catalog())!,material);
     assert.deepEqual(await paidCopy(auto.target.id,source),material);
     const reserve=(plannedAt:number)=>reserveAuto(auto,{

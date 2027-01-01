@@ -1,8 +1,9 @@
 import type { BrowserContext, Page } from "playwright";
 import { randomInt } from "node:crypto";
-import { readFile, rename, writeFile, unlink } from "node:fs/promises";
+import { readFile, writeFile, unlink } from "node:fs/promises";
 import { catalog, material } from "../db/catalog.ts";
-import { statePath } from "../history.ts";
+import { readPublicationState, savePublicationState } from "../db/state-store.ts";
+import { socketName } from "../db/workspace.ts";
 import { currentReview, resolveReview, validateReview, type ReviewRequest } from "../scheduler/mailing-review.ts";
 import type { Rules, State } from "../scheduler/scheduler.ts";
 import { waitForDom } from "../max/dom-events.ts";
@@ -33,8 +34,7 @@ export async function reconcileMailing(context: BrowserContext, state: State, ru
   resolveReview(state,command,{
     ...rules,sendIntervalSeconds:{min:item.min*60,max:item.max*60},
   },Date.now(),randomInt,receipt);
-  await writeFile(statePath+".tmp",JSON.stringify(state),{mode:0o600,flush:true});
-  await rename(statePath+".tmp",statePath);
+  await savePublicationState(state);
   const message=command.choice==="absent" ? "Пользователь подтвердил отсутствие поста" :
     command.choice==="published" ? "Пользователь подтвердил публикацию" : "Публикация подтверждена по истории MAX";
   await logEvent({scope:"mailing",level:"info",stage:"Сверка",campaign,chatId,chatName:chat.name,message,
@@ -74,10 +74,11 @@ const requestPath=(chatId:string)=>"/tmp/max26-review-"+chatId.slice(2);
 export async function requestReview(request:ReviewRequest) {
   const {chatId}=request;
   if(!/^\/-\d+$/.test(chatId)) throw Error("Проверьте чат.");
-  const state:State=JSON.parse(await readFile(statePath,"utf8"));
+  const state:State|undefined=await readPublicationState();
+  if(!state) throw Error("Publication state not found");
   validateReview(state,request);
   const online=await new Promise<boolean>(resolve=>{
-    const socket=connect("\0max26-worker-Y");
+    const socket=connect(socketName("worker"));
     socket.once("connect",()=>{socket.destroy();resolve(true);});
     socket.once("error",()=>resolve(false));
   });

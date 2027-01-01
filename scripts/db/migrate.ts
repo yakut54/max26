@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
-import type pg from "pg";
+import pg from "pg";
 
 const directory = new URL("./migrations/", import.meta.url);
 const initialized = new WeakMap<pg.Pool, Promise<void>>();
@@ -60,4 +60,16 @@ export function ensureSchema(pool:pg.Pool) {
   });
   initialized.set(pool,work);
   return work;
+}
+
+if (import.meta.main) {
+  if (!process.argv.includes("--apply")) throw Error("Use --apply to apply migrations");
+  if (!process.env.DATABASE_URL) throw Error("DATABASE_URL is required");
+  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  try {
+    await ensureSchema(pool);
+    console.log("Migrations applied.");
+  } finally {
+    await pool.end();
+  }
 }

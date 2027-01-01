@@ -1,5 +1,6 @@
 import { type Page } from "playwright";
 import { access } from "node:fs/promises";
+import { isStopped } from "../db/state-store.ts";
 
 export let stopped = false;
 export let closing = false;
@@ -10,7 +11,7 @@ process.on("SIGINT",()=>{closing=true;});
 export async function guard() {
   if(closing) throw Error("Scheduler shutdown");
   if (stopped || await access("/tmp/max26-stop").then(()=>true,()=>false) ||
-      await access("/profile/max26-stop").then(()=>true,()=>false)) {
+      await isStopped().catch(()=>false)) {
     stopped=true;
     throw Error("Emergency stop");
   }

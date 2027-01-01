@@ -1,6 +1,7 @@
 import { ensureSchema } from "./db/migrate.ts";
 import { chromium } from "playwright";
-import { catalog, db, workspace } from "./db/catalog.ts";
+import { catalog, db } from "./db/catalog.ts";
+import { currentWorkspace } from "./db/workspace.ts";
 import { confirmMessage, prepareMessage } from "./max/max-editor.ts";
 import { getImages, normalizeLineBreaks, readMessages } from "./max/max-messages.ts";
 import { waitForContent } from "./max/max-ready.ts";
@@ -20,6 +21,7 @@ const limit = Number(process.argv.find((arg) => arg.startsWith("--limit="))?.sli
   ?? defaultMessageLimit);
 
 async function run() {
+  const workspace = currentWorkspace();
   const started = performance.now();
   const elapsed = () =>
     ((performance.now() - started) / 1000).toFixed(1) + " с";

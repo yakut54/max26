@@ -1,8 +1,7 @@
 import { errors, type Page } from "playwright";
-import { readFile, writeFile, rename } from "node:fs/promises";
 import { randomInt } from "node:crypto";
-import { statePath as file } from "../history.ts";
 import { schedule, journalFor, updateThresholds, type State, type Chat } from "../scheduler/scheduler.ts";
+import { readPublicationState, savePublicationState } from "../db/state-store.ts";
 import { migrate } from "../scheduler/dual.ts";
 import { scheduleDual } from "../scheduler/dual-schedule.ts";
 import { pauseRequested } from "../pause.ts";
@@ -34,10 +33,7 @@ export async function run(page: Page, input: Input, end:number, start:number, li
     }
     if(!chats.length) throw Error("No available chats");
   }
-  const state:State = await readFile(file,"utf8").then(s=>JSON.parse(s)).catch((e:NodeJS.ErrnoException)=>{
-    if(e.code!=="ENOENT") throw e;
-    return {chats,history:{},cursor:0,nextAt:0};
-  });
+  const state:State = await readPublicationState() ?? {chats,history:{},cursor:0,nextAt:0};
   if(state.pending && managed && live && process.argv.includes("--reconcile")){
     await guard();
     const request=await takeReview(state,state.pending);
@@ -85,8 +81,7 @@ export async function run(page: Page, input: Input, end:number, start:number, li
     previous:new Set(),stage:"Открытие чата",
   };
   async function save(state:State) {
-    await writeFile(file+".tmp",JSON.stringify(state),{mode:0o600,flush:true});
-    await rename(file+".tmp",file);
+    await savePublicationState(state);
   }
   const adapter=createAdapter(editor,input,save);
   if(!live) return manual(editor,adapter,chats,start);

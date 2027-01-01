@@ -1,13 +1,16 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
-import { db, workspace } from "../db/catalog.ts";
+import { db } from "../db/catalog.ts";
+import { currentWorkspace } from "../db/workspace.ts";
 import { ensureSchema } from "../db/migrate.ts";
 import { dayStart } from "../autopost/autopost-model.ts";
 import { logPageSize, type LogEvent, type LogFilter, type LogPage, type LogRow } from "./event-model.ts";
 
-const spool = "/profile/max26-events-"+createHash("sha256").update(workspace).digest("hex");
+const spoolPath = (workspace: string) =>
+  (process.env.MAX26_PROFILE_DIR ?? "/profile") + "/max26-events-" +
+  createHash("sha256").update(workspace).digest("hex");
 
-async function insert(row:LogRow){
+async function insert(row:LogRow, workspace=currentWorkspace()){
   await ensureSchema(db);
   await db.query(`INSERT INTO max26_event
     (workspace,event_id,at,scope,level,campaign,chat_id,chat_name,stage,message,detail)
@@ -18,7 +21,8 @@ async function insert(row:LogRow){
 }
 
 // Keep failed writes in the profile. The UUID makes replay safe across readers and restarts.
-async function flushSpool(){
+async function flushSpool(workspace=currentWorkspace()){
+  const spool=spoolPath(workspace);
   const files=await readdir(spool).catch((error:NodeJS.ErrnoException)=>{
     if(error.code==="ENOENT") return [];
     throw error;
@@ -28,7 +32,7 @@ async function flushSpool(){
     const path=spool+"/"+file;
     try{
       const row:LogRow=JSON.parse(await readFile(path,"utf8"));
-      await insert(row);
+      await insert(row, workspace);
       await unlink(path);
     }catch(error){
       if((error as NodeJS.ErrnoException).code!=="ENOENT") throw error;
@@ -38,11 +42,13 @@ async function flushSpool(){
 
 export async function logEvent(event:LogEvent){
   if(!process.env.DATABASE_URL) return;
+  const workspace=currentWorkspace();
   const row:LogRow={...event,at:Date.now(),id:randomUUID()};
   try{
-    await insert(row);
+    await insert(row, workspace);
   }catch{
     try{
+      const spool=spoolPath(workspace);
       await mkdir(spool,{recursive:true,mode:0o700});
       const path=spool+"/"+row.id;
       await writeFile(path+".tmp",JSON.stringify(row),{mode:0o600,flush:true});
@@ -53,7 +59,7 @@ export async function logEvent(event:LogEvent){
   }
 }
 
-export function eventConditions(filter:LogFilter){
+export function eventConditions(filter:LogFilter, workspace=currentWorkspace()){
   const where=["workspace=$1"];
   const values:(string|number)[]=[workspace];
   const param=(value:string|number)=>"$"+values.push(value);
@@ -83,9 +89,10 @@ export function eventConditions(filter:LogFilter){
 }
 
 export async function eventPage(filter:LogFilter):Promise<LogPage>{
-  const {where,values}=eventConditions(filter);
+  const workspace=currentWorkspace();
+  const {where,values}=eventConditions(filter, workspace);
   await ensureSchema(db);
-  await flushSpool();
+  await flushSpool(workspace);
   const count=await db.query("SELECT count(*)::int AS total FROM max26_event WHERE "+where,values);
   const total:number=count.rows[0].total;
   const page=Math.max(1,Math.min(filter.page,Math.ceil(total/logPageSize)));

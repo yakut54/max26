@@ -1,6 +1,7 @@
 import { paidCopy, savePaidSchedule } from "../autopost/paid-material.ts";
 import type { Material } from "../autopost/autopost-max.ts";
-import { catalog, db, saveCampaign, deleteArchivedCampaign, saveCatalog, validateCampaign, validateSchedule, workspace } from "../db/catalog.ts";
+import { catalog, db, saveCampaign, deleteArchivedCampaign, saveCatalog, validateCampaign, validateSchedule } from "../db/catalog.ts";
+import { currentWorkspace } from "../db/workspace.ts";
 import { nextCampaignId } from "./admin-model.ts";
 import type { Mailing } from "./admin-model.ts";
 import { inspectAutoInput, previewAuto } from "../autopost/autopost-inspect.ts";
@@ -76,7 +77,7 @@ export async function applyOperation(op:Operation){
         try{
           await client.query("BEGIN");
           await saveCatalog(config,client);
-          await client.query("DELETE FROM max26_post_preview WHERE workspace=$1 AND url=ANY($2::text[])",[workspace,removed]);
+          await client.query("DELETE FROM max26_post_preview WHERE workspace=$1 AND url=ANY($2::text[])",[currentWorkspace(),removed]);
           await client.query("COMMIT");
         }catch(error){
           await client.query("ROLLBACK");

@@ -1,6 +1,4 @@
-import { execFile } from "node:child_process";
 import { readFile, rename, writeFile } from "node:fs/promises";
-import { promisify } from "node:util";
 import type { Catalog } from "./admin/admin-model.ts";
 
 type Chat = Pick<Catalog["chats"][number], "name" | "archived">;
@@ -24,17 +22,13 @@ export async function exportChannels(chats: Chat[], file = new URL("../channels.
 }
 
 if (import.meta.main) {
-  const query = `import {catalog, db} from './scripts/db/catalog.ts';
-    try {
-      const config = await catalog();
-      if (!config) throw Error('Missing catalog');
-      console.log(JSON.stringify(config.chats.map(({name, archived}) => ({name, archived}))));
-    } finally { await db.end(); }`;
-  const { stdout } = await promisify(execFile)("docker", [
-    "compose", "exec", "-T", "browser", "node", "--input-type=module", "-e", query,
-  ], { encoding: "utf8", windowsHide: true });
-  const chats: Chat[] = JSON.parse(stdout);
-  if (!Array.isArray(chats) || chats.some(chat => typeof chat.name !== "string" || typeof chat.archived !== "boolean"))
-    throw Error("Проверьте каталог чатов в PostgreSQL.");
-  console.log("channels.json · Чатов в списке — " + await exportChannels(chats));
+  const { catalog, db } = await import("./db/catalog.ts");
+  try {
+    const config = await catalog();
+    if (!config) throw Error("Missing catalog");
+    const chats: Chat[] = config.chats.map(({ name, archived }) => ({ name, archived }));
+    console.log("channels.json · Чатов в списке — " + await exportChannels(chats));
+  } finally {
+    await db.end();
+  }
 }

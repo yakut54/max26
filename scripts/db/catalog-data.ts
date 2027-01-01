@@ -1,5 +1,6 @@
 import pg from "pg";
 import { ensureSchema } from "./migrate.ts";
+import { currentWorkspace, LEGACY_WORKSPACE } from "./workspace.ts";
 import type {
   Catalog,
   Mailing,
@@ -8,7 +9,6 @@ import type {
 import { initialAutopost } from "../autopost/autopost-defaults.ts";
 import type { State } from "../scheduler/scheduler.ts";
 
-export const workspace = process.env.MAX26_WORKSPACE ?? "max26-Y";
 export const db = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
   max: 3,
@@ -27,6 +27,7 @@ type Post = {
 export async function material(
   version: string,
   client: pg.Pool | pg.PoolClient = db,
+  workspace = currentWorkspace(),
 ): Promise<Post> {
   const result = await client.query(
     "SELECT caption AS text,html,image,mime,version,bold FROM max26_material WHERE workspace=$1 AND version=$2 AND image IS NOT NULL",
@@ -36,7 +37,11 @@ export async function material(
   return result.rows[0];
 }
 
-export async function storePost(post: Post, client: pg.Pool | pg.PoolClient = db) {
+export async function storePost(
+  post: Post,
+  client: pg.Pool | pg.PoolClient = db,
+  workspace = currentWorkspace(),
+) {
   await client.query(
     "INSERT INTO max26_material(workspace,version,caption,html,mime,bold,image) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (workspace,version) DO UPDATE SET image=EXCLUDED.image WHERE max26_material.image IS NULL",
     [
@@ -54,9 +59,10 @@ export async function storePost(post: Post, client: pg.Pool | pg.PoolClient = db
 export async function seed(
   state: State,
   input: { message: Post; second: Post; rules: { account: string } },
+  workspace = currentWorkspace(),
 ) {
   await ensureSchema(db);
-  if (await catalog()) return;
+  if (await catalog(db, workspace)) return;
   const chats: Destination[] = state.chats.map(({ id, name }) => ({
     id,
     name,
@@ -78,7 +84,7 @@ export async function seed(
     [1, input.message],
     [2, input.second],
   ] as const) {
-    await storePost({ ...post, image: Buffer.from(post.image) });
+    await storePost({ ...post, image: Buffer.from(post.image) }, db, workspace);
     campaigns.push({
       id,
       name: id === 1 ? "Объявления" : "Реклама и тарифы",
@@ -98,6 +104,7 @@ export async function seed(
 }
 export async function catalog(
   client: pg.Pool | pg.PoolClient = db,
+  workspace = currentWorkspace(),
 ): Promise<Catalog | undefined> {
   const result = await client.query(
     "SELECT settings,revision FROM max26_catalog WHERE workspace=$1",
@@ -106,13 +113,14 @@ export async function catalog(
   const row = result.rows[0];
   if (!row) return;
   const config: Catalog = { ...row.settings, revision: row.revision };
-  if (workspace === "max26-Y" && config.account === "Y")
+  if (workspace === LEGACY_WORKSPACE && config.account === "Y")
     config.autopost ??= initialAutopost();
   return config;
 }
 export async function saveCatalog(
   { revision, ...settings }: Catalog,
   client: pg.Pool | pg.PoolClient = db,
+  workspace = currentWorkspace(),
 ) {
   const result = await client.query(
     "UPDATE max26_catalog SET settings=$1,revision=revision+1 WHERE workspace=$2 AND revision=$3",

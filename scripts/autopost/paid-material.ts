@@ -1,7 +1,8 @@
 import { errorLabel } from "../events/event-model.ts";
 import type pg from "pg";
 import type { BrowserContext } from "playwright";
-import { db, saveCatalog, workspace } from "../db/catalog.ts";
+import { db, saveCatalog } from "../db/catalog.ts";
+import { currentWorkspace } from "../db/workspace.ts";
 import type { Catalog } from "../admin/admin-model.ts";
 import { linkedHtml } from "../max/message-links.ts";
 import type { Material } from "./autopost-max.ts";
@@ -24,19 +25,19 @@ export function verifiedCopy(post: Material): Material {
 export async function paidCopy(target: string, url: string) {
   const result = await db.query<{material: Material}>(
     "SELECT material FROM max26_paid_material WHERE workspace=$1 AND target=$2 AND url=$3",
-    [workspace,target,url]);
+    [currentWorkspace(),target,url]);
   if (result.rows.length) return verifiedCopy(result.rows[0].material);
 }
 
 async function storeCopy(client: pg.PoolClient | pg.Pool, target: string, post: Material) {
   await client.query(`INSERT INTO max26_paid_material(workspace,target,url,material)
-    VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, [workspace,target,post.source,verifiedCopy(post)]);
+    VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, [currentWorkspace(),target,post.source,verifiedCopy(post)]);
 }
 
 export async function releaseCopies(client: pg.PoolClient, auto: Autopost) {
   await client.query(`DELETE FROM max26_paid_material
     WHERE workspace=$1 AND target=$2 AND NOT (url=ANY($3::text[]))`,
-    [workspace,auto.target.id,(auto.scheduled ?? []).map(post => post.url)]);
+    [currentWorkspace(),auto.target.id,(auto.scheduled ?? []).map(post => post.url)]);
 }
 
 export async function savePaidSchedule(config: Catalog, material?: Material) {
