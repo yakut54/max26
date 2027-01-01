@@ -15,6 +15,7 @@ const registerSchema = z.object({
 const loginSchema = z.object({
   identity: z.string().trim().toLowerCase().min(1).max(254),
   password: z.string().max(256),
+  remember: z.boolean().optional().default(true),
 });
 const tokenSchema = z.object({ token: z.string().min(1).max(200) });
 const forgotSchema = z.object({ email });
@@ -55,8 +56,9 @@ export function registerAuthRoutes(app: FastifyInstance, auth: AuthApi) {
         password: parsed.data.password,
         ip: request.ip,
         userAgent: request.headers["user-agent"],
+        remember: parsed.data.remember,
       });
-      return noStore(reply).header("Set-Cookie", sessionCookie(result.token))
+      return noStore(reply).header("Set-Cookie", sessionCookie(result.token, process.env, result.remember))
         .send({ user: result.context.user, csrfToken: result.context.csrfSecret });
     } catch (error) {
       return sendError(reply, error);

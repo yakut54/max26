@@ -27,10 +27,11 @@ function secureCookies(env: NodeJS.ProcessEnv = process.env) {
   return env.COOKIE_SECURE?.trim() !== "false";
 }
 
-export function sessionCookie(token: string, env: NodeJS.ProcessEnv = process.env) {
+export function sessionCookie(token: string, env: NodeJS.ProcessEnv = process.env, remember = true) {
   const secure = secureCookies(env) ? "; Secure" : "";
+  const maxAge = remember ? "; Max-Age=" + sessionTtlSeconds : "";
   return sessionCookieName + "=" + encodeURIComponent(token)
-    + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + sessionTtlSeconds + secure;
+    + "; Path=/; HttpOnly; SameSite=Lax" + maxAge + secure;
 }
 
 export function clearSessionCookie(env: NodeJS.ProcessEnv = process.env) {

@@ -21,7 +21,7 @@ export type MailInput = { userId: string; template: "confirm_email" | "reset_pas
 export type AuthApi = {
   register(input: { email: string; login: string; password: string; timezone: string }): Promise<AuthUser>;
   confirm(token: string): Promise<void>;
-  login(input: { identity: string; password: string; ip: string; userAgent?: string }): Promise<{ context: AuthContext; token: string }>;
+  login(input: { identity: string; password: string; ip: string; userAgent?: string; remember?: boolean }): Promise<{ context: AuthContext; token: string; remember: boolean }>;
   logout(token: string): Promise<void>;
   resolveSession(token: string): Promise<AuthContext | null>;
   forgot(email: string): Promise<void>;
@@ -93,16 +93,18 @@ export function createAuth(options: {
       await clearAttempts(keys, pool);
       const token = randomToken();
       const csrfSecret = randomToken();
+      const remember = input.remember !== false;
+      const ttlSeconds = remember ? sessionTtlSeconds : 24 * 60 * 60;
       const sessionId = await createSession({
         userId: user.id,
         tokenHash: hashToken(token),
         csrfSecret,
-        expiresAt: new Date(Date.now() + sessionTtlSeconds * 1000),
+        expiresAt: new Date(Date.now() + ttlSeconds * 1000),
         ip: input.ip,
         userAgent: input.userAgent,
       }, pool);
       const { passwordHash: _hash, ...safe } = user;
-      return { context: { sessionId, user: safe, csrfSecret }, token };
+      return { context: { sessionId, user: safe, csrfSecret }, token, remember };
     },
 
     async logout(token) {
