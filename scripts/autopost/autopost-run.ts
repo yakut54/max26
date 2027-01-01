@@ -142,7 +142,7 @@ export function createAutopost(page:Page,state:State,account:string,
           prepare:async()=>{
             stage = "Подготовка черновика";
             if(!await editorIsClear(context,config.target.id)) throw Error(unmatchedDraft);
-            const ready=await prepareAuto(target,config,post,entryId!);
+            const ready=await prepareAuto(target,config,post,entryId!,entries);
             const latest=await catalog();
             const at=Date.now();
             const allowed=autoTiming(config,progress,at,dual.nextAt);

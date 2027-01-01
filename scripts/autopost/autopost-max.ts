@@ -1,8 +1,9 @@
+import { listingRepeatCheck } from "./listing-repeat.ts";
 import { scheduledMaterial } from "./paid-material.ts";
 import { type BrowserContext, type Page } from "playwright";
 import { readMessages, getImages } from "../max/max-messages.ts";
 import { prepareMessage, confirmMessage, editorText, readDraft, changedDraft } from "../max/max-editor.ts";
-import { fingerprint, tripDeadline, type Message, type Trip } from "../passenger/passenger.ts";
+import { tripDeadline, type Message, type Trip } from "../passenger/passenger.ts";
 import { alternatives, dayStart, type Autopost, type PostKind, type ScheduledPost } from "./autopost-model.ts";
 import { pictures, saveReview, type StoredEntry } from "./autopost-store.ts";
 import { photoDigest } from "./review.ts";
@@ -118,14 +119,13 @@ export async function prepareAuto(
   config: Autopost,
   material: Material,
   id:number,
+  entries:StoredEntry[],
 ) {
   const before = await readMessages(page, "channel", 25);
-  if (
-    material.trip &&
-    before.some((m) => m.at !== undefined && dayStart(m.at) === dayStart(Date.now()) &&
-      fingerprint(m.text) === material.trip?.fingerprint)
-  )
-    throw Error("В канале уже есть это объявление.");
+  if (material.trip) {
+    const duplicate = listingRepeatCheck(entries,before,Date.now())(material.trip);
+    if (duplicate) throw Error(duplicate);
+  }
   const previous = new Set(before.map((m) => m.key));
   const send = await prepareMessage(
     page,

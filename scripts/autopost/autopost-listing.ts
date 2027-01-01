@@ -1,11 +1,12 @@
+import { listingRepeatCheck } from "./listing-repeat.ts";
 import { listingPages, inListingWindow } from "./listing-history.ts";
 import { type BrowserContext, type Page } from "playwright";
 import { sourceTab } from "../max/max-tabs.ts";
 import { readMessages, getImages } from "../max/max-messages.ts";
 import { openChat } from "../max/max-tabs.ts";
 import { editorText, readDraft } from "../max/max-editor.ts";
-import { fingerprint, formatListing, isRepeat } from "../passenger/passenger.ts";
-import { parseListing, publishableListing } from "../passenger/listing.ts";
+import { formatListing } from "../passenger/passenger.ts";
+import { publishableListing } from "../passenger/listing.ts";
 import { dayStart, type AutoEntry, type Autopost, type Source } from "./autopost-model.ts";
 import { type StoredEntry } from "./autopost-store.ts";
 import { LoadingTimeout, waitForContent } from "../max/max-ready.ts";
@@ -43,23 +44,10 @@ export async function findListing(
   trace: boolean,
   checks?: string[],
 ) {
-  const known = entries
-    .filter((e) => e.state !== "cancelled" && e.trip)
-    .map((e) => e.trip!);
-  const seen = new Set(
-    entries
-      .filter((e) => e.kind === "listing" && e.state !== "cancelled" && dayStart(e.at) === dayStart(Date.now()))
-      .map((e) => fingerprint(e.content)),
-  );
   const target = await targetPage(context, config, account, true);
   const draft = (await readDraft(target)).trim();
   const recent = await readMessages(target, "channel", 25);
-  for (const message of recent) {
-    if (message.text && message.at !== undefined && dayStart(message.at) === dayStart(Date.now()))
-      seen.add(fingerprint(message.text));
-    const trip = parseListing(message, Date.now());
-    if (trip) known.push(trip);
-  }
+  const repeat = listingRepeatCheck(entries,recent,Date.now());
   for (const source of sourceOrder(config.sources, entries)) {
     const info = {
       scope: "auto" as const,
@@ -94,11 +82,9 @@ export async function findListing(
           }
           const trip = publishableListing(message, now, reject);
           if (!trip) continue;
-          if (
-            seen.has(trip.fingerprint) ||
-            known.some((previous) => isRepeat(trip, previous))
-          ) {
-            reject("Повтор");
+          const duplicate = repeat(trip);
+          if (duplicate) {
+            reject(duplicate);
             continue;
           }
           const media = await listingMedia(page, message.key, message.photoCount??0);
@@ -129,7 +115,7 @@ export async function findListing(
             kind: "listing" as const,
             source: "https://web.max.ru" + source.id,
             sourceUrl: originalMessageUrl(source.id, message.key),
-            fingerprint: trip.fingerprint,
+            fingerprint: trip.fingerprint + ":" + message.key,
             trip,
             message: { ...message, text, images: media.images },
             images,
