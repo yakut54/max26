@@ -1,4 +1,5 @@
-export const sessionCookieName = "__Host-max26_session";
+export const secureSessionCookieName = "__Host-max26_session";
+export const localSessionCookieName = "max26_session";
 export const sessionTtlSeconds = 7 * 24 * 60 * 60;
 
 export function parseCookies(header: string | string[] | undefined) {
@@ -19,22 +20,27 @@ export function parseCookies(header: string | string[] | undefined) {
   return result;
 }
 
-export function sessionTokenFromHeaders(headers: Record<string, string | string[] | undefined>) {
-  return parseCookies(headers.cookie)[sessionCookieName] ?? "";
-}
-
 function secureCookies(env: NodeJS.ProcessEnv = process.env) {
   return env.COOKIE_SECURE?.trim() !== "false";
+}
+
+function sessionCookieName(env: NodeJS.ProcessEnv = process.env) {
+  return secureCookies(env) ? secureSessionCookieName : localSessionCookieName;
+}
+
+export function sessionTokenFromHeaders(headers: Record<string, string | string[] | undefined>) {
+  const cookies = parseCookies(headers.cookie);
+  return cookies[secureSessionCookieName] ?? cookies[localSessionCookieName] ?? "";
 }
 
 export function sessionCookie(token: string, env: NodeJS.ProcessEnv = process.env, remember = true) {
   const secure = secureCookies(env) ? "; Secure" : "";
   const maxAge = remember ? "; Max-Age=" + sessionTtlSeconds : "";
-  return sessionCookieName + "=" + encodeURIComponent(token)
+  return sessionCookieName(env) + "=" + encodeURIComponent(token)
     + "; Path=/; HttpOnly; SameSite=Lax" + maxAge + secure;
 }
 
 export function clearSessionCookie(env: NodeJS.ProcessEnv = process.env) {
   const secure = secureCookies(env) ? "; Secure" : "";
-  return sessionCookieName + "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" + secure;
+  return sessionCookieName(env) + "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" + secure;
 }

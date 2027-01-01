@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readAvatarFile, saveAvatarFile, validateAvatarBytes, decodeAvatarDataUrl } from "../auth/avatar.ts";
-import { clearSessionCookie, parseCookies, sessionCookie, sessionCookieName } from "../auth/cookies.ts";
+import { clearSessionCookie, localSessionCookieName, parseCookies, secureSessionCookieName, sessionCookie, sessionTokenFromHeaders } from "../auth/cookies.ts";
 import { hashPassword, validatePassword, verifyPassword } from "../auth/password.ts";
 
 function png() {
@@ -38,15 +38,23 @@ test("passwords use argon2id, reject common passwords and verify safely", async 
 test("session cookies keep strict attributes and parse back", () => {
   const env = { COOKIE_SECURE: "true" } as NodeJS.ProcessEnv;
   const header = sessionCookie("abc", env);
-  assert.match(header, new RegExp("^" + sessionCookieName + "=abc;"));
+  assert.match(header, new RegExp("^" + secureSessionCookieName + "=abc;"));
   assert.match(header, /HttpOnly/);
   assert.match(header, /SameSite=Lax/);
   assert.match(header, /Path=\//);
   assert.match(header, /Secure/);
-  assert.deepEqual(parseCookies(sessionCookieName + "=a%2Bb; other=1"), {
-    [sessionCookieName]: "a+b", other: "1",
+  assert.deepEqual(parseCookies(secureSessionCookieName + "=a%2Bb; other=1"), {
+    [secureSessionCookieName]: "a+b", other: "1",
   });
   assert.match(clearSessionCookie(env), /Max-Age=0/);
+
+  const localEnv = { COOKIE_SECURE: "false" } as NodeJS.ProcessEnv;
+  const localHeader = sessionCookie("abc", localEnv);
+  assert.match(localHeader, new RegExp("^" + localSessionCookieName + "=abc;"));
+  assert.doesNotMatch(localHeader, /Secure/);
+  const noRemember = sessionCookie("abc", localEnv, false);
+  assert.doesNotMatch(noRemember, /Max-Age=/);
+  assert.equal(sessionTokenFromHeaders({ cookie: localSessionCookieName + "=tok" }), "tok");
 });
 
 test("avatar validation accepts only real PNG and JPEG images", async () => {
