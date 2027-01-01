@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 
-export const pages = ["Обзор", "Рассылки", "Автопостинг", "Чаты", "Журнал"] as const;
+export const pages = ["Обзор", "Рассылки", "Автопостинг", "Чаты", "Журнал", "Профиль"] as const;
 export type Page = (typeof pages)[number];
 const paths:Record<Page,string> = {
-  Обзор:"overview", Рассылки:"mailings", Автопостинг:"autopost", Чаты:"chats", Журнал:"journal",
+  Обзор:"overview", Рассылки:"mailings", Автопостинг:"autopost", Чаты:"chats", Журнал:"journal", Профиль:"profile",
 };
 type JournalFilters = {chatId?:string; campaign?:string; date?:number; number?:number};
 const positive = (value:string|null) => value && /^[1-9]\d{0,8}$/.test(value) ? Number(value) : 1;

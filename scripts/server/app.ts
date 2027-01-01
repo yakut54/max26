@@ -3,10 +3,14 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { bannerVersions, maxBanners } from "../admin/banners.ts";
+import { createAuth, type AuthApi } from "../auth/service.ts";
 import { createBrowserClient, type BrowserApi } from "./browser-client.ts";
 import { assetTypes, readAsset } from "./dashboard-assets.ts";
 import { validControlRequest } from "./config.ts";
 import { createFeed } from "./feed.ts";
+import { registerAuthRoutes } from "./auth-routes.ts";
+import { registerProfileRoutes } from "./profile-routes.ts";
+import { requireSession } from "./auth-guard.ts";
 
 const refSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const scopeSchema = z.string().regex(/^(all|[1-9]\d*)$/);
@@ -22,8 +26,14 @@ const readySchema = z.object({
 });
 const adminBodyLimit = maxBanners * 7 * 1024 * 1024 + 1024 * 1024;
 
-export function buildApp(options: { browser?: BrowserApi; startFeed?: boolean; logger?: boolean } = {}) {
+export function buildApp(options: {
+  browser?: BrowserApi;
+  auth?: AuthApi;
+  startFeed?: boolean;
+  logger?: boolean;
+} = {}) {
   const browser = options.browser ?? createBrowserClient();
+  const auth = options.auth ?? createAuth();
   const feed = createFeed(browser);
   const changing = { value: false };
   const app = Fastify({
@@ -51,8 +61,12 @@ export function buildApp(options: { browser?: BrowserApi; startFeed?: boolean; l
     return reply.code(result.status === "ready" ? 200 : 503).header("Cache-Control", "no-store").send(result);
   });
 
+  registerAuthRoutes(app, auth);
+  registerProfileRoutes(app, auth);
+
   app.post("/admin", { bodyLimit: adminBodyLimit }, async (request, reply) => {
     if (!validControlRequest(request.headers)) return reply.code(403).send();
+    if (!(await requireSession(auth, request, reply, true))) return;
     const parsed = operationSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: "Проверьте данные запроса." });
     try {
@@ -63,8 +77,9 @@ export function buildApp(options: { browser?: BrowserApi; startFeed?: boolean; l
     }
   });
 
-  async function pauseRoute(request: { headers: Record<string, string | string[] | undefined>; params: unknown }, reply: any, action: "pause" | "resume") {
+  async function pauseRoute(request: any, reply: any, action: "pause" | "resume") {
     if (!validControlRequest(request.headers)) return reply.code(403).send();
+    if (!(await requireSession(auth, request, reply, true))) return;
     const raw = (request.params as { scope?: string }).scope;
     const parsed = (raw === undefined ? z.object({}) : z.object({ scope: scopeSchema })).safeParse(raw === undefined ? {} : { scope: raw });
     if (!parsed.success) return reply.code(400).send();
@@ -92,7 +107,8 @@ export function buildApp(options: { browser?: BrowserApi; startFeed?: boolean; l
     app.post("/" + action + "/:scope", (request, reply) => pauseRoute(request, reply, action));
   }
 
-  app.get("/events", async (_request, reply) => {
+  app.get("/events", async (request, reply) => {
+    if (!(await requireSession(auth, request, reply))) return;
     reply.hijack();
     const raw = reply.raw;
     raw.writeHead(200, {
@@ -106,6 +122,7 @@ export function buildApp(options: { browser?: BrowserApi; startFeed?: boolean; l
   });
 
   app.get("/post/:ref", async (request, reply) => {
+    if (!(await requireSession(auth, request, reply))) return;
     const parsed = refSchema.safeParse((request.params as { ref?: string }).ref);
     if (!parsed.success) return reply.code(404).send();
     const ref = parsed.data;
@@ -125,6 +142,7 @@ export function buildApp(options: { browser?: BrowserApi; startFeed?: boolean; l
   });
 
   app.get("/banner/:version", async (request, reply) => {
+    if (!(await requireSession(auth, request, reply))) return;
     const version = (request.params as { version?: string }).version ?? "";
     if (version === "1" || version === "2") {
       if (feed.state.latest?.config) return reply.code(404).send();
@@ -151,11 +169,15 @@ export function buildApp(options: { browser?: BrowserApi; startFeed?: boolean; l
     return reply.code(200).header("Content-Type", type).send(body);
   }
 
-  app.get("/", async (_request, reply) => {
+  async function serveIndex(_request: unknown, reply: any) {
     const body = await readAsset("index.html");
     if (!body) return reply.code(503).type("text/plain").send("Web build not found. Run: npm run build:web");
     return reply.code(200).header("Content-Type", assetTypes[".html"]!).header("Cache-Control", "no-store").send(body);
-  });
+  }
+  app.get("/", serveIndex);
+  for (const path of ["/login", "/register", "/forgot-password", "/reset-password", "/confirm-email"]) {
+    app.get(path, serveIndex);
+  }
 
   app.get("/assets/:name", async (request, reply) => {
     const name = (request.params as { name?: string }).name ?? "";

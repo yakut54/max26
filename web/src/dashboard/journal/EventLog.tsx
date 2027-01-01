@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Badge, Banner, Button, DateTimePicker, Input, Pagination, Select } from "../../ui/index.ts";
+import { apiFetch } from "../../auth/api.ts";
 import { stamp } from "../../lib/format.ts";
 import { levelLabels, logPageSize, scopeLabels, type LogFilter, type LogPage } from "../../../../scripts/events/event-model.ts";
 import type { Report } from "../shared/report.ts";
@@ -24,8 +25,8 @@ export function EventLog({report,online}:{report:Report;online:boolean}){
     let timer:ReturnType<typeof setTimeout>;
     const read=async()=>{
       try{
-        const response=await fetch("/admin",{
-          method:"POST",headers:{"Content-Type":"application/json","X-Max26-Control":"1"},
+        const response=await apiFetch("/admin",{
+          method:"POST",headers:{"Content-Type":"application/json"},
           body:JSON.stringify({action:"eventLog",filter}),
           signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)]),
         });

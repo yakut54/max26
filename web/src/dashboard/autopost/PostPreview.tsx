@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { kindLabels, originalPostUrl, type AutoEntry, type PostPreview as Preview } from "../../../../scripts/autopost/autopost-model.ts";
+import { apiFetch } from "../../auth/api.ts";
 import { Button, Icon, Link, PreviewImage, Spinner } from "../../ui/index.ts";
 import { layered, useAnchoredPopover } from "../../ui/popover.ts";
 import styles from "./PostPreview.module.css";
@@ -13,8 +14,8 @@ type PreviewProps = {label:string;cache:PreviewCache} &
 export async function loadPreview(url?:string,entry?:AutoEntry):Promise<Preview>{
   if(entry && !entry.photoCount) return {text:entry.content,thumbnails:[]};
   const request=entry ? {action:"autopostEntryPreview",entryId:entry.id} : {action:"autopostLinkPreview",url};
-  const response=await fetch("/admin",{
-    method:"POST",headers:{"Content-Type":"application/json","X-Max26-Control":"1"},
+  const response=await apiFetch("/admin",{
+    method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify(request),
     signal:AbortSignal.timeout(45000),
   });

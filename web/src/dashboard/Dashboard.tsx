@@ -13,6 +13,8 @@ import { Overview } from "./overview/Overview.tsx";
 import { ChatMonitor } from "./chats/ChatMonitor.tsx";
 import { JournalPage } from "./journal/JournalPage.tsx";
 import { MailingReview } from "./mailings/MailingReview.tsx";
+import { ProfilePanel } from "../auth/ProfilePanel.tsx";
+import type { AuthUser } from "../auth/api.ts";
 
 export type PageProps = ReturnType<typeof useDashboardNavigation> & {
   report:Report;
@@ -22,7 +24,11 @@ export type PageProps = ReturnType<typeof useDashboardNavigation> & {
   showAuto:boolean;
 };
 
-export function Dashboard() {
+export function Dashboard({ user, onUserChange, onLogout }: {
+  user?: AuthUser;
+  onUserChange?: (user: AuthUser) => void;
+  onLogout?: () => void;
+}) {
   const feed = useReport();
   const now = useNow();
   const { report } = feed;
@@ -67,13 +73,16 @@ export function Dashboard() {
             </Button>
           ))}
         </nav>
-        <StatusPill tone={online ? "success" : "warning"}>
-          {online
-            ? "На связи"
-            : feed.lost
-              ? "Переподключение"
-              : "Ожидание Docker"}
-        </StatusPill>
+        <div className={styles.account}>
+          <StatusPill tone={online ? "success" : "warning"}>
+            {online
+              ? "На связи"
+              : feed.lost
+                ? "Переподключение"
+                : "Ожидание Docker"}
+          </StatusPill>
+          {onLogout && <Button variant="ghost" size="sm" onClick={onLogout}>Выйти</Button>}
+        </div>
       </header>
       <div className={styles.title}>
         <Heading level={1}>{page}</Heading>
@@ -128,6 +137,10 @@ export function Dashboard() {
           )}
           {page === "Чаты" && !manage && <ChatMonitor {...props} report={report}/>}
           {page === "Журнал" && <JournalPage {...props} report={report}/>}
+          {page === "Профиль" && user && onUserChange && (
+            <ProfilePanel user={user} onUserChange={onUserChange} />
+          )}
+          {page === "Профиль" && !user && <p>Профиль доступен после входа.</p>}
         </>
       )}
     </main>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { apiFetch } from "../../auth/api.ts";
 import { deriveControl, publicationNotice, type Action } from "./control.ts";
 import type { FeedEvent, Report } from "./report.ts";
 import { useToast } from "../../ui/feedback/Toast.tsx";
@@ -63,13 +64,9 @@ export function useControl(data: Report | null, campaign: number | "all" = 1) {
     async (action: Action) => {
       setRequested(action);
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           "/" + action + (campaign === 1 ? "" : "/" + campaign),
-          {
-            method: "POST",
-            headers: { "X-Max26-Control": "1" },
-            signal: AbortSignal.timeout(12000),
-          },
+          { method: "POST", signal: AbortSignal.timeout(12000) },
         );
         if (!response.ok) throw Error("Rejected");
       } catch {

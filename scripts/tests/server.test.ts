@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildApp } from "../server/app.ts";
+import type { AuthApi } from "../auth/service.ts";
 import type { BrowserApi } from "../server/browser-client.ts";
 import { allowedOrigins, trustedProxies, validControlRequest } from "../server/config.ts";
 
@@ -17,10 +18,30 @@ function fakeBrowser(overrides: Partial<BrowserApi> = {}): BrowserApi {
   };
 }
 
+function fakeAuth(): AuthApi {
+  const user = {
+    id: "00000000-0000-0000-0000-000000000001",
+    email: "owner@example.test",
+    login: "owner",
+    workspace: "max26-Y",
+    timezone: "Asia/Novosibirsk",
+    maxLink: null,
+    avatarPath: null,
+    confirmed: true,
+    createdAt: new Date(0).toISOString(),
+  };
+  return {
+    resolveSession: async (token: string) => token === "test-session"
+      ? { sessionId: "session", user, csrfSecret: "csrf" } : null,
+  } as unknown as AuthApi;
+}
+
+const sessionHeaders = { cookie: "__Host-max26_session=test-session", "x-csrf-token": "csrf" };
+
 test("versioned banners reuse the browser cache only while the campaign owns them", async () => {
   const version = "a".repeat(64);
   let calls = 0;
-  const { app, feed } = buildApp({ startFeed: false, logger: false, browser: fakeBrowser({
+  const { app, feed } = buildApp({ auth: fakeAuth(), startFeed: false, logger: false, browser: fakeBrowser({
     bannerImage: async () => {
       calls++;
       return { bytes: Buffer.from("banner"), type: "image/png" };
@@ -30,11 +51,12 @@ test("versioned banners reuse the browser cache only while the campaign owns the
   try {
     const config = { campaigns: [{ version }] };
     feed.state.latest = { config } as NonNullable<typeof feed.state.latest>;
-    const first = await app.inject({ url });
+    assert.equal((await app.inject({ url })).statusCode, 401);
+    const first = await app.inject({ url, headers: sessionHeaders });
     assert.equal(first.statusCode, 200);
     assert.match(String(first.headers["cache-control"]), /private/);
     assert.equal(first.headers.etag, '"' + version + '"');
-    const headers = { "if-none-match": String(first.headers.etag) };
+    const headers = { ...sessionHeaders, "if-none-match": String(first.headers.etag) };
     const second = await app.inject({ url, headers });
     assert.equal(second.statusCode, 304);
     assert.equal(second.body, "");
@@ -47,7 +69,7 @@ test("versioned banners reuse the browser cache only while the campaign owns the
 });
 
 test("health and ready routes report process, database and worker state", async () => {
-  const { app } = buildApp({ browser: fakeBrowser(), startFeed: false, logger: false });
+  const { app } = buildApp({ auth: fakeAuth(), browser: fakeBrowser(), startFeed: false, logger: false });
   try {
     const health = await app.inject({ method: "GET", url: "/health" });
     assert.equal(health.statusCode, 200);
@@ -58,6 +80,7 @@ test("health and ready routes report process, database and worker state", async 
     assert.deepEqual(ready.json(), { status: "ready", database: true, worker: true });
 
     const { app: down } = buildApp({
+      auth: fakeAuth(),
       browser: fakeBrowser({ health: async () => ({ database: true, worker: false }) }),
       startFeed: false,
       logger: false,
@@ -77,6 +100,7 @@ test("health and ready routes report process, database and worker state", async 
 test("admin and control routes check origin, control header and zod body", async () => {
   const calls: unknown[] = [];
   const { app } = buildApp({
+    auth: fakeAuth(),
     browser: fakeBrowser({
       applyAdmin: async (body) => { calls.push(body); return { status: 200, body: JSON.stringify({ ok: true }) }; },
     }),
@@ -84,27 +108,34 @@ test("admin and control routes check origin, control header and zod body", async
     logger: false,
   });
   try {
+    const control = { origin: "http://127.0.0.1:8787", "x-max26-control": "1" };
     const noHeader = await app.inject({
       method: "POST", url: "/admin", payload: { action: "chat", revision: 1 },
-      headers: { origin: "http://127.0.0.1:8787" },
+      headers: { origin: "http://127.0.0.1:8787", ...sessionHeaders },
     });
     assert.equal(noHeader.statusCode, 403);
 
+    const noSession = await app.inject({
+      method: "POST", url: "/admin", payload: { action: "chat", revision: 1 },
+      headers: control,
+    });
+    assert.equal(noSession.statusCode, 401);
+
     const badOrigin = await app.inject({
       method: "POST", url: "/admin", payload: { action: "chat", revision: 1 },
-      headers: { origin: "https://evil.example", "x-max26-control": "1" },
+      headers: { origin: "https://evil.example", "x-max26-control": "1", ...sessionHeaders },
     });
     assert.equal(badOrigin.statusCode, 403);
 
     const badBody = await app.inject({
       method: "POST", url: "/admin", payload: { action: "chat" },
-      headers: { origin: "http://127.0.0.1:8787", "x-max26-control": "1" },
+      headers: { ...control, ...sessionHeaders },
     });
     assert.equal(badBody.statusCode, 400);
 
     const ok = await app.inject({
       method: "POST", url: "/admin", payload: { action: "chat", revision: 2 },
-      headers: { origin: "http://127.0.0.1:8787", "x-max26-control": "1" },
+      headers: { ...control, ...sessionHeaders },
     });
     assert.equal(ok.statusCode, 200);
     assert.deepEqual(ok.json(), { ok: true });
@@ -112,7 +143,7 @@ test("admin and control routes check origin, control header and zod body", async
 
     const badScope = await app.inject({
       method: "POST", url: "/pause/zero",
-      headers: { origin: "http://127.0.0.1:8787", "x-max26-control": "1" },
+      headers: { ...control, ...sessionHeaders },
     });
     assert.equal(badScope.statusCode, 400);
   } finally {

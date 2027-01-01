@@ -5,6 +5,8 @@
 .input{flex:1;min-width:0;height:100%;padding:0;border:0;background:none;font:inherit;font-size:14.5px;color:var(--color-text);outline:none}
 .input::placeholder{color:var(--color-text-faint)}
 .input::-webkit-search-cancel-button{-webkit-appearance:none}
+.trailing{display:inline-flex;align-items:center;flex:none}
+.hint{margin:4px 0 0;font-size:12.5px;line-height:1.35;color:var(--color-text-muted)}
 .clear{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--color-text-muted);cursor:pointer}
 .clear:hover{background:var(--color-neutral-soft);color:var(--color-text)}
 .clear:focus-visible{outline:none;box-shadow:var(--ring)}

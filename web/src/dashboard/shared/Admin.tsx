@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { type Catalog } from "../../../../scripts/admin/admin-model.ts";
+import { apiFetch } from "../../auth/api.ts";
 import styles from "./Admin.module.css";
 import { useToast } from "../../ui/feedback/Toast.tsx";
 
@@ -20,9 +21,9 @@ export function useAdmin(config: Catalog) {
     const checking = action === "autopostCheck" || action === "verify" || action === "autopostStart";
     const dismiss = notify(checking ? "Проверяем в MAX…" : "Выполняем команду…", "info", 0);
     try {
-      const response = await fetch("/admin", {
+      const response = await apiFetch("/admin", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Max26-Control": "1" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ revision: revision.current, action, ...values }),
         signal: AbortSignal.timeout(65000),
       });

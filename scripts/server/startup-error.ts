@@ -4,6 +4,10 @@ export async function handleStartupError(error: NodeJS.ErrnoException, address: 
     const timer = setTimeout(() => controller.abort(), 3000);
     try {
       const response = await fetch(address + "/events", { signal: controller.signal });
+      if (response.status === 401) {
+        console.log("Панель уже запущена. Обновите страницу " + address);
+        return;
+      }
       if (response.ok && response.headers.get("content-type")?.startsWith("text/event-stream")) {
         const reader = response.body!.getReader();
         const decoder = new TextDecoder();

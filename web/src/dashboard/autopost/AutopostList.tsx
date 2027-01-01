@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { PostPreview, type PreviewCache } from "./PostPreview.tsx";
 import { Button, Checkbox, Disclosure, Icon, Link, Pagination, Row, Stack, Switch, Textarea, useToast } from "../../ui/index.ts";
+import { apiFetch } from "../../auth/api.ts";
 import { clock } from "../../lib/format.ts";
 import { slicePage } from "../../lib/pagination.ts";
 import styles from "./Autopost.module.css";
@@ -53,7 +54,7 @@ export function AutopostList({title,type,entries,revision,onChange,onSearchChang
           dismiss = notify("Проверяем в MAX · "+(results.length+1)+" из "+urls.length, "info", 0);
         }
         if(others.some(item=>item.url===url)||results.some(item=>item.url===url)) throw Error("Ссылка уже есть в списке.");
-        const response=await fetch("/admin",{method:"POST",headers:{"Content-Type":"application/json","X-Max26-Control":"1"},
+        const response=await apiFetch("/admin",{method:"POST",headers:{"Content-Type":"application/json"},
           body:JSON.stringify({action:source?"autopostInspectSource":"autopostInspectLink",revision,url}),signal:AbortSignal.timeout(65000)});
         if(!response.ok) throw Error("Не удалось проверить ссылку в MAX.");
         const data=await response.json();

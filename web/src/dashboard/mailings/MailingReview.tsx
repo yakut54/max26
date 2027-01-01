@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button, ConfirmDialog, Link, Row, Stack, useToast } from "../../ui/index.ts";
 import type { ReviewRequest } from "../../../../scripts/admin/admin-model.ts";
+import { apiFetch } from "../../auth/api.ts";
 import { stamp } from "../../lib/format.ts";
 import type { Report } from "../shared/report.ts";
 import styles from "../Dashboard.module.css";
@@ -14,8 +15,8 @@ export function MailingReview({report,online,pending}:{report:Report;online:bool
   async function review(request:ReviewRequest) {
     setBusy(request.chatId);
     try {
-      const response=await fetch("/admin",{
-        method:"POST",headers:{"Content-Type":"application/json","X-Max26-Control":"1"},
+      const response=await apiFetch("/admin",{
+        method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({action:"mailingReview",review:request}),signal:AbortSignal.timeout(15000),
       });
       const result=await response.json();
