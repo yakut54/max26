@@ -1,3 +1,5 @@
+export { Avatar } from "./display/Avatar.tsx";
+export type { AvatarProps, AvatarSize } from "./display/Avatar.tsx";
 export { Badge } from "./display/Badge.tsx";
 export type { BadgeProps, BadgeVariant } from "./display/Badge.tsx";
 export { Banner } from "./feedback/Banner.tsx";

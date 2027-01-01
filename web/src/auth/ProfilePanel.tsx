@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { Button, FilePicker, FormMessage, Input, Select } from "../ui/index.ts";
+import { Avatar, Button, FilePicker, FormMessage, Input, Select } from "../ui/index.ts";
 import { apiFetch, errorMessage, type AuthUser } from "./api.ts";
 import { cropAvatarToDataUrl } from "./avatar-crop.ts";
 import { timezoneOptions } from "./timezone.ts";
@@ -93,11 +93,14 @@ export function ProfilePanel({ user, onUserChange }: {
       <h2>Фото профиля</h2>
       <p className={styles.text}>PNG или JPEG до 2 МБ. Фото обрезается по центру до квадрата.</p>
       <div className={styles.avatarRow}>
-        {avatarData
-          ? <img className={styles.avatar} src={avatarData} alt="Предпросмотр фото" />
-          : user.avatarPath
-            ? <img className={styles.avatar} src={"/api/profile/avatar?v=" + encodeURIComponent(user.avatarPath)} alt="Фото профиля" />
-            : <span className={styles.placeholder} aria-hidden="true">{user.login.slice(0, 1).toUpperCase()}</span>}
+        <Avatar
+          size="lg"
+          name={user.login}
+          src={avatarData || (user.avatarPath
+            ? "/api/profile/avatar?v=" + encodeURIComponent(user.avatarPath)
+            : null)}
+          alt={avatarData ? "Предпросмотр фото" : "Фото профиля"}
+        />
         <div className={styles.actions}>
           <FilePicker label="Выберите фото" accept="image/png,image/jpeg" maxBytes={2 * 1024 * 1024}
             onChange={(file) => { void chooseAvatar(file); }} />

@@ -1,4 +1,4 @@
-import { Button, Heading, StatusPill } from "../ui/index.ts";
+import { Avatar, Button, Heading, StatusPill } from "../ui/index.ts";
 import { useNow } from "../lib/hooks.ts";
 import { needsReview } from "./shared/control.ts";
 import { useControl, useReport } from "./shared/hooks.ts";
@@ -56,9 +56,21 @@ export function Dashboard({ user, onUserChange, onLogout }: {
   return (
     <main className={styles.main}>
       <header className={styles.header}>
-        <strong>
-          max26 <span>MAX · Y</span>
-        </strong>
+        <div className={styles.brand}>
+          <strong>max26</strong>
+          {user && (
+            <span className={styles.user} title={user.email}>
+              <Avatar
+                size="sm"
+                name={user.login}
+                src={user.avatarPath
+                  ? "/api/profile/avatar?v=" + encodeURIComponent(user.avatarPath)
+                  : null}
+              />
+              <span className={styles.userName}>{user.login}</span>
+            </span>
+          )}
+        </div>
         <nav aria-label="Разделы">
           {pages.map((name) => (
             <Button
