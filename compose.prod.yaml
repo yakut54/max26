@@ -24,6 +24,7 @@ services:
     build:
       context: .
       target: app
+    image: max26-app:local
     container_name: max26-app
     restart: unless-stopped
     init: true
@@ -33,7 +34,7 @@ services:
       TZ: Asia/Novosibirsk
       APP_URL: https://max26.exali54.ru
       COOKIE_SECURE: "true"
-      TRUST_PROXY: 172.18.0.5
+      TRUST_PROXY: ${TRUST_PROXY:-172.18.0.4}
       HOST: 0.0.0.0
       PORT: 8787
       LOG_LEVEL: info
@@ -45,6 +46,8 @@ services:
       SMTP_TLS: ${SMTP_TLS:-starttls}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      DKIM_SELECTOR: ${DKIM_SELECTOR:-}
+      DKIM_PRIVATE_KEY_BASE64: ${DKIM_PRIVATE_KEY_BASE64:-}
       MAIL_FROM: ${MAIL_FROM:-noreply@max26.exali54.ru}
       JOBS_INTERVAL_MS: ${JOBS_INTERVAL_MS:-5000}
       UPLOAD_DIR: /data/uploads
@@ -70,6 +73,7 @@ services:
     build:
       context: .
       target: app
+    image: max26-app:local
     restart: unless-stopped
     command: ["node", "scripts/jobs.ts"]
     environment:
@@ -82,6 +86,8 @@ services:
       SMTP_TLS: ${SMTP_TLS:-starttls}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      DKIM_SELECTOR: ${DKIM_SELECTOR:-}
+      DKIM_PRIVATE_KEY_BASE64: ${DKIM_PRIVATE_KEY_BASE64:-}
       MAIL_FROM: ${MAIL_FROM:-noreply@max26.exali54.ru}
       JOBS_INTERVAL_MS: ${JOBS_INTERVAL_MS:-5000}
     depends_on:
@@ -96,6 +102,7 @@ services:
     build:
       context: .
       target: app
+    image: max26-app:local
     restart: unless-stopped
     command: ["node", "scripts/monitor.ts"]
     environment:
@@ -106,6 +113,8 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       MAX26_PROFILE_DIR: /app/monitor-state
+    volumes:
+      - monitor_state:/app/monitor-state
     depends_on:
       db:
         condition: service_healthy
@@ -118,6 +127,7 @@ services:
     build:
       context: .
       target: browser
+    image: max26-browser:local
     restart: unless-stopped
     init: true
     stop_grace_period: 30s
