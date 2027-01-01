@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Badge, Banner, Button, DateTimePicker, Input, Pagination, Select } from "../../ui/index.ts";
+import { Badge, Banner, Button, DateTimePicker, Input, Link, Pagination, Select } from "../../ui/index.ts";
 import { apiFetch } from "../../auth/api.ts";
 import { stamp } from "../../lib/format.ts";
 import { levelLabels, logPageSize, scopeLabels, type LogFilter, type LogPage } from "../../../../scripts/events/event-model.ts";
@@ -72,7 +72,11 @@ export function EventLog({report,online}:{report:Report;online:boolean}){
           </div>
           <div className={styles.context}>
             <b>{row.campaign?"Рассылка "+row.campaign:scopeLabels[row.scope]}</b>
-            <span>{row.chatName||row.chatId}</span>
+            {row.scope==="auto" && row.stage==="Поиск объявления" && /^\/-\d+$/.test(row.chatId??"")
+              ? <Link href={"https://web.max.ru"+row.chatId} target="_blank" rel="noreferrer">
+                  {row.chatName||row.chatId}
+                </Link>
+              : <span>{row.chatName||row.chatId}</span>}
           </div>
           <div className={styles.message}>
             <small>{row.stage}</small>

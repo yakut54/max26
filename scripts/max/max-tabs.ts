@@ -4,13 +4,18 @@ export const sourceTab = "max26-listings-source";
 export const chatTab = (id: string) => "max26-listings-" + id.slice(1);
 
 export async function emptyEditor(page: Page, name: string, path: string) {
-  return page.evaluate(({name,path})=>{
+  return page.evaluate(({name,path,sourceTab})=>{
     if (window.name!==name || location.pathname!==path) return false;
     if (document.querySelector('[aria-label="Delete attachment"],[role="dialog"],[aria-busy="true"]')) return false;
     const box = document.querySelector('main [role="textbox"]');
-    if (!box) return path==="/" && !!document.querySelector("aside");
+    if (!box) {
+      if (path==="/") return !!document.querySelector("aside");
+      // A read-only source can have no composer. Never apply this exception to a destination.
+      return name===sourceTab && /^\/-\d+$/.test(path) &&
+        !!document.querySelector('main button[aria-label^="Open "][aria-label$=" profile"]');
+    }
     return !box.textContent?.trim() && !box.querySelector("img,[data-lexical-emoji]");
-  },{name,path});
+  },{name,path,sourceTab});
 }
 
 export async function servicePage(context: BrowserContext, name: string, account?: string, preferred?: string) {

@@ -1,6 +1,6 @@
 import { listingRepeatCheck } from "./listing-repeat.ts";
 import { listingPages, inListingWindow } from "./listing-history.ts";
-import { type BrowserContext, type Page } from "playwright";
+import { errors, type BrowserContext, type Page } from "playwright";
 import { sourceTab } from "../max/max-tabs.ts";
 import { readMessages, getImages } from "../max/max-messages.ts";
 import { openChat } from "../max/max-tabs.ts";
@@ -8,7 +8,7 @@ import { editorText, readDraft } from "../max/max-editor.ts";
 import { translateListing } from "../passenger/translate-listing.ts";
 import { dayStart, type AutoEntry, type Autopost, type Source } from "./autopost-model.ts";
 import { type StoredEntry } from "./autopost-store.ts";
-import { LoadingTimeout, waitForContent } from "../max/max-ready.ts";
+import { LoadingTimeout, SourceUnavailable, waitForContent } from "../max/max-ready.ts";
 import { loadListingMedia, type MessageMedia } from "../max/message-media.ts";
 import { originalMessageUrl } from "../max/post-ref.ts";
 import { logEvent } from "../events/event-store.ts";
@@ -35,19 +35,23 @@ export function sourceOrder(sources: Source[], entries: AutoEntry[]) {
   return [...sources.slice(start), ...sources.slice(0, start)].filter(source => !source.paused);
 }
 
+export type SearchReport = { checks: string[]; unavailable: number; position?: string };
+
 export async function findListing(
   context: BrowserContext,
   config: Autopost,
   entries: StoredEntry[],
   account: string,
   trace: boolean,
-  checks?: string[],
+  report: SearchReport = { checks: [], unavailable: 0 },
 ) {
+  const { checks } = report;
   const target = await targetPage(context, config, account, true);
   const draft = (await readDraft(target)).trim();
   const recent = await readMessages(target, "channel", 25);
   const repeat = listingRepeatCheck(entries,recent,Date.now());
-  for (const source of sourceOrder(config.sources, entries)) {
+  const sources = sourceOrder(config.sources, entries);
+  for (const [index, source] of sources.entries()) {
     const info = {
       scope: "auto" as const,
       chatId: source.id,
@@ -60,9 +64,16 @@ export async function findListing(
     let checked = 0;
     let selected = false;
     let failure: string | undefined;
+    let skipped = false;
+    let stage = "Открытие чата и проверка названия";
+    let opened: Page | undefined;
     try {
-      const page = await openChat(context, source, account, false, sourceTab);
-      await waitForContent(page.getByRole("main"), "source");
+      const page = await openChat(context, source, account, true, sourceTab);
+      opened = page;
+      stage = "Загрузка истории";
+      await waitForContent(page.getByRole("main"), "listing");
+      if (new URL(page.url()).pathname !== source.id) throw Error("MAX сменил чат во время поиска.");
+      stage = "Чтение сообщений";
       for await (const messages of listingPages(page)) {
         for (const message of messages) {
           checked++;
@@ -110,7 +121,7 @@ export async function findListing(
           });
           if (!images) continue;
           if (trip.originalText) {
-            checks?.push("Объявление переведено с тувинского на русский");
+            checks.push("Объявление переведено с тувинского на русский");
             if (trace) await logEvent({ ...info, level: "info", stage: "Перевод объявления",
               message: "Переведено с тувинского на русский", detail: originalMessageUrl(source.id, message.key) });
           }
@@ -127,19 +138,32 @@ export async function findListing(
         }
       }
     } catch (error) {
-      failure = errorLabel(error);
-      throw error;
+      skipped = error instanceof SourceUnavailable || error instanceof LoadingTimeout || error instanceof errors.TimeoutError;
+      failure = error instanceof SourceUnavailable ? error.message : errorLabel(error);
+      if (!skipped) throw error;
+      report.unavailable++;
+      if (opened && !opened.isClosed()) {
+        const main = opened.getByRole("main");
+        const rows = await main.locator("[data-window-chat-key]").count().catch(() => undefined);
+        if (rows !== undefined) stage += " · Строк истории в MAX " + rows;
+      }
     } finally {
+      const next = sources[index + 1];
       const detail = [
+        "Источник " + (index + 1) + " из " + sources.length,
+        ...(report.position ? [report.position] : []),
+        ...(failure ? [stage] : []),
         "Проверено " + checked,
         ...Array.from(rejected, ([key, value]) => key + " — " + value),
+        ...(!selected && (!failure || skipped) && next ? ["Следующий чат · " + next.name] : []),
       ].join(" · ");
-      const message = failure ?? (selected ? "Выбрано объявление" : "Подходящего объявления нет");
-      checks?.push(source.name + " · " + message + " · " + detail);
+      const message = skipped ? "Источник пропущен · " + failure :
+        failure ?? (selected ? "Выбрано объявление" : "Подходящего объявления нет");
+      checks.push(source.name + " · " + message + " · " + detail);
       if (trace)
         await logEvent({
           ...info,
-          level: failure ? "error" : "info",
+          level: skipped ? "warning" : failure ? "error" : "info",
           message,
           detail,
         });

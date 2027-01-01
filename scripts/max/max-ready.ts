@@ -3,8 +3,10 @@ import { LoadingTimeout, waitForDom } from "./dom-events.ts";
 
 export { LoadingTimeout };
 
-export async function waitForContent(root:Locator,mode:"chat"|"profile"|"pin"|"source",expectedPin=false,previousPin?:string){
-  return waitForDom(root,()=>root.evaluate((element,{mode,expectedPin,previousPin})=>{
+export class SourceUnavailable extends Error {}
+
+export async function waitForContent(root:Locator,mode:"chat"|"profile"|"pin"|"source"|"listing",expectedPin=false,previousPin?:string){
+  const result = await waitForDom(root,()=>root.evaluate((element,{mode,expectedPin,previousPin})=>{
     const visible=(node:Element)=>node.getClientRects().length>0;
     const loading=element.querySelectorAll('[aria-busy="true"],[role="progressbar"],.spinner,.skeleton,.loader');
     if(element.matches('[aria-busy="true"]') || Array.from(loading).some(node=>{
@@ -22,7 +24,12 @@ export async function waitForContent(root:Locator,mode:"chat"|"profile"|"pin"|"s
     const rows=element.querySelectorAll("[data-window-chat-key]");
     const editor=element.querySelector('[role="textbox"]');
     const pin=element.querySelector(".pinbar");
-    if(!rows.length || mode!=="source" && (!editor||!visible(editor)) || expectedPin&&!pin) return;
+    if(mode==="listing" && !rows.length && !editor &&
+      Array.from(element.querySelectorAll("button")).some(button=>visible(button) &&
+        /^(Leave and report|Выйти и пожаловаться)$/iu.test(button.innerText.trim() || button.getAttribute("aria-label") || "")))
+      return {unavailable:true};
+    if(mode==="listing" && !element.querySelector("[data-window-chat-key] [data-bubbles-variant]")) return;
+    if(!rows.length || mode!=="source" && mode!=="listing" && (!editor||!visible(editor)) || expectedPin&&!pin) return;
     return {
       path:location.pathname,
       first:rows[0].getAttribute("data-window-chat-key"),
@@ -33,6 +40,8 @@ export async function waitForContent(root:Locator,mode:"chat"|"profile"|"pin"|"s
       attachments:element.querySelectorAll('[aria-label="Delete attachment"]').length
     };
   },{mode,expectedPin,previousPin}),{quiet:mode==="pin"?350:800,timeout:10000});
+  if("unavailable" in result) throw new SourceUnavailable("MAX показывает «Выйти и пожаловаться». История и поле ввода недоступны");
+  return result;
 }
 
 export async function waitForChat(page:Page,id:string,expectedPin=false){

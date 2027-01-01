@@ -16,7 +16,6 @@ import { chooseMaterial, prepareAuto } from "./autopost-max.ts";
 import { deliver } from "./delivery.ts";
 import { reviewPost } from "./review.ts";
 import { pauseRequested } from "../pause.ts";
-
 export function createAutopost(page:Page,state:State,account:string,
   save:(state:State)=>Promise<void>,check:(page:Page)=>Promise<void>){
   let revision=-1;
@@ -89,14 +88,12 @@ export function createAutopost(page:Page,state:State,account:string,
         return false;
       }
       const fixed=timing.kind==="greeting" || timing.kind==="banner" || timing.kind==="scheduled";
-      const checks:string[]=[];
       const attempt: AutoAttempt = {at:Date.now(),slot:fixed?null:progress.slot,kind:timing.kind,
-        plannedKind:timing.kind,cycleSize:config.cycle.length,checks,result:"skipped"};
+        plannedKind:timing.kind,cycleSize:config.cycle.length,checks:[],result:"skipped"};
       let stage = "Проверка доступа к MAX";
-      let entryId:number|undefined;
-      let errorReason:string|undefined;
-      let linkMissing=false;
+      let entryId:number|undefined, errorReason:string|undefined, linkMissing=false;
       const position=fixed?kindLabels[timing.kind]:"Позиция "+(progress.slot+1)+" из "+config.cycle.length+" · "+kindLabels[timing.kind];
+      const search={checks:attempt.checks!,unavailable:0,position};
       await logEvent({...destination,level:"info",stage:"Начало попытки",message:position,
         detail:"План · "+formatTime(timing.plannedAt)+" · Версия настроек "+revision});
       state.autopost={busy:true,revision,paidRetries};
@@ -106,10 +103,10 @@ export function createAutopost(page:Page,state:State,account:string,
         const context=page.context();
         if(entries[0]?.preparation) await recoverEditor(context,config,account,entries[0]);
         stage = "Поиск материала";
-        const post=await chooseMaterial(context,config,timing.kind,entries,account,true,timing.scheduled,checks);
+        const post=await chooseMaterial(context,config,timing.kind,entries,account,true,timing.scheduled,search);
         if(!post && timing.kind==="listing"){
           const retryAt=Date.now()+60000;
-          const reason=config.listingReplacement
+          const reason=search.unavailable ? "Недоступно источников: "+search.unavailable+". Подробности в журнале." : config.listingReplacement
             ? "Нет подходящего объявления. Недоступна замена «"+kindLabels[config.listingReplacement]+"»."
             : "Нет подходящего объявления за последний час. Замена отключена.";
           state.autopost={revision,busy:false,paidRetries,retryAt,waitingForListing:true};
@@ -137,7 +134,7 @@ export function createAutopost(page:Page,state:State,account:string,
         const {id,postUrl}=await deliver({
           reserve:async()=>{
             entryId=await reserveAuto(config,{
-              kind:post.kind,slot:attempt.slot,plannedAt:timing.plannedAt,plannedKind:timing.kind,checks,
+              kind:post.kind,slot:attempt.slot,plannedAt:timing.plannedAt,plannedKind:timing.kind,checks:search.checks,
               at:Date.now(),source:post.source,sourceUrl:post.sourceUrl,fingerprint:post.fingerprint,content:post.message.text,
               photoCount:post.images.length,trip:post.trip,preparation:preparation(post)
             });
@@ -191,7 +188,7 @@ export function createAutopost(page:Page,state:State,account:string,
         if(attempt.retryAt) details.push("Повтор "+formatTime(attempt.retryAt));
         if(linkMissing) details.push("Ссылка на пост недоступна");
         const result={confirmed:"MAX подтвердил публикацию",failed:"Ошибка подготовки",pending:"Начата автоматическая сверка",
-          skipped:attempt.retryAt?"Ожидаем новое объявление":"Попытка отменена"};
+          skipped:attempt.retryAt?"Повторим поиск объявлений":"Попытка отменена"};
         await logEvent({...destination,level:attempt.result==="failed"||attempt.result==="pending"?"error":linkMissing?"warning":"info",
           stage,message:result[attempt.result],detail:[errorReason??attempt.reason,...details].filter(Boolean).join(" · ")});
         await save(state);

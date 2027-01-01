@@ -10,7 +10,7 @@ import { photoDigest } from "./review.ts";
 import { captureLink } from "../post-link.ts";
 import { logEvent } from "../events/event-store.ts";
 import { readPost } from "./autopost-post.ts";
-import { findListing, inListingWindow } from "./autopost-listing.ts";
+import { findListing, inListingWindow, type SearchReport } from "./autopost-listing.ts";
 import { changedLinks, readLinks, sameLinks } from "../max/message-links.ts";
 
 export type Material = {
@@ -31,8 +31,9 @@ export async function chooseMaterial(
   account: string,
   trace = false,
   scheduled?: ScheduledPost,
-  checks?: string[],
+  report: SearchReport = { checks: [], unavailable: 0 },
 ): Promise<Material | undefined> {
+  const { checks } = report;
   if (kind === "scheduled") {
     if (!scheduled) throw Error("Проверьте расписание поста.");
     const post = await scheduledMaterial(context, config.target.id, scheduled.url, account);
@@ -58,9 +59,10 @@ export async function chooseMaterial(
         entries,
         account,
         trace,
-        checks,
+        report,
       );
       if (listing) return listing;
+      if (report.unavailable && kind === "listing") return;
       if (!config.sources.some(item => !item.paused)) checks?.push("Нет включённых источников");
       if (trace && !config.sources.some((item) => !item.paused))
         await logEvent({
