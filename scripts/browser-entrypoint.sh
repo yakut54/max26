@@ -17,6 +17,11 @@ cleanup() {
   fi
   if [[ -n "$browser_pid" ]]; then
     kill -TERM "$browser_pid" 2>/dev/null || true
+    for _ in {1..50}; do
+      kill -0 "$browser_pid" 2>/dev/null || break
+      sleep 0.1
+    done
+    kill -KILL "$browser_pid" 2>/dev/null || true
     wait "$browser_pid" || true
   fi
   for pid in "$service_pid" "$web_pid" "$vnc_pid" "$xvfb_pid"; do
@@ -40,6 +45,7 @@ x11vnc -display :99 -localhost -rfbport 5900 -forever -shared -nopw -quiet &
 vnc_pid=$!
 websockify --web=/usr/share/novnc 0.0.0.0:6080 127.0.0.1:5900 >/dev/null 2>&1 &
 web_pid=$!
+rm -f /profile/SingletonLock /profile/SingletonCookie /profile/SingletonSocket
 node /app/scripts/browser.ts &
 browser_pid=$!
 printf '%s\n' "$browser_pid" > /tmp/max26-browser.pid
