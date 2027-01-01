@@ -1,0 +1,155 @@
+name: max26
+
+services:
+  db:
+    image: postgres:17.7-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: max26
+      POSTGRES_USER: max26
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U max26 -d max26"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 512m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges"]
+    networks: [max26_default]
+
+  app:
+    build:
+      context: .
+      target: app
+    container_name: max26-app
+    restart: unless-stopped
+    init: true
+    command: ["node", "scripts/dashboard.ts"]
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Novosibirsk
+      APP_URL: https://max26.exali54.ru
+      COOKIE_SECURE: "true"
+      TRUST_PROXY: 172.18.0.5
+      HOST: 0.0.0.0
+      PORT: 8787
+      LOG_LEVEL: info
+      DATABASE_URL: postgresql://max26:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/max26
+      BROWSER_URL: http://browser:8788
+      BROWSER_TOKEN: ${BROWSER_TOKEN:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_TLS: ${SMTP_TLS:-starttls}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-noreply@max26.exali54.ru}
+      JOBS_INTERVAL_MS: ${JOBS_INTERVAL_MS:-5000}
+      UPLOAD_DIR: /data/uploads
+      MAX_AVATAR_BYTES: 2097152
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      browser:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 512m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges"]
+    networks: [max26_default, exali54_default]
+
+  jobs:
+    build:
+      context: .
+      target: app
+    restart: unless-stopped
+    command: ["node", "scripts/jobs.ts"]
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Novosibirsk
+      APP_URL: https://max26.exali54.ru
+      DATABASE_URL: postgresql://max26:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/max26
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_TLS: ${SMTP_TLS:-starttls}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-noreply@max26.exali54.ru}
+      JOBS_INTERVAL_MS: ${JOBS_INTERVAL_MS:-5000}
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 192m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges"]
+    networks: [max26_default]
+
+  monitor:
+    build:
+      context: .
+      target: app
+    restart: unless-stopped
+    command: ["node", "scripts/monitor.ts"]
+    environment:
+      TZ: Asia/Novosibirsk
+      DATABASE_URL: postgresql://max26:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/max26
+      BROWSER_URL: http://browser:8788
+      BROWSER_TOKEN: ${BROWSER_TOKEN:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      MAX26_PROFILE_DIR: /app/monitor-state
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 128m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges"]
+    networks: [max26_default]
+
+  browser:
+    build:
+      context: .
+      target: browser
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    shm_size: 512m
+    tmpfs:
+      - /tmp:mode=1777
+    environment:
+      TZ: Asia/Novosibirsk
+      DATABASE_URL: postgresql://max26:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/max26
+      BROWSER_TOKEN: ${BROWSER_TOKEN:-}
+      PROXYAPI_KEY: ${PROXYAPI_KEY:-}
+    volumes:
+      - browser_profile:/profile
+      - ./scripts:/app/scripts:ro
+      - ./images:/app/images:ro
+    depends_on:
+      monitor:
+        condition: service_started
+      db:
+        condition: service_healthy
+    mem_limit: 768m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges"]
+    networks: [max26_default]
+
+volumes:
+  postgres_data:
+  uploads:
+  browser_profile:
+  monitor_state:
+
+networks:
+  max26_default:
+  exali54_default:
+    external: true
