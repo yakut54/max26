@@ -1,12 +1,14 @@
 import { connect as netConnect, type Socket } from "node:net";
 import { connect as tlsConnect } from "node:tls";
 import { buildMessage, validEmail, type MailMessage } from "./message.ts";
+import { signMessage } from "./dkim.ts";
 
 export type SmtpConfig = {
   host: string;
   port: number;
   user?: string;
   password?: string;
+  dkim?: { selector: string; privateKey: string };
   tls: "starttls" | "tls" | "none";
   from: string;
   timeoutMs?: number;
@@ -156,6 +158,8 @@ function checkedAddress(value: string, label: string) {
 export async function sendMail(config: SmtpConfig, message: Omit<MailMessage, "from">) {
   const from = checkedAddress(config.from, "from");
   const to = checkedAddress(message.to, "to");
+  const raw = buildMessage({ from, to, subject: message.subject, text: message.text });
+  const body = config.dkim ? await signMessage(raw, from, config.dkim) : raw;
   const stream = await SmtpStream.open(config);
   try {
     const greeting = await stream.response();
@@ -170,8 +174,7 @@ export async function sendMail(config: SmtpConfig, message: Omit<MailMessage, "f
     await stream.command("MAIL FROM:<" + from + ">", [250]);
     await stream.command("RCPT TO:<" + to + ">", [250, 251]);
     await stream.command("DATA", [354]);
-    const body = buildMessage({ from, to, subject: message.subject, text: message.text });
-    const stuffed = body.split("\r\n").map((line) => line.startsWith(".") ? "." + line : line).join("\r\n");
+    const stuffed = body.replace(/\r\n$/, "").split("\r\n").map((line) => line.startsWith(".") ? "." + line : line).join("\r\n");
     await stream.write(stuffed + "\r\n.\r\n");
     const accepted = await stream.response();
     if (accepted.code !== 250) throw Error("SMTP message rejected");
