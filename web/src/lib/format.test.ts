@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clock, dayStamp, formatCountdown, stamp } from "./format.ts";
+import { clock, clockShort, dayStamp, formatCountdown, momentLabel, stamp } from "./format.ts";
 
 // Spaces are normalized because some ICU builds separate date and time with a non-breaking space.
 const plain=(value:string)=>value.replaceAll(/\s/gu," ");
@@ -10,6 +10,9 @@ test("timestamps follow Novosibirsk time",()=>{
   const at=Date.parse("2026-12-24T22:18:13Z");
   assert.equal(plain(stamp(at)),"25.12.2026, 05:18:13");
   assert.equal(clock(at),"05:18:13");
+  assert.equal(clockShort(at),"05:18");
+  assert.equal(plain(momentLabel(at,at)),"05:18");
+  assert.equal(plain(momentLabel(at,at+86400000)),"25.12, 05:18");
   assert.equal(plain(dayStamp(at)),"25.12.2026");
   assert.equal(stamp(null),"—");
   assert.equal(stamp(0),"—");

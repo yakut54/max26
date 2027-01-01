@@ -139,7 +139,7 @@ export function AutopostPanel({report,now,online}:Props) {
             В черновике останутся первые {smaller} позиций. Будет удалено позиций · {length-smaller}.
           </ConfirmDialog>}
           <small>Интервал между постами · {formatCountdown(Math.round(interval/1000)*1000,"Сейчас")}. После последнего поста порядок повторяется без дополнительной паузы.</small>
-          <CyclePositions report={report} now={now} online={online} cycle={edited.cycle}
+          <CyclePositions report={report} now={now} online={online} cycle={edited.cycle} periodHours={hours}
             options={options} onChange={cycle=>update({cycle})}/>
           <Switch checked={!!edited.listingReplacement}
             onChange={enabled=>update({listingReplacement:enabled?"image":undefined})}>
