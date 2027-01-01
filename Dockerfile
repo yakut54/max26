@@ -7,6 +7,7 @@ COPY tsconfig.json ./
 COPY scripts ./scripts
 COPY web ./web
 RUN npm run typecheck
+RUN install -d -o node -g node -m 0700 /app/monitor-state
 USER node
 CMD ["npm", "run", "smoke"]
 

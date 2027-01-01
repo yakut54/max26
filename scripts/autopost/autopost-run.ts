@@ -48,7 +48,11 @@ export function createAutopost(page:Page,state:State,account:string,
       await withAutopostLock(async()=>{
         const current=(await autoHistory(config)).find(entry=>entry.id===pending.id && entry.state==="pending");
         if(current && now>=reviewDue(current) && !await pauseRequested("all") && (await catalog())?.autopost?.status==="active"){
-          if(current.preparation && !current.review) await cancelPreparation(config,current.id);
+          if(current.preparation && !current.review) {
+            await cancelPreparation(config,current.id);
+            await logEvent({...destination,level:"info",stage:"Восстановление",
+              message:"Подготовка прервана до отправки",detail:"Публикация №"+current.id});
+          }
           else await reviewPost(page.context(),config,current,account);
           state.autopost={revision,busy:false,paidRetries};
           await save(state);

@@ -1,7 +1,31 @@
 import type { State } from "./scheduler.ts";
 import { queues } from "./dual.ts";
+import { currentReview } from "./mailing-review.ts";
 
 export const failureLimit = 3;
+
+export function browserInterrupted(error: unknown) {
+  return error instanceof Error && /Target page, context or browser has been closed|Target closed|Connection closed|Page crashed|Browser closed|Browser disconnected/i.test(error.message);
+}
+
+export function canResumeBrowser(state: State, end: number, now: number, paused: boolean) {
+  return !paused && now < end && state.run?.continuous === true && state.run.status === "stopped" &&
+    state.run.browserFailure === true && !state.pending && !state.dual?.pending;
+}
+
+// A persisted send may have reached MAX. Move just that chat to review before scheduling.
+export function isolatePending(state: State) {
+  const chatId = state.pending;
+  const dual = state.dual;
+  if (!chatId || !dual?.pending || !state.journal || !state.run?.continuous) return;
+  const review = currentReview(state, chatId);
+  if (!review?.version || state.reviews?.[chatId]) return;
+  state.reviews ??= {};
+  state.reviews[chatId] = { ...review, automatic: true };
+  delete state.pending;
+  delete dual.pending;
+  return chatId;
+}
 
 // A completed chat check or a confirmed send ends a streak of failures.
 export function consecutiveFailures(previous:number, before:State, after:State) {

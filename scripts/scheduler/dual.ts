@@ -113,7 +113,7 @@ export async function processChat(state:State,rules:Rules,adapter:Adapter,chat:C
     delete q.nextBanner;
     if(key===undefined){
       state.reviews??={};
-      state.reviews[chat.id]={campaign:id,at:q.checks[chat.id].at,version:dual.versions[id]};
+      state.reviews[chat.id]={campaign:id,at:q.checks[chat.id].at,version:dual.versions[id],automatic:true};
       q.checks[chat.id]={at:now(),reason:"newer_publication"};
       dual.nextAt=now()+60000;
       delete state.pending;

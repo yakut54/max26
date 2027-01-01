@@ -3,7 +3,8 @@ import { access } from "node:fs/promises";
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
-import { canRecover, consecutiveFailures, failureLimit, forever, workWindow } from "./scheduler/recovery.ts";
+import { canRecover, canResumeBrowser, consecutiveFailures, failureLimit, forever, workWindow } from "./scheduler/recovery.ts";
+import { randomUUID } from "node:crypto";
 import type { WorkerFailure } from "./scheduler/worker-status.ts";
 import { formatTime, type State } from "./scheduler/scheduler.ts";
 import { catalog, seed, db } from "./db/catalog.ts";
@@ -29,17 +30,18 @@ async function save(config:Config){
   await saveWorkerStatus(config);
 }
 
-async function recordFailure(config:Config, reason:WorkerFailure["reason"], retry:boolean){
+async function recordFailure(config:Config, reason:WorkerFailure["reason"], retry:boolean, attempt?:string){
   const at=Date.now();
-  const repeated=reason==="browser" && config.failure?.reason==="browser";
-  config.failure={at,reason,...(retry?{retryAt:at+15000}:{})};
+  const repeated=reason==="browser" && !attempt && config.failure?.reason==="browser";
+  const incident=config.failure?.incident ?? attempt ?? randomUUID();
+  config.failure={at:config.failure?.at ?? at,reason,incident,...(retry?{retryAt:at+15000}:{})};
   await save(config);
-  if(!repeated){
+  if(!repeated || !retry){
     const reasonText={browser:"Chromium недоступен",timeout:"Истекло время ожидания MAX",
       killed:"Процесс завершён по SIGKILL",exit:"Процесс завершился с ошибкой"};
     await logEvent({scope:"system",level:retry?"warning":"error",stage:"Планировщик",message:reasonText[reason],
-      detail:reason==="browser"?"Проверка доступности каждые 15 секунд":
-        "Сбоев подряд "+config.failures+" из "+failureLimit+" · "+(retry?"Повтор через 15 секунд":"Планировщик остановлен")});
+      detail:"Сбой "+incident+" · "+(reason==="browser" && !attempt?"Проверка доступности каждые 15 секунд":
+        "Сбоев подряд "+config.failures+" из "+failureLimit+" · "+(retry?"Повтор через 15 секунд":"Планировщик остановлен"))});
   }
   console.error(formatTime(at),"Сбой планировщика",reason,config.failures);
 }
@@ -60,8 +62,10 @@ async function managedPayload(payload:string,current:State){
   return Buffer.from(JSON.stringify({rules:input.rules,managed:true})).toString("base64");
 }
 async function canResumeAfterBrowserClose(current:State,config:Config) {
-  if(!process.argv.includes("--resume") || !config.continuous || current.run?.status!=="stopped" ||
+  if(!config.continuous || current.run?.status!=="stopped" ||
     current.pending || current.dual?.pending || await pauseRequested("all")) return false;
+  if(canResumeBrowser(current,config.end,Date.now(),false)) return true;
+  if(current.run.continuous && config.failure?.reason!=="exit" && config.failure?.reason!=="browser") return false;
   const result=await db.query(`SELECT message FROM max26_event WHERE workspace=$1 AND scope='system'
     AND stage='Процесс публикаций' ORDER BY at DESC LIMIT 1`,[currentWorkspace()]);
   if(result.rows[0]?.message!=="Вкладка или браузер закрыты") return false;
@@ -88,8 +92,8 @@ async function supervise(config:Config) {
       }
     }
     const current=await state();
-    const review=!!(current.pending && config.continuous && process.argv.includes("--resume") &&
-      !await pauseRequested("all"));
+    const review=!!(current.pending && config.continuous && current.dual?.pending &&
+      current.run?.continuous && !await pauseRequested("all"));
     const recoverable=review || canRecover(current,config.end,now) || await canResumeAfterBrowserClose(current,config);
     if(!recoverable||config.failures>=failureLimit){
       await logEvent({scope:"system",level:current.pending||config.failures>=failureLimit?"warning":"info",stage:"Планировщик",
@@ -103,17 +107,16 @@ async function supervise(config:Config) {
       await sleep(15000);
       continue;
     }
-    if(config.failure){
-      await logEvent({scope:"system",level:"info",stage:"Планировщик",message:"Chromium доступен. Повторный запуск"});
-      delete config.failure;
-      await save(config);
-    }
+    if(config.failure) await logEvent({scope:"system",level:"info",stage:"Планировщик",
+      message:"Chromium доступен. Повторный запуск",detail:"Сбой "+(config.failure.incident??"до обновления")});
+    const attempt=config.failure?.incident ?? randomUUID();
     const child=spawn(process.execPath,["scripts/publications.ts","--live",...(review?["--reconcile"]:[])],{
-      env:{...process.env,MAX26_DEADLINE:String(config.end)},stdio:["pipe","inherit","inherit"]
+      env:{...process.env,MAX26_DEADLINE:String(config.end),MAX26_ATTEMPT:attempt},stdio:["pipe","inherit","inherit"]
     });
     child.stdin.on("error",()=>{});
     child.stdin.end(config.payload);
     const [code,signal]=await once(child,"exit");
+    if(config.failure && !(await readWorkerStatus())?.failure) delete config.failure;
     if(code===0){
       await logEvent({scope:"system",level:"info",stage:"Планировщик",message:"Процесс публикаций завершён штатно"});
       if(config.failures){
@@ -123,12 +126,13 @@ async function supervise(config:Config) {
       await sleep(1000);
       continue;
     }
-    const reason=code===75?"timeout":signal==="SIGKILL"?"killed":"exit";
     const latest=await state();
+    const reason=code===76?"browser":code===75?"timeout":signal==="SIGKILL"?"killed":"exit";
     config.failures=consecutiveFailures(config.failures,current,latest);
     const retry=reason!=="exit" && config.failures<failureLimit &&
-      canRecover(latest,config.end,Date.now()) && !await stopped();
-    await recordFailure(config,reason,retry);
+      (canRecover(latest,config.end,Date.now()) || reason==="browser" && config.continuous===true &&
+        !await pauseRequested("all") && (latest.run?.browserFailure===true || !!latest.dual?.pending)) && !await stopped();
+    await recordFailure(config,reason,retry,attempt);
     if(!retry) return;
     await sleep(15000);
   }
@@ -177,7 +181,7 @@ async function main(){
       // A manual resume starts a new streak after the retry limit.
       if(process.argv.includes("--resume")&&config.failures>=failureLimit){
         const needsReview = current.pending && config.continuous && current.run?.status === "stopped";
-        if(!needsReview && !canRecover(current,config.end,Date.now())) return;
+        if(!needsReview && !canRecover(current,config.end,Date.now()) && !await canResumeAfterBrowserClose(current,config)) return;
         config.failures=0;
         await save(config);
       }

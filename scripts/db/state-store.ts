@@ -47,6 +47,10 @@ export async function savePublicationState(
   await mirrorLegacy(workspace, "max26-publications-Y.json", JSON.stringify(state));
 }
 
+export async function heartbeat() {
+  await db.query("UPDATE max26_workspace_state SET updated_at=now() WHERE workspace=$1", [currentWorkspace()]);
+}
+
 export async function readWorkerStatus(
   client: pg.Pool | pg.PoolClient = db,
   workspace = currentWorkspace(),

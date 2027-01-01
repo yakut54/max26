@@ -8,7 +8,8 @@ export function currentReview(state: State, chatId: string) {
   if (state.reviews?.[chatId]) return state.reviews[chatId];
   const dual = state.dual;
   const campaign = dual?.pending;
-  if (!dual || !campaign || state.pending !== chatId || state.run?.status !== "stopped") return;
+  if (!dual || !campaign || state.pending !== chatId ||
+    (state.run?.status !== "stopped" && state.run?.status !== "running")) return;
   const check = queue(dual, campaign).checks[chatId];
   if (check?.reason !== "ready") return;
   return { campaign, at: check.at, version: dual.versions[campaign] };

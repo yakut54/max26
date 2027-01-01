@@ -1,7 +1,7 @@
 import { errors, type Page } from "playwright";
 import { randomInt } from "node:crypto";
 import { schedule, journalFor, updateThresholds, type State, type Chat } from "../scheduler/scheduler.ts";
-import { readPublicationState, savePublicationState } from "../db/state-store.ts";
+import { readPublicationState, savePublicationState, heartbeat, readWorkerStatus, saveWorkerStatus } from "../db/state-store.ts";
 import { migrate } from "../scheduler/dual.ts";
 import { scheduleDual } from "../scheduler/dual-schedule.ts";
 import { pauseRequested } from "../pause.ts";
@@ -18,6 +18,8 @@ import { manual } from "./publication-manual.ts";
 import { prepare } from "./publication-prepare.ts";
 import { send } from "./publication-send.ts";
 import { reconcileMailing, takeReview } from "./reconcile.ts";
+import { browserInterrupted, isolatePending } from "../scheduler/recovery.ts";
+import { logEvent } from "../events/event-store.ts";
 
 export async function run(page: Page, input: Input, end:number, start:number, live:boolean) {
   const {rules} = input;
@@ -36,8 +38,14 @@ export async function run(page: Page, input: Input, end:number, start:number, li
   const state:State = await readPublicationState() ?? {chats,history:{},cursor:0,nextAt:0};
   if(state.pending && managed && live && process.argv.includes("--reconcile")){
     await guard();
-    const request=await takeReview(state,state.pending);
-    if(!await reconcileMailing(page.context(),state,rules,state.pending,request)) throw Error("Нужна сверка в MAX.");
+    const chatId=state.pending;
+    const request=await takeReview(state,chatId);
+    if(request && request.choice!=="check") await reconcileMailing(page.context(),state,rules,chatId,request);
+    if(state.pending && isolatePending(state)){
+      await savePublicationState(state);
+      await logEvent({scope:"mailing",level:"warning",stage:"Сверка",chatId,
+        campaign:state.reviews?.[chatId].campaign,message:"Проверим отправку по истории MAX. Остальные чаты доступны"});
+    }
   }
   if (state.pending || !managed&&state.chats.some(c=>!chats.some(x=>x.id===c.id&&x.name===c.name)))
     throw Error("Unresolved operation or changed list");
@@ -90,6 +98,15 @@ export async function run(page: Page, input: Input, end:number, start:number, li
   if(!state.dual) updateThresholds(state,rules.messagesBetweenPublications);
   await save(state);
   try {
+    const worker=await readWorkerStatus();
+    if(worker?.failure){
+      const {at,incident}=worker.failure;
+      delete worker.failure;
+      await saveWorkerStatus(worker);
+      await logEvent({scope:"system",level:"info",stage:"Планировщик",message:"Работа возобновлена",
+        detail:"Сбой "+(incident ?? "до обновления")+" · Простой "+Math.round((Date.now()-at)/1000)+" сек."});
+    }
+    let lastBeat = Date.now();
     const clock={
       now:Date.now,
       draw:randomInt,
@@ -97,6 +114,10 @@ export async function run(page: Page, input: Input, end:number, start:number, li
       wait:async(ms:number,idle=false)=>{
         await new Promise(resolve=>setTimeout(resolve,Math.min(ms,1000)));
         if(idle) await guard(); else await check(page);
+        if(managed && Date.now()-lastBeat>=15000){
+          await heartbeat();
+          lastBeat=Date.now();
+        }
       }
     };
     if(managed){
@@ -114,6 +135,7 @@ export async function run(page: Page, input: Input, end:number, start:number, li
     state.run.status="finished";
   } catch (error) {
     if(state.pending || stopped || !closing && !(error instanceof errors.TimeoutError)) state.run.status="stopped";
+    if(managed && !stopped && !closing && browserInterrupted(error)) state.run.browserFailure=true;
     throw error;
   } finally {
     await save(state);

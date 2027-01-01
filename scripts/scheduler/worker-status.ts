@@ -2,6 +2,7 @@ export type WorkerFailure = {
   at: number;
   reason: "browser" | "timeout" | "killed" | "exit";
   retryAt?: number;
+  incident?: string;
 };
 
 export type WorkerConfig = {

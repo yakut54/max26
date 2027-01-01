@@ -21,7 +21,7 @@ async function insert(row:LogRow, workspace=currentWorkspace()){
 }
 
 // Keep failed writes in the profile. The UUID makes replay safe across readers and restarts.
-async function flushSpool(workspace=currentWorkspace()){
+export async function flushSpool(workspace=currentWorkspace()){
   const spool=spoolPath(workspace);
   const files=await readdir(spool).catch((error:NodeJS.ErrnoException)=>{
     if(error.code==="ENOENT") return [];
@@ -43,7 +43,9 @@ async function flushSpool(workspace=currentWorkspace()){
 export async function logEvent(event:LogEvent){
   if(!process.env.DATABASE_URL) return;
   const workspace=currentWorkspace();
-  const row:LogRow={...event,at:Date.now(),id:randomUUID()};
+  const attempt=process.env.MAX26_ATTEMPT;
+  const detail=attempt && event.level!=="info" ? [event.detail,"Попытка "+attempt].filter(Boolean).join(" · ") : event.detail;
+  const row:LogRow={...event,detail,at:Date.now(),id:randomUUID()};
   try{
     await insert(row, workspace);
   }catch{

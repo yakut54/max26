@@ -109,7 +109,13 @@ export async function takeReview(state:State,chatId:string) {
 export async function reviewRequested(page:Page,state:State,rules:Rules,chatId:string) {
   const context={scope:"mailing" as const,stage:"Сверка",chatId,campaign:state.reviews?.[chatId]?.campaign};
   try{
-    const request=await takeReview(state,chatId);
+    let request=await takeReview(state,chatId);
+    const pending=state.reviews?.[chatId];
+    if(!request && pending?.automatic){
+      request={chatId,campaign:pending.campaign,at:pending.at,choice:"check"};
+      delete pending.automatic;
+      await savePublicationState(state);
+    }
     if(!request) return;
     await check(page);
     if(request.choice==="check"){

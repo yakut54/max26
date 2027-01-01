@@ -24,6 +24,27 @@ services:
     depends_on:
       db:
         condition: service_healthy
+  monitor:
+    profiles: ["browser"]
+    restart: unless-stopped
+    build:
+      context: .
+      target: app
+    command: ["node", "scripts/monitor.ts"]
+    environment:
+      TZ: Asia/Novosibirsk
+      DATABASE_URL: postgresql://max26:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/max26
+      BROWSER_URL: http://browser:8788
+      BROWSER_TOKEN: ${BROWSER_TOKEN:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      MAX26_PROFILE_DIR: /app/monitor-state
+    volumes:
+      - ./scripts:/app/scripts:ro
+      - monitor_state:/app/monitor-state
+    depends_on:
+      db:
+        condition: service_healthy
   browser:
     restart: unless-stopped
     environment:
@@ -32,6 +53,8 @@ services:
       BROWSER_TOKEN: ${BROWSER_TOKEN:-}
       PROXYAPI_KEY: ${PROXYAPI_KEY:-}
     depends_on:
+      monitor:
+        condition: service_started
       db:
         condition: service_healthy
     profiles: ["browser"]
@@ -54,6 +77,7 @@ services:
       - ./scripts:/app/scripts:ro
       - ./images:/app/images:ro
 volumes:
+  monitor_state:
   postgres_data:
   browser_profile:
 networks:

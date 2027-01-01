@@ -118,7 +118,9 @@ export function errorLabel(error:unknown) {
     "MAX ещё загружает чат. Предыдущее подтверждение сохранено. Повторите проверку.":"Чат ещё загружается. Предыдущее подтверждение сохранено",
   };
   if(Object.hasOwn(labels,error.message)) return labels[error.message];
-  if(/Target page, context or browser has been closed|Target closed|Connection closed/i.test(error.message))
+  if(/Page crashed/i.test(error.message)) return "Аварийное завершение вкладки MAX";
+  if(/Browser disconnected|Browser closed|Connection closed/i.test(error.message)) return "Потеряна связь с Chromium";
+  if(/Target page, context or browser has been closed|Target closed/i.test(error.message))
     return "Вкладка или браузер закрыты";
   if(/ECONNREFUSED|ECONNRESET|ETIMEDOUT|connection terminated/i.test(error.message))
     return "Соединение прервано";

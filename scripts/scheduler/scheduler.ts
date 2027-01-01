@@ -28,14 +28,14 @@ export type State = {
   cursor: number;
   nextAt: number;
   pending?: string;
-  reviews?: Record<string,{campaign:Campaign;at:number;version:string}>;
+  reviews?: Record<string,{campaign:Campaign;at:number;version:string;automatic?:boolean}>;
   pausedAt?: number;
   history: Record<string, Publication>;
   journal?: Entry[];
   checks?: Record<string, Check>;
   visits?: Visit[];
   pass?: number;
-  run?: {status:"running"|"finished"|"stopped"; end:number; continuous?:true};
+  run?: {status:"running"|"finished"|"stopped"; end:number; continuous?:true; browserFailure?:boolean};
 };
 
 export function journalFor(state: State): Entry[] {
