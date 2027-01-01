@@ -17,6 +17,35 @@ function fakeBrowser(overrides: Partial<BrowserApi> = {}): BrowserApi {
   };
 }
 
+test("versioned banners reuse the browser cache only while the campaign owns them", async () => {
+  const version = "a".repeat(64);
+  let calls = 0;
+  const { app, feed } = buildApp({ startFeed: false, logger: false, browser: fakeBrowser({
+    bannerImage: async () => {
+      calls++;
+      return { bytes: Buffer.from("banner"), type: "image/png" };
+    },
+  }) });
+  const url = "/banner/" + version;
+  try {
+    const config = { campaigns: [{ version }] };
+    feed.state.latest = { config } as NonNullable<typeof feed.state.latest>;
+    const first = await app.inject({ url });
+    assert.equal(first.statusCode, 200);
+    assert.match(String(first.headers["cache-control"]), /private/);
+    assert.equal(first.headers.etag, '"' + version + '"');
+    const headers = { "if-none-match": String(first.headers.etag) };
+    const second = await app.inject({ url, headers });
+    assert.equal(second.statusCode, 304);
+    assert.equal(second.body, "");
+    config.campaigns.length = 0;
+    assert.equal((await app.inject({ url, headers })).statusCode, 404);
+    assert.equal(calls, 1);
+  } finally {
+    await app.close();
+  }
+});
+
 test("health and ready routes report process, database and worker state", async () => {
   const { app } = buildApp({ browser: fakeBrowser(), startFeed: false, logger: false });
   try {

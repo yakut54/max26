@@ -1,7 +1,10 @@
 import Fastify from "fastify";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { db, material } from "../db/catalog.ts";
+import { db } from "../db/catalog.ts";
+import { currentWorkspace } from "../db/workspace.ts";
+import { logEvent } from "../events/event-store.ts";
+import { errorLabel } from "../events/event-model.ts";
 import { apply, type Operation } from "../admin.ts";
 import { maxBanners } from "../admin/banners.ts";
 import { runPause } from "../pause.ts";
@@ -97,10 +100,15 @@ export function buildBrowserService() {
     const parsed = versionSchema.safeParse((request.params as { version?: string }).version);
     if (!parsed.success) return reply.code(400).send({ error: "Bad request" });
     try {
-      const post = await material(parsed.data);
+      const result = await db.query<{ mime: string; image: Buffer }>(
+        "SELECT mime,image FROM max26_material WHERE workspace=$1 AND version=$2 AND image IS NOT NULL",
+        [currentWorkspace(), parsed.data]);
+      const post = result.rows[0];
+      if (!post) return reply.code(404).send();
       return reply.type(post.mime).send(post.image);
-    } catch {
-      return reply.code(404).send({ error: "Not found" });
+    } catch (error) {
+      await logEvent({scope:"system",level:"error",stage:"Загрузка баннера",message:errorLabel(error)});
+      return reply.code(503).send({ error: "Database unavailable" });
     }
   });
 

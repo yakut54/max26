@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Heading } from "../display/Heading.tsx";
+import { PreviewImage } from "../display/PreviewImage.tsx";
 import { layered, useAnchoredPopover } from "../popover.ts";
 import styles from "./CardHeader.module.css";
 
@@ -45,7 +46,7 @@ export function CardHeader({ title, subtitle, image, initial, status }: CardHead
     <div className={styles.header}>
       {image && (
         <a href={image.src} target="_blank" rel="noreferrer">
-          <img className={styles.image} src={image.src} alt={image.alt} />
+          <PreviewImage className={styles.image} src={image.src} alt={image.alt} loading="eager" />
         </a>
       )}
       {!image && initial && <span aria-hidden="true" className={styles.initial}>{initial}</span>}

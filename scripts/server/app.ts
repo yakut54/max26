@@ -136,13 +136,19 @@ export function buildApp(options: { browser?: BrowserApi; startFeed?: boolean; l
     const config = feed.state.latest?.config;
     if (!config) return reply.code(404).send();
     if (!config.campaigns.some((campaign) => bannerVersions(campaign).includes(version))) return reply.code(404).send();
+    const etag = '"' + version + '"';
+    const cache = process.env.NODE_ENV === "production" ? "private, no-cache" : "private, max-age=86400, immutable";
+    if (request.headers["if-none-match"] === etag)
+      return reply.header("ETag", etag).header("Cache-Control", cache).code(304).send();
     const image = await browser.bannerImage(version).catch(() => null);
+    if (image?.bytes.length) reply.header("ETag", etag).header("Cache-Control", cache);
     return sendBanner(reply, image?.bytes ?? null, image?.type ?? "image/webp");
   });
 
   function sendBanner(reply: any, body: Buffer | null, type: string) {
     if (!body?.length) return reply.code(404).send();
-    return reply.code(200).header("Content-Type", type).header("Cache-Control", "no-store").send(body);
+    if (!reply.hasHeader("Cache-Control")) reply.header("Cache-Control", "no-store");
+    return reply.code(200).header("Content-Type", type).send(body);
   }
 
   app.get("/", async (_request, reply) => {
