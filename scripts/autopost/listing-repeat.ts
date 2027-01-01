@@ -19,7 +19,7 @@ export function listingRepeatCheck(entries: StoredEntry[], channel: Message[], n
 
     const index = recent.findLastIndex(row => row.text === trip.fingerprint ||
       (row.trip && isRepeat(trip,row.trip)) ||
-      (previous && row.text === previous.trip?.fingerprint));
+      (previous && (row.text === previous.trip?.fingerprint || row.text === fingerprint(previous.content))));
     if (!previous && index < 0) return;
     const matched = recent[index];
     const at = Math.max(previous?.at ?? 0,matched?.at ?? 0);

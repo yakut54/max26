@@ -3,16 +3,15 @@ import {
   type Message, type Trip,
 } from "./passenger.ts";
 import { listingRoute } from "./listing-route.ts";
+import { tuvaRoute } from "./tuva-route.ts";
 import { normalizeTripDates, travelDate } from "./trip-time.ts";
 
 // The original message stays intact. Only the search text loses decorations.
 function searchText(text: string) {
-  return normalizeTripDates(text.toLowerCase().normalize("NFKC")
+  return normalizeTripDates(tuvaRoute(text).toLowerCase().normalize("NFKC")
     .replace(/\ufe0f/gu, "")
     .replace(/[–—−]/gu, "-")
     .replace(/(?<![а-яё])пасс(?![а-яё])/gu, "пассажир")
-    .replace(/(?<![а-яё])кызылдан\s+абакан\s*че(?![а-яё])/gu, "из кызыла в абакан")
-    .replace(/(?<![а-яё])абакандан\s+кызыл\s*че(?![а-яё])/gu, "из абакана в кызыл")
     .replace(/\s*➡\s*(?=в\s)/gu, " ")
     .replace(/\s+/gu, " "));
 }
@@ -29,7 +28,7 @@ function departureTimes(text: string, date: number) {
     const [raw, hour, minute, finish, endMinute] = match;
     const context = clock.slice(0, match.index + 1);
     const tail = clock.slice(match.index + raw.length);
-    if (/^\s*(?:пассажир|попутчик|мест)/u.test(tail)) continue;
+    if (/^\s*(?:пассажир|попутчик|мест|человек)/u.test(tail)) continue;
     if (!minute && !finish && !/^\s*(?:ч|утра|вечера)/u.test(tail) &&
         !/(?:в|с|до|выезд)\s*$/u.test(context)) continue;
     const start = Number(hour) * 60 + Number(minute ?? 0);
@@ -92,11 +91,13 @@ export function parseListing(message: Message, now: number, reject?: (reason: st
   };
 }
 
+export const listingPhone = /(?<!\d)(?:\+?7|8)[ \t()-]*[3489](?:[ \t()-]*\d){9}(?!\d)/u;
+
 export function publishableListing(message: Message, now: number, reject?: (reason:string)=>void) {
   const trip = parseListing(message, now, reject);
   if (!trip) return;
   const visible = message.text.normalize("NFKC").replace(/[–—−]/gu, "-");
-  const number = visible.match(/(?<!\d)(?:\+?7|8)[ \t()-]*[3489](?:[ \t()-]*\d){9}(?!\d)/u);
+  const number = visible.match(listingPhone);
   const contact = number && tripContact(number[0]);
   if (!contact) {
     reject?.("Нет телефона в тексте");

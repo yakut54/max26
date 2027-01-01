@@ -61,6 +61,7 @@ export type AutoEntry = {
   source: string;
   postUrl?: string;
   sourceUrl?: string;
+  originalText?: string;
   fingerprint: string;
   content: string;
   photoCount: number;

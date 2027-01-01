@@ -5,8 +5,7 @@ import { sourceTab } from "../max/max-tabs.ts";
 import { readMessages, getImages } from "../max/max-messages.ts";
 import { openChat } from "../max/max-tabs.ts";
 import { editorText, readDraft } from "../max/max-editor.ts";
-import { formatListing } from "../passenger/passenger.ts";
-import { publishableListing } from "../passenger/listing.ts";
+import { translateListing } from "../passenger/translate-listing.ts";
 import { dayStart, type AutoEntry, type Autopost, type Source } from "./autopost-model.ts";
 import { type StoredEntry } from "./autopost-store.ts";
 import { LoadingTimeout, waitForContent } from "../max/max-ready.ts";
@@ -75,13 +74,13 @@ export async function findListing(
                 ? "До 05:00 текущего дня по Новосибирску" : "Старше одного часа");
             continue;
           }
-          const text = formatListing(message.text);
+          const candidate = await translateListing(message, now, reject);
+          if (!candidate) continue;
+          const { text, trip } = candidate;
           if (draft && editorText(text) !== editorText(draft)) {
             reject("Не совпадает с черновиком");
             continue;
           }
-          const trip = publishableListing(message, now, reject);
-          if (!trip) continue;
           const duplicate = repeat(trip);
           if (duplicate) {
             reject(duplicate);
@@ -110,6 +109,11 @@ export async function findListing(
             return undefined;
           });
           if (!images) continue;
+          if (trip.originalText) {
+            checks?.push("Объявление переведено с тувинского на русский");
+            if (trace) await logEvent({ ...info, level: "info", stage: "Перевод объявления",
+              message: "Переведено с тувинского на русский", detail: originalMessageUrl(source.id, message.key) });
+          }
           selected = true;
           return {
             kind: "listing" as const,

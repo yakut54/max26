@@ -106,7 +106,8 @@ export async function recordAttempt(config: Autopost, attempt: AutoAttempt) {
 
 export async function autoReport(config:Autopost, busy:boolean, error?:string,retryAt?:number,paidRetries?:RetryTimes,waitingForListing?:boolean): Promise<AutoReport> {
   const entries = (await autoHistory(config)).map(({trip,review,preparation,...entry})=>({
-    ...entry, reviewAt:entry.state==="pending" ? reviewDue({...entry,review}) : undefined,
+    ...entry, originalText:trip?.originalText,
+    reviewAt:entry.state==="pending" ? reviewDue({...entry,review}) : undefined,
   }));
   await restoreLegacyPlans(entries,config.target.id);
   const attempts = await db.query<AutoAttempt>(`SELECT at::float8 AS at,slot,kind,result,reason,planned_kind AS "plannedKind",cycle_size AS "cycleSize",checks,

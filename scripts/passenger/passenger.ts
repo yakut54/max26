@@ -12,6 +12,7 @@ export type Message = {
 };
 export type Trip = {
   key: string;
+  originalText?: string;
   route: string;
   start: number;
   end: number;

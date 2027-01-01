@@ -80,7 +80,12 @@ export function PostPreview({url,entry,label,cache}:PreviewProps){
               По плану · {kindLabels[entry.plannedKind]}. {replacement(entry)?.description}
             </p>}
             {preview.thumbnails.map((src,index)=><PreviewImage key={index} src={src} alt={"Фото "+(index+1)+" · "+label}/>)}
+            {entry?.originalText && <b>Перевод на русский</b>}
             {preview.text && <p>{preview.text}</p>}
+            {entry?.originalText && <details>
+              <summary>Оригинал на тувинском</summary>
+              <p>{entry.originalText}</p>
+            </details>}
             {entry && entry.photoCount > preview.thumbnails.length && <p>Фото недоступно.</p>}
             {entry?.postUrl && <Link href={entry.postUrl} target="_blank" rel="noreferrer">Открыть публикацию в MAX</Link>}
             {!entry?.postUrl && original &&
