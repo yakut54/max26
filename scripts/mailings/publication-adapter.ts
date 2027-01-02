@@ -57,14 +57,14 @@ export function createAdapter(editor:Editor, input:Input, save:(state:State)=>Pr
         return await send(editor,chat,allowed);
       }catch(error){
         await logEvent({...context,level:"error",stage:editor.stage,message:errorLabel(error),detail:"Нужна сверка в MAX"});
-        if(managed && (editor.stage==="Подтверждение отправки" || editor.stage==="Нажатие кнопки отправки") &&
-            (error instanceof LoadingTimeout || error instanceof errors.TimeoutError)) return undefined;
+        if(managed && (editor.stage==="Подтверждение отправки" || editor.stage==="Нажатие кнопки отправки"))
+          return undefined;
         throw error;
       }
     },
     afterConfirm:managed?async(chat:Chat,key:string)=>{
       const context={scope:"mailing" as const,campaign:state.dual!.active,chatId:chat.id,chatName:chat.name};
-      await logEvent({...context,level:"info",stage:"Отправка",message:"MAX подтвердил публикацию"});
+      await logEvent({...context,level:"info",stage:"Отправка",message:"MAX подтвердил публикацию",detail:"Запись сохранена в базе"});
       const url=await captureLink(page,{chatId:chat.id,key}).catch(()=>undefined);
       if(!url) await logEvent({...context,level:"warning",stage:"Ссылка",message:"Пост вышел. MAX не вернул ссылку"});
     }:undefined,

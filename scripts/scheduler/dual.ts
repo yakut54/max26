@@ -115,7 +115,8 @@ export async function processChat(state:State,rules:Rules,adapter:Adapter,chat:C
     const key=await adapter.send(chat,id,allowed);
     q.lastBanner=dual.versions[id];
     delete q.nextBanner;
-    if(key===undefined){
+    const known = key && state.journal?.some(entry=>entry.chatId===chat.id&&entry.key===key);
+    if(!key || known){
       state.reviews??={};
       state.reviews[chat.id]={campaign:id,at:q.checks[chat.id].at,version:dual.versions[id],automatic:true};
       q.checks[chat.id]={at:now(),reason:"newer_publication"};
@@ -123,11 +124,20 @@ export async function processChat(state:State,rules:Rules,adapter:Adapter,chat:C
       delete state.pending;
       delete dual.pending;
       await adapter.save(state);
+      await adapter.log?.({scope:"mailing",level:"warning",campaign:id,chatId:chat.id,chatName:chat.name,
+        stage:"Сверка",message:known?"MAX показал уже учтённый пост":"Ожидаем подтверждение MAX",
+        detail:"Проверим историю. Остальные чаты доступны."});
       return true;
     }
     confirmMailing(state,chat.id,id,key,now(),rules,draw);
     if(adapter.afterConfirm){
-      await adapter.save(state);
+      try {
+        await adapter.save(state);
+      } catch {
+        await adapter.log?.({scope:"mailing",level:"error",campaign:id,chatId:chat.id,chatName:chat.name,
+          stage:"Запись в базу",message:"Не удалось сохранить подтверждение",detail:"Повторяем запись без отправки"});
+        await adapter.save(state);
+      }
       await adapter.afterConfirm(chat,key).catch(()=>{});
     }
   }

@@ -1,5 +1,6 @@
 import { formatTime, type Chat } from "../scheduler/scheduler.ts";
-import { history } from "../max/chat-history.ts";
+import { findMailingReceipt } from "./receipt.ts";
+import { logEvent } from "../events/event-store.ts";
 import { pinnedLinkRestriction } from "../max/pinned-rules.ts";
 import { assertWritableChat } from "../max/read-only-sources.ts";
 import { catalog } from "../db/catalog.ts";
@@ -70,15 +71,14 @@ export async function send(editor: Editor, chat: Chat, allowed:()=>boolean) {
   },{quiet:250,timeout:4000});
   if(new URL(page.url()).pathname!==chat.id || !allowed()) throw Error("Draft mismatch");
   editor.stage="Нажатие кнопки отправки";
+  const startedAt=Date.now();
   await sendButton.click({timeout:Math.max(1,Math.min(3000,end-Date.now()))});
   editor.stage="Подтверждение отправки";
-  const row=await waitForDom(main,async()=>{
-    await check(page);
-    if(new URL(page.url()).pathname!==chat.id) throw Error("Changed chat");
-    if(await attachment.isVisible()) return;
-    return (await history(page)).find(r=>!editor.previous.has(r.key)&&r.outgoing&&r.media&&r.bold===(message.bold??2)&&
-      (!message.text.includes(href)||r.advertisement));
-  },{quiet:120,timeout:7000});
+  const event={scope:"mailing" as const,stage:editor.stage,level:"info" as const,
+    chatId:chat.id,chatName:chat.name,campaign:state.dual?.pending};
+  await logEvent({...event,message:"Нажата кнопка «Отправить»"});
+  const row=await findMailingReceipt(page,chat.id,message,startedAt,editor.previous);
+  await logEvent({...event,message:"Пост найден в истории MAX",detail:formatTime(row.at)});
   console.log(formatTime(Date.now()),"Confirmed",chat.name);
   return row.key;
 }

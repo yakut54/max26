@@ -40,13 +40,19 @@ export function MailingReview({report,online,pending}:{report:Report;online:bool
     const published=choice?.choice==="published";
     return <div className={styles.alert} key={id} id={"review-"+id} tabIndex={-1}>
       <Stack>
-        <b>Нужна сверка · {title}</b>
-        <span>{at && stamp(at)+" · Новосибирск. "}MAX не подтвердил отправку. Проверьте чат и укажите результат.</span>
+        <b>Автоматическая сверка · {title}</b>
+        <span role="status">
+          {at && stamp(at)+" · Новосибирск. "}
+          {item?.reason ?? "Планировщик проверяет историю MAX."}
+          {item?.nextAt && " Следующая проверка · "+stamp(item.nextAt)+" · Новосибирск."}
+        </span>
+        <span>Повторная отправка в этот чат заблокирована. Остальные чаты работают по расписанию.</span>
         <Row>
           <Link href={"https://web.max.ru"+id} target="_blank" rel="noreferrer">Открыть чат</Link>
           <Button loading={busy===id} disabled={disabled}
-            onClick={()=>review({...attempt,choice:"check"})}>Сверить в MAX</Button>
+            onClick={()=>review({...attempt,choice:"check"})}>Проверить сейчас</Button>
         </Row>
+        {item?.reason && <span>Если вы уже проверили чат, укажите результат вручную.</span>}
         <Row>
           <Button variant="primary" disabled={disabled} onClick={()=>setChoice({...attempt,choice:"published"})}>
             Пост опубликован

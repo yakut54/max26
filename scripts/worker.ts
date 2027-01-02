@@ -102,7 +102,6 @@ async function supervise(config:Config) {
       return;
     }
     if(!await browserReady()){
-      // Wait for Chromium without spending the publication process retry budget.
       await recordFailure(config,"browser",true);
       await sleep(15000);
       continue;
@@ -129,9 +128,11 @@ async function supervise(config:Config) {
     const latest=await state();
     const reason=code===76?"browser":code===75?"timeout":signal==="SIGKILL"?"killed":"exit";
     config.failures=consecutiveFailures(config.failures,current,latest);
-    const retry=reason!=="exit" && config.failures<failureLimit &&
+    const needsReview=!!(latest.pending && latest.dual?.pending && latest.run?.continuous &&
+      config.continuous && !await pauseRequested("all"));
+    const retry=config.failures<failureLimit && (needsReview || reason!=="exit" &&
       (canRecover(latest,config.end,Date.now()) || reason==="browser" && config.continuous===true &&
-        !await pauseRequested("all") && (latest.run?.browserFailure===true || !!latest.dual?.pending)) && !await stopped();
+        !await pauseRequested("all") && (latest.run?.browserFailure===true || !!latest.dual?.pending))) && !await stopped();
     await recordFailure(config,reason,retry,attempt);
     if(!retry) return;
     await sleep(15000);
@@ -173,7 +174,6 @@ async function main(){
       const config:Config=stored;
       const current=await state();
       config.payload=await managedPayload(config.payload,current);
-      // A scheduler saved before the continuous mode changes to it on its first start.
       if(!config.continuous&&managedInput(config.payload)){
         config.continuous=true;
         config.end=forever;
