@@ -4,7 +4,8 @@ import { type BrowserContext, type Page } from "playwright";
 import { readMessages, getImages } from "../max/max-messages.ts";
 import { prepareMessage, confirmMessage, editorText, readDraft, changedDraft } from "../max/max-editor.ts";
 import { tripDeadline, type Message, type Trip } from "../passenger/passenger.ts";
-import { alternatives, dayStart, type Autopost, type PostKind, type ScheduledPost } from "./autopost-model.ts";
+import { alternatives, type Autopost, type PostKind, type ScheduledPost } from "./autopost-model.ts";
+import { availableLinks, selectMaterial } from "./material-selection.ts";
 import { pictures, saveReview, type StoredEntry } from "./autopost-store.ts";
 import { photoDigest } from "./review.ts";
 import { captureLink } from "../post-link.ts";
@@ -48,9 +49,7 @@ export async function chooseMaterial(
       throw Error("Проверьте изображение ежедневного баннера в MAX.");
     return { ...post, kind: "banner" as const };
   }
-  const today = entries.filter(
-    (e) => e.state !== "cancelled" && dayStart(e.at) === dayStart(Date.now()),
-  );
+  const now = Date.now();
   for (const type of alternatives(kind,config.listingReplacement)) {
     if (type === "listing") {
       const listing = await findListing(
@@ -73,9 +72,9 @@ export async function chooseMaterial(
         });
     } else if (type === "image") {
       const available = await pictures();
-      for (const [hash, image] of available) {
-        if (today.some((e) => e.kind === "image" && e.fingerprint === hash))
-          continue;
+      const hash = selectMaterial("image", available.keys(), entries, now);
+      if (hash) {
+        const image = available.get(hash)!;
         return {
           kind: type,
           source: image.name,
@@ -95,12 +94,7 @@ export async function chooseMaterial(
             : "Нет подходящих файлов в images",
         });
     } else {
-      const link = config.links.find(
-        (url) =>
-          url !== config.banner &&
-          !config.scheduled?.some(post => post.url === url) &&
-          !today.some((e) => e.kind === "link" && e.source === url),
-      );
+      const link = selectMaterial("link", availableLinks(config), entries, now);
       if (link) return readPost(context, link, false, account);
       checks?.push(config.links.length ? "Нет свободных ссылок на сегодня" : "Список ссылок пуст");
       if (trace)
