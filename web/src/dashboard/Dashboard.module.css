@@ -49,6 +49,10 @@
 .list{overflow-x:auto}
 .columns,.chat{grid-template-columns:minmax(200px,1.5fr) minmax(120px,.8fr) repeat(var(--count),minmax(162px,1fr))}
 }
+@media(min-width:761px) and (max-width:1040px){
+.header{flex-wrap:wrap;row-gap:12px}
+.header nav{order:1;width:100%;justify-content:center}
+}
 @media(min-width:761px) and (max-width:959px){
 .entry summary{grid-template-columns:minmax(0,1fr) 130px 160px 150px;row-gap:8px}
 .entry summary .postLinks,.entry summary .postLink{grid-column:2/-1;justify-self:end}
@@ -80,8 +84,15 @@
 .tools>div{min-width:100%}
 }
 @media(max-width:360px){
+.account>span{font-size:12px;gap:4px;padding-inline:8px}
+.userName{display:none}
 .header nav{gap:2px;padding-inline:4px}
 .header nav button{font-size:11px;padding-inline:1px}
+}
+@media(max-width:460px){
+.header strong{display:none}
+.header{gap:8px}
+.account{gap:4px}
 }
 .postLinks{display:grid;grid-template-columns:1fr 110px;gap:12px;align-items:center}
 .postLinks a{white-space:nowrap;padding-block:8px}

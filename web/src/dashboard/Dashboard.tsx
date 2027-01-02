@@ -65,7 +65,7 @@ export function Dashboard({ user, onUserChange, onLogout }: {
           {user && (
             <span className={styles.user} title={user.email}>
               <Avatar
-                size="sm"
+                size="md"
                 name={user.login}
                 src={user.avatarPath
                   ? "/api/profile/avatar?v=" + encodeURIComponent(user.avatarPath)

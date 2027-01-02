@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
+import { checkAvatarApi } from "./avatar-api.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
@@ -137,6 +138,7 @@ test("registration, login, reset, profile and session routes work together", {
       });
       assert.equal(image.statusCode, 200);
       assert.equal(image.headers["content-type"], "image/png");
+      await checkAvatarApi(app, pool, dir, email, origin, sessionCookiePair, csrf, png, avatar.json().user.avatarPath);
 
       const forgot = await app.inject({
         method: "POST", url: "/api/auth/forgot", headers: origin, payload: { email: "nobody@example.test" },

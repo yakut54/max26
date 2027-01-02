@@ -44,18 +44,3 @@ export async function updateProfile(
     );
   return mapUser(result.rows[0]!);
 }
-
-export async function setAvatarPath(
-  userId: string,
-  avatarPath: string | null,
-  pool: pg.Pool = db,
-) {
-  await ensureSchema(pool);
-  const result = await pool.query(
-    `UPDATE users SET avatar_path=$2, updated_at=now() WHERE id=$1
-     RETURNING id,email,login,workspace,timezone,max_link,avatar_path,confirmed_at,created_at`,
-    [userId, avatarPath],
-  );
-  if (!result.rows[0]) throw new AuthError(404, "Пользователь не найден.");
-  return mapUser(result.rows[0]);
-}

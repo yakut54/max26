@@ -3,13 +3,14 @@ import { db } from "../db/catalog-data.ts";
 import { enqueueMail } from "../mail/outbox.ts";
 import { clearAttempts, blockedUntil, loginAttemptKeys, recordFailure } from "./attempts.ts";
 import {
-  avatarMaxBytes, decodeAvatarDataUrl, readAvatarFile, removeAvatarFile, saveAvatarFile,
+  avatarMaxBytes, decodeAvatarDataUrl, readAvatarFile,
   uploadDir, validateAvatarBytes,
 } from "./avatar.ts";
 import { sessionTtlSeconds } from "./cookies.ts";
 import { AuthError } from "./errors.ts";
 import { hashPassword, validatePassword, verifyPassword } from "./password.ts";
-import { setAvatarPath, updateProfile } from "./profile.ts";
+import { updateProfile } from "./profile.ts";
+import { replaceAvatar } from "./avatar-store.ts";
 import { createSession, findSession, revokeSession } from "./sessions.ts";
 import { hashToken, randomToken } from "./token.ts";
 import { confirmEmailWithToken, issueEmailToken, resetPasswordWithToken } from "./tokens.ts";
@@ -28,6 +29,7 @@ export type AuthApi = {
   reset(token: string, password: string): Promise<void>;
   updateProfile(ctx: AuthContext, patch: { timezone?: string; maxLink?: string | null }): Promise<AuthUser>;
   saveAvatar(ctx: AuthContext, image: string): Promise<AuthUser>;
+  deleteAvatar(ctx: AuthContext, expected?: string): Promise<AuthUser>;
   readAvatar(ctx: AuthContext): Promise<{ bytes: Buffer; type: string } | null>;
 };
 
@@ -137,11 +139,11 @@ export function createAuth(options: {
       if (typeof image === "string" && image.length > max * 2) throw new AuthError(400, "Файл больше допустимого размера.");
       const { bytes, mime } = decodeAvatarDataUrl(image);
       validateAvatarBytes(bytes, mime);
-      const old = ctx.user.avatarPath;
-      const name = await saveAvatarFile(bytes, mime, dir);
-      const user = await setAvatarPath(ctx.user.id, name, pool);
-      await removeAvatarFile(old, dir);
-      return user;
+      return replaceAvatar(pool, dir, ctx.user.id, { bytes, mime });
+    },
+
+    async deleteAvatar(ctx, expected) {
+      return replaceAvatar(pool, dir, ctx.user.id, null, expected);
     },
 
     async readAvatar(ctx) {

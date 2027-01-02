@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { Avatar, Button, FilePicker, FormMessage, Input, Select } from "../ui/index.ts";
+import { Avatar, Button, Card, ConfirmDialog, FilePicker, FormMessage, Grid, Input, Row, Select } from "../ui/index.ts";
 import { apiFetch, errorMessage, type AuthUser } from "./api.ts";
 import { cropAvatarToDataUrl } from "./avatar-crop.ts";
 import { timezoneOptions } from "./timezone.ts";
@@ -17,6 +17,8 @@ export function ProfilePanel({ user, onUserChange, connection }: {
   const [avatarData, setAvatarData] = useState("");
   const [busy, setBusy] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
   const [avatarError, setAvatarError] = useState("");
   const [message, setMessage] = useState("");
@@ -47,56 +49,59 @@ export function ProfilePanel({ user, onUserChange, connection }: {
   async function chooseAvatar(file: File | null) {
     setAvatarError("");
     setAvatarMessage("");
-    if (!file) {
-      setAvatarData("");
-      return;
-    }
+    setAvatarData("");
+    if (!file) return;
+    setProcessing(true);
     try {
       setAvatarData(await cropAvatarToDataUrl(file));
     } catch (reason) {
       setAvatarError(reason instanceof Error ? reason.message : "Не удалось обработать фото.");
+    } finally {
+      setProcessing(false);
     }
   }
 
-  async function uploadAvatar() {
-    if (!avatarData) return;
+  async function changeAvatar(remove: boolean) {
+    if (remove ? !user.avatarPath : !avatarData) return false;
     setAvatarBusy(true);
     setAvatarError("");
     setAvatarMessage("");
     try {
-      const response = await apiFetch("/api/profile/avatar", {
-        method: "POST",
-        body: JSON.stringify({ image: avatarData }),
-      });
-      if (!response.ok) throw Error(await errorMessage(response, "Не удалось сохранить фото."));
+      const response = remove
+        ? await apiFetch("/api/profile/avatar?v=" + encodeURIComponent(user.avatarPath!), { method: "DELETE" })
+        : await apiFetch("/api/profile/avatar", { method: "POST", body: JSON.stringify({ image: avatarData }) });
+      if (!response.ok) throw Error(await errorMessage(response, "Не удалось изменить фото."));
       const data = await response.json() as { user: AuthUser };
       onUserChange(data.user);
       setAvatarData("");
-      setAvatarMessage("Фото профиля обновлено.");
+      setAvatarMessage(remove ? "Фото удалено." : "Фото профиля обновлено.");
+      setDeleting(false);
+      return true;
     } catch (reason) {
-      setAvatarError(reason instanceof Error ? reason.message : "Не удалось сохранить фото.");
+      setAvatarError(reason instanceof Error ? reason.message : "Не удалось изменить фото.");
+      return false;
     } finally {
       setAvatarBusy(false);
     }
   }
 
-  return <div className={styles.layout}>
-    <form className={styles.card} onSubmit={saveProfile}>
-      <h2>Профиль</h2>
-      <Input label="Почта" value={user.email} readOnly />
-      <Input label="Логин" value={user.login} readOnly />
-      <Select label="Часовой пояс" options={options} value={timezone} onChange={setTimezone} />
-      <Input label="Ссылка на аккаунт MAX" value={maxLink} onChange={setMaxLink}
-        readOnly={connection.status === "ready"} placeholder="https://max.ru/u/…" inputMode="url"
-        hint="В MAX откройте «Контакты», нажмите «+», затем «Пригласить по ссылке» и «Копировать ссылку»." />
-      <FormMessage>{error}</FormMessage>
-      <FormMessage tone="success">{message}</FormMessage>
-      <Button type="submit" variant="primary" loading={busy}>Сохранить профиль</Button>
-      <MaxConnection connection={connection} />
+  return <Grid>
+    <form onSubmit={saveProfile}>
+      <Card as="div" title="Профиль">
+        <Input label="Почта" value={user.email} readOnly />
+        <Input label="Логин" value={user.login} readOnly />
+        <Select label="Часовой пояс" options={options} value={timezone} onChange={setTimezone} />
+        <Input label="Ссылка на аккаунт MAX" value={maxLink} onChange={setMaxLink}
+          readOnly={connection.status === "ready"} placeholder="https://max.ru/u/…" inputMode="url"
+          hint="В MAX откройте «Контакты», нажмите «+», затем «Пригласить по ссылке» и «Копировать ссылку»." />
+        <FormMessage>{error}</FormMessage>
+        <FormMessage tone="success">{message}</FormMessage>
+        <Button type="submit" variant="primary" loading={busy}>Сохранить профиль</Button>
+        <MaxConnection connection={connection} />
+      </Card>
     </form>
-    <section className={styles.card}>
-      <h2>Фото профиля</h2>
-      <p className={styles.text}>PNG или JPEG до 2 МБ. Фото обрезается по центру до квадрата.</p>
+    <Card title="Фото профиля">
+      <p className={styles.text}>Фото обрезается по центру. Проверьте, как оно выглядит в круге.</p>
       <div className={styles.avatarRow}>
         <Avatar
           size="lg"
@@ -106,16 +111,27 @@ export function ProfilePanel({ user, onUserChange, connection }: {
             : null)}
           alt={avatarData ? "Предпросмотр фото" : "Фото профиля"}
         />
-        <div className={styles.actions}>
-          <FilePicker label="Выберите фото" accept="image/png,image/jpeg" maxBytes={2 * 1024 * 1024}
+        <div className={styles.picker}>
+          <FilePicker key={user.avatarPath} label="Новое фото" hint="PNG или JPEG до 2 МБ"
+            accept="image/png,image/jpeg" maxBytes={2 * 1024 * 1024} disabled={processing || avatarBusy}
             onChange={(file) => { void chooseAvatar(file); }} />
-          <Button variant="primary" loading={avatarBusy} disabled={!avatarData} onClick={() => { void uploadAvatar(); }}>
-            Загрузить фото
-          </Button>
         </div>
       </div>
+      <Row className={styles.actions}>
+        <Button variant="primary" loading={avatarBusy && !deleting} disabled={!avatarData || processing || avatarBusy}
+          onClick={() => { void changeAvatar(false); }}>
+          Сохранить фото
+        </Button>
+        {user.avatarPath && !avatarData && <Button disabled={processing || avatarBusy} onClick={() => setDeleting(true)}>
+          Удалить фото
+        </Button>}
+      </Row>
+      {deleting && <ConfirmDialog title="Удалить фото профиля?" confirmLabel="Удалить фото"
+        onCancel={() => setDeleting(false)} onConfirm={() => changeAvatar(true)}>
+        <p>Файл удалится с сервера. Вместо фото появится первая буква логина.</p>
+      </ConfirmDialog>}
       <FormMessage>{avatarError}</FormMessage>
       <FormMessage tone="success">{avatarMessage}</FormMessage>
-    </section>
-  </div>;
+    </Card>
+  </Grid>;
 }

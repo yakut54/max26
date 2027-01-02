@@ -50,6 +50,18 @@ export function registerProfileRoutes(app: FastifyInstance, auth: AuthApi) {
     }
   });
 
+  app.delete<{ Querystring: { v?: string } }>("/api/profile/avatar", async (request, reply) => {
+    if (!requireControl(request, reply)) return;
+    const session = await requireSession(auth, request, reply, true);
+    if (!session) return;
+    try {
+      const user = await auth.deleteAvatar(session.ctx, request.query.v);
+      return noStore(reply).send({ user });
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
   app.get("/api/profile/avatar", async (request, reply) => {
     const session = await requireSession(auth, request, reply);
     if (!session) return;

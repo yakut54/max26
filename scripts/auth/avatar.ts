@@ -95,13 +95,16 @@ export function decodeAvatarDataUrl(image: unknown) {
 export async function saveAvatarFile(bytes: Buffer, mime: AvatarType, dir = uploadDir()) {
   await mkdir(dir, { recursive: true });
   const name = randomBytes(16).toString("hex") + (mime === "image/png" ? ".png" : ".jpg");
-  await writeFile(join(dir, name), bytes);
+  await writeFile(join(dir, name), bytes, { flag: "wx", mode: 0o600 });
   return name;
 }
 
 export async function removeAvatarFile(name: string | null, dir = uploadDir()) {
-  if (!name || !/^[a-f0-9]{32}\.(png|jpg)$/.test(name)) return;
-  await unlink(join(dir, name)).catch(() => {});
+  if (!name) return;
+  if (!/^[a-f0-9]{32}\.(png|jpg)$/.test(name)) throw new AuthError(500, "Некорректное имя файла фото.");
+  await unlink(join(dir, name)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw new AuthError(503, "Не удалось удалить фото с диска. Повторите попытку.");
+  });
 }
 
 export async function readAvatarFile(name: string, dir = uploadDir()) {
