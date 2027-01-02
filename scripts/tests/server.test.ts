@@ -141,6 +141,23 @@ test("admin and control routes check origin, control header and zod body", async
     assert.deepEqual(ok.json(), { ok: true });
     assert.equal(calls.length, 1);
 
+    const request = (payload: object) => app.inject({
+      method: "POST", url: "/admin", payload, headers: { ...control, ...sessionHeaders },
+    });
+    const commands = [
+      { action: "autopostEntryPreview", entryId: 1 },
+      { action: "autopostLinkPreview", url: "https://max.ru/channel_gruzidogruzipereezdKrai/AaKV7o7pTNw" },
+      { action: "eventLog", filter: { scope: "", level: "", query: "", page: 1 } },
+      { action: "mailingReview", review: { chatId: "/-123", campaign: 1, at: 123, choice: "check" } },
+    ];
+    for (const command of commands) {
+      assert.equal((await request(command)).statusCode, 200);
+    }
+    assert.equal((await request({ action: "autopostEntryPreview", entryId: 0 })).statusCode, 400);
+    assert.equal((await request({ action: "autopostLinkPreview" })).statusCode, 400);
+    assert.equal((await request({ action: "autopostSettings", cycle: ["image"] })).statusCode, 400);
+    assert.deepEqual(calls.slice(1), commands);
+
     const badScope = await app.inject({
       method: "POST", url: "/pause/zero",
       headers: { ...control, ...sessionHeaders },

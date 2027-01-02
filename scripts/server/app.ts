@@ -11,13 +11,10 @@ import { createFeed } from "./feed.ts";
 import { registerAuthRoutes } from "./auth-routes.ts";
 import { registerProfileRoutes } from "./profile-routes.ts";
 import { requireSession } from "./auth-guard.ts";
+import { adminRequest } from "./admin-request.ts";
 
 const refSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const scopeSchema = z.string().regex(/^(all|[1-9]\d*)$/);
-const operationSchema = z.looseObject({
-  action: z.string().min(1).max(64),
-  revision: z.number().int().min(0),
-});
 const healthSchema = z.object({ status: z.literal("ok") });
 const readySchema = z.object({
   status: z.enum(["ready", "not_ready"]),
@@ -67,10 +64,10 @@ export function buildApp(options: {
   app.post("/admin", { bodyLimit: adminBodyLimit }, async (request, reply) => {
     if (!validControlRequest(request.headers)) return reply.code(403).send();
     if (!(await requireSession(auth, request, reply, true))) return;
-    const parsed = operationSchema.safeParse(request.body);
+    const parsed = adminRequest.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: "Проверьте данные запроса." });
     try {
-      const result = await browser.applyAdmin(request.body);
+      const result = await browser.applyAdmin(parsed.data);
       return reply.code(result.status).type("application/json").send(result.body);
     } catch {
       return reply.code(503).send();
