@@ -9,6 +9,7 @@ COPY web ./web
 RUN npm run typecheck && npm run build:web
 RUN install -d -o node -g node -m 0700 /app/monitor-state
 RUN install -d -o node -g node -m 0700 /data/uploads
+ENV UPLOAD_DIR=/data/uploads
 USER node
 CMD ["npm", "run", "smoke"]
 

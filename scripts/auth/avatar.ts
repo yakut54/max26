@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { AuthError } from "./errors.ts";
@@ -11,7 +12,7 @@ export function avatarMaxBytes(env: NodeJS.ProcessEnv = process.env) {
 }
 
 export function uploadDir(env: NodeJS.ProcessEnv = process.env) {
-  return env.UPLOAD_DIR?.trim() || "uploads";
+  return env.UPLOAD_DIR?.trim() || (existsSync("/data/uploads") ? "/data/uploads" : "uploads");
 }
 
 function parsePng(bytes: Buffer) {
@@ -93,9 +94,17 @@ export function decodeAvatarDataUrl(image: unknown) {
 }
 
 export async function saveAvatarFile(bytes: Buffer, mime: AvatarType, dir = uploadDir()) {
-  await mkdir(dir, { recursive: true });
   const name = randomBytes(16).toString("hex") + (mime === "image/png" ? ".png" : ".jpg");
-  await writeFile(join(dir, name), bytes, { flag: "wx", mode: 0o600 });
+  try {
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, name), bytes, { flag: "wx", mode: 0o600 });
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOSPC" || code === "EDQUOT") throw new AuthError(503, "На сервере недостаточно места для фото.");
+    if (code === "EACCES" || code === "EPERM" || code === "EROFS")
+      throw new AuthError(503, "У сервиса нет права записи в папку для фото.");
+    throw new AuthError(503, "Не удалось сохранить файл фото на сервере.");
+  }
   return name;
 }
 

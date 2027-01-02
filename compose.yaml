@@ -21,6 +21,9 @@ services:
     shm_size: 1gb
     environment:
       DATABASE_URL: postgresql://max26:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/max26
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - uploads:/data/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -77,6 +80,7 @@ services:
       - ./scripts:/app/scripts:ro
       - ./images:/app/images:ro
 volumes:
+  uploads:
   monitor_state:
   postgres_data:
   browser_profile:

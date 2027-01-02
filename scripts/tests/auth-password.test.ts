@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readAvatarFile, saveAvatarFile, validateAvatarBytes, decodeAvatarDataUrl } from "../auth/avatar.ts";
+import { readAvatarFile, removeAvatarFile, saveAvatarFile, validateAvatarBytes, decodeAvatarDataUrl } from "../auth/avatar.ts";
 import { clearSessionCookie, localSessionCookieName, parseCookies, secureSessionCookieName, sessionCookie, sessionTokenFromHeaders } from "../auth/cookies.ts";
 import { hashPassword, validatePassword, verifyPassword } from "../auth/password.ts";
 
@@ -75,4 +75,14 @@ test("avatar validation accepts only real PNG and JPEG images", async () => {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("the default upload directory is writable by the application user", async () => {
+  const name = await saveAvatarFile(png(), "image/png");
+  try {
+    assert.deepEqual((await readAvatarFile(name))?.bytes, png());
+  } finally {
+    await removeAvatarFile(name);
+  }
+  assert.equal(await readAvatarFile(name), null);
 });
