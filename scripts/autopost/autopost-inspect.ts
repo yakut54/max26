@@ -6,6 +6,8 @@ import { waitForContent } from "../max/max-ready.ts";
 import { maxUrl } from "../max/chat-rules.ts";
 import { type Material, chooseMaterial } from "./autopost-max.ts";
 import { postKey, readPost } from "./autopost-post.ts";
+import { currentWorkspace, LEGACY_WORKSPACE } from "../db/workspace.ts";
+import { catalog } from "../db/catalog.ts";
 
 export async function previewAuto(config: Autopost, account: string) {
   const browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
@@ -34,7 +36,6 @@ export async function previewAuto(config: Autopost, account: string) {
     await browser.close();
   }
 }
-
 async function makePreview(
   page: Page,
   text: string,
@@ -70,6 +71,11 @@ async function makePreview(
 
 export async function previewLink(url: string): Promise<PostPreview> {
   postKey(url);
+  if (currentWorkspace() !== LEGACY_WORKSPACE) {
+    const config = (await catalog())?.autopost;
+    if (!config?.links.includes(url) && !config?.scheduled?.some(post => post.url === url))
+      throw Error("Пост отсутствует в настройках канала.");
+  }
   const saved = await storedPreview(url);
   if (saved) return saved;
   const preview = await readPublicPreview(url);
@@ -155,7 +161,7 @@ export async function inspectAutoInput(
       await page.goto("https://web.max.ru/:settings/profile", {
         waitUntil: "domcontentloaded",
       });
-      await page.getByText(account, { exact: true }).waitFor();
+      if (!account.startsWith("https://max.ru/u/")) await page.getByText(account, { exact: true }).waitFor();
       await page.goto(url, { waitUntil: "domcontentloaded" });
       if (new URL(page.url()).hostname === "max.ru") {
         const href = await page

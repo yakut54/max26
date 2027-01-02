@@ -1,0 +1,56 @@
+services:
+  browser:
+    image: max26-browser:local
+    build:
+      context: .
+      target: browser
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    shm_size: 512m
+    mem_limit: 768m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges"]
+    tmpfs:
+      - /tmp:mode=1777
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Novosibirsk
+      MAX26_WORKSPACE: ${MAX26_WORKSPACE:?Workspace required}
+      DATABASE_URL: postgresql://max26:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@max26-db:5432/max26
+      BROWSER_TOKEN: ${MAX26_BROWSER_TOKEN:?Use scripts/provision-workspace.sh}
+      PROXYAPI_KEY: ${PROXYAPI_KEY:-}
+    volumes:
+      - browser_profile:/profile
+      - images:/app/images:ro
+    networks:
+      service:
+        aliases:
+          - max26-${MAX26_WORKSPACE}
+  monitor:
+    image: max26-app:local
+    restart: unless-stopped
+    command: ["node", "scripts/monitor.ts"]
+    mem_limit: 128m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges"]
+    environment:
+      TZ: Asia/Novosibirsk
+      MAX26_WORKSPACE: ${MAX26_WORKSPACE:?Workspace required}
+      DATABASE_URL: postgresql://max26:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@max26-db:5432/max26
+      BROWSER_URL: http://max26-${MAX26_WORKSPACE}:8788
+      BROWSER_TOKEN: ${MAX26_BROWSER_TOKEN:?Use scripts/provision-workspace.sh}
+      MAX26_PROFILE_DIR: /app/monitor-state
+    volumes:
+      - monitor_state:/app/monitor-state
+    networks: [service]
+    depends_on: [browser]
+
+networks:
+  service:
+    external: true
+    name: max26_default
+volumes:
+  browser_profile:
+  images:
+  monitor_state:

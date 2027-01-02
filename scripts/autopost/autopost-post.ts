@@ -4,6 +4,8 @@ import { readMessages, getImages } from "../max/max-messages.ts";
 import { servicePage, emptyEditor } from "../max/max-tabs.ts";
 import { type Message } from "../passenger/passenger.ts";
 import { channel } from "./autopost-model.ts";
+import { currentWorkspace, LEGACY_WORKSPACE } from "../db/workspace.ts";
+import { catalog } from "../db/catalog.ts";
 import { LoadingTimeout, waitForContent } from "../max/max-ready.ts";
 import { loadListingMedia } from "../max/message-media.ts";
 import { copyPostLink } from "../post-link.ts";
@@ -11,10 +13,9 @@ import { type Material } from "./autopost-max.ts";
 import { readLinks, sameLinks } from "../max/message-links.ts";
 
 export function postKey(url: string) {
-  const match =
-    /^https:\/\/max\.ru\/channel_gruzidogruzipereezdKrai\/([\w-]{11})$/.exec(
-      url,
-    );
+  const match = currentWorkspace() === LEGACY_WORKSPACE
+    ? /^https:\/\/max\.ru\/channel_gruzidogruzipereezdKrai\/([\w-]{11})$/.exec(url)
+    : /^https:\/\/max\.ru\/(?:[\w-]+|c\/-\d+)\/([\w-]{11})$/.exec(url);
   if (!match) throw Error("Проверьте ссылку на исходный пост.");
   const key = Buffer.from(match[1], "base64url");
   if (key.length !== 8 || key.toString("base64url") !== match[1])
@@ -42,7 +43,7 @@ export async function resolvePostKey(
   throw Error("MAX открыл канал, но не удалось подтвердить ссылку на пост.");
 }
 
-async function openPost(page: Page, url: string, tag: string) {
+async function openPost(page: Page, url: string, tag: string, channel: string) {
   const webUrl = url.replace("https://max.ru/", "https://web.max.ru/");
   await page.goto(url, { waitUntil: "domcontentloaded" });
   const link = page.locator('a[href="' + webUrl + '"]');
@@ -74,6 +75,8 @@ export async function readPost(
   onRead?: (page: Page, material: Material) => Promise<void>,
 ): Promise<Material> {
   const key = postKey(url);
+  const target = currentWorkspace() === LEGACY_WORKSPACE ? channel : (await catalog())?.autopost?.target.id;
+  if (!target) throw Error("Сначала подключите канал.");
   const page = account
     ? await servicePage(context, sourceTab, account)
     : await context.newPage();
@@ -91,10 +94,10 @@ export async function readPost(
       window.name = name;
     }, tag);
     page.setDefaultTimeout(8000);
-    const { rowKey, links, photos } = await openPost(page, url, tag);
+    const { rowKey, links, photos } = await openPost(page, url, tag, target);
     const row = page.locator('main [data-window-chat-key="' + rowKey + '"]');
     await row.waitFor();
-    if (new URL(page.url()).pathname !== channel || (await row.count()) !== 1)
+    if (new URL(page.url()).pathname !== target || (await row.count()) !== 1)
       throw Error("MAX открыл другой пост.");
     const media = await loadListingMedia(page, rowKey, photos);
     if (media.state === "unsupported")

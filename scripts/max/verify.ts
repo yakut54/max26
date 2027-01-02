@@ -75,7 +75,7 @@ export async function verify(
     });
     const nav = page.getByRole("navigation");
     await nav.getByRole("button", { name: "Settings", exact: true }).click();
-    await page.getByText(account, { exact: true }).waitFor();
+    if (!account.startsWith("https://max.ru/u/")) await page.getByText(account, { exact: true }).waitFor();
     await nav.getByRole("button", { name: /^All/ }).click();
     if (chat.id.startsWith("/-")) {
       await page.goto("https://web.max.ru" + chat.id, {

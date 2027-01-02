@@ -117,9 +117,9 @@ export function AutopostPanel({report,now,online}:Props) {
             entries={edited.links.map(url=>({url,name:"Пост",usedAt:used.get(url),
               status:reservedLinks.has(url)?"Исключён до конца суток":"Доступен"}))}
             onChange={rows=>update({links:rows.map(row=>row.url)})}/>
-          <Link href={item.greeting} target="_blank" rel="noreferrer">Приветствие · 08:02 по Новосибирску</Link>
+          {item.greeting && <Link href={item.greeting} target="_blank" rel="noreferrer">Приветствие · 08:02 по Новосибирску</Link>}
           {item.banner && <Link href={item.banner} target="_blank" rel="noreferrer">Здесь могла бы быть ваша реклама · 14:02 по Новосибирску</Link>}
-          <small>Ежедневные посты выходят вне расписания цикла. Общая пауза останавливает все посты.</small>
+          {(item.greeting || item.banner) && <small>Ежедневные посты выходят вне расписания цикла. Общая пауза останавливает все посты.</small>}
         </Card>
         <ScheduledPosts paused={item.status==="paused"} posts={item.scheduled} retries={auto.progress.paidRetries} entries={auto.entries} now={now} revision={config.revision} admin={admin}
           disabled={!online||!!draft||auto.busy||!!pending||waiting||admin.busy}/>

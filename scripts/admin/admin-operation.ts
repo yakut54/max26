@@ -1,8 +1,8 @@
 import { paidCopy, savePaidSchedule } from "../autopost/paid-material.ts";
 import type { Material } from "../autopost/autopost-max.ts";
 import { catalog, db, saveCampaign, deleteArchivedCampaign, saveCatalog, validateCampaign, validateSchedule } from "../db/catalog.ts";
-import { currentWorkspace } from "../db/workspace.ts";
-import { nextCampaignId } from "./admin-model.ts";
+import { currentWorkspace, LEGACY_WORKSPACE } from "../db/workspace.ts";
+import { defaultWindow, nextCampaignId } from "./admin-model.ts";
 import type { Mailing } from "./admin-model.ts";
 import { inspectAutoInput, previewAuto } from "../autopost/autopost-inspect.ts";
 import { inspectTarget } from "../autopost/autopost-target.ts";
@@ -21,6 +21,18 @@ export async function applyOperation(op:Operation){
   if(!config||op.revision!==config.revision) throw Error("Обновите страницу. Настройки изменились.");
   if(op.action.startsWith("autopost")){
     const auto=config.autopost;
+    if(op.action==="autopostTarget"){
+      if(auto || currentWorkspace()===LEGACY_WORKSPACE) throw Error("Канал уже настроен.");
+      if(typeof op.url!=="string") throw Error("Укажите адрес канала в MAX.");
+      const target=await inspectAutoInput("source",op.url,config.account);
+      if(!("id" in target) || !target.id || !target.name) throw Error("Проверьте канал в MAX.");
+      config.autopost={target:{id:target.id,name:target.name},sources:[],links:[],greeting:"",
+        cycle:["listing"],periodHours:1,status:"draft",...defaultWindow};
+      await inspectTarget(config.autopost,config.account);
+      config.autopost.checkedAt=Date.now();
+      await saveCatalog(config);
+      return;
+    }
     if(!auto) throw Error("Автопостинг недоступен.");
     if(op.action==="autopostInspectLink" || op.action==="autopostInspectSource"){
       if(typeof op.url!=="string") throw Error("Укажите ссылку MAX.");

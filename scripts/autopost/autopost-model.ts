@@ -147,7 +147,7 @@ export function autoTiming(
 ) {
   const day = dayStart(now);
   const greetingAt = day + greetingMinute * 60000;
-  const greeting =
+  const greeting = !config.greeting ? Infinity :
     progress.greetingDay === day ||
     now >= greetingAt + 60000 ||
     (config.activatedAt ?? 0) >= greetingAt + 60000
@@ -170,7 +170,7 @@ export function autoTiming(
   const priority = paid?.priority ?? false;
   const fixed = priority ? paid!.ready : Math.min(greeting, banner, paid?.ready ?? Infinity);
   const reserve = fixed - accountInterval;
-  const fixedFirst = priority || ordinary >= reserve;
+  const fixedFirst = priority || Number.isFinite(fixed) && ordinary >= reserve;
   const kind: PostKind = !fixedFirst ? config.cycle[progress.slot] :
     priority ? "scheduled" : fixed === greeting ? "greeting" : fixed === banner ? "banner" : "scheduled";
   const scheduled = kind === "scheduled" ? paid?.post : undefined;

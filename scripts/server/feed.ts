@@ -10,13 +10,13 @@ export type FeedState = {
   lastRead: number;
 };
 
-export function createFeed(browser: BrowserApi) {
+export function createFeed(browser: BrowserApi, localExport = true) {
   const state: FeedState = { clients: new Set(), latest: null, online: false, lastRead: 0 };
   let previousVersion = "";
   let lastPublish = 0;
   let lastSent = "";
   let timer: NodeJS.Timeout | undefined;
-  let polling = false;
+  let polling: Promise<void> | undefined;
   let exportedRevision: number | undefined;
   let exporting = false;
 
@@ -42,9 +42,7 @@ export function createFeed(browser: BrowserApi) {
     }
   }
 
-  async function poll() {
-    if (polling) return;
-    polling = true;
+  async function readSnapshot() {
     try {
       const snapshot = await browser.snapshot();
       const changed = snapshot.version !== previousVersion;
@@ -53,7 +51,7 @@ export function createFeed(browser: BrowserApi) {
       previousVersion = snapshot.version;
       const parsed = JSON.parse(snapshot.value) as PageReport | null;
       const config = parsed?.config;
-      if (config) syncChannels(config);
+      if (config && localExport) syncChannels(config);
       state.latest = parsed && {
         ...parsed,
         totalChats: config ? channelNames(config.chats).length : parsed.chats.length,
@@ -67,9 +65,11 @@ export function createFeed(browser: BrowserApi) {
         state.online = false;
         publish(true);
       }
-    } finally {
-      polling = false;
     }
+  }
+
+  function poll() {
+    return polling ??= readSnapshot().finally(() => { polling = undefined; });
   }
 
   function start() {
@@ -83,5 +83,5 @@ export function createFeed(browser: BrowserApi) {
     timer = undefined;
   }
 
-  return { state, publish, start, stop };
+  return { state, publish, start, stop, poll };
 }

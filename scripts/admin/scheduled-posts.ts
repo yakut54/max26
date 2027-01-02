@@ -25,7 +25,7 @@ export function changeScheduledPosts(auto: Autopost, op: Operation, now: number)
   const next = [...remaining, ...times.map(at => ({url,at,daily:!!daily}))].sort((a,b)=>a.at-b.at);
   for (const [index, post] of next.entries()) {
     const minute = (post.at - dayStart(post.at)) / 60000;
-    if (minute === greetingMinute || (auto.banner && minute === bannerMinute))
+    if ((auto.greeting && minute === greetingMinute) || (auto.banner && minute === bannerMinute))
       throw Error("На это время уже назначен ежедневный пост.");
     if (next.slice(0,index).some(other => other.at === post.at ||
         other.daily && (post.at - other.at) % 86400000 === 0))

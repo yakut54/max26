@@ -42,15 +42,19 @@ export function queues(dual:Dual){
   return [dual.first,dual.second,...Object.values(dual.extra??{})];
 }
 
-export function migrate(state:State, first:Material, second:Material) {
-  if(state.pending) throw Error("Unresolved publication");
-  state.journal=journalFor(state);
-  const dual: Dual = state.dual??{
+export function emptyDual(state: State): Dual {
+  return {
     first:{history:state.history,checks:state.checks??{},cursor:state.cursor,pass:state.pass??1,pausedAt:state.pausedAt},
     second:{history:{},checks:{},cursor:0,pass:1},
     active:1,completed:[],sentInRound:false,nextAt:state.nextAt,shared:{},materials:{},
-    versions:{1:first.version,2:second.version}
+    versions:{}
   };
+}
+
+export function migrate(state:State, first:Material, second:Material) {
+  if(state.pending) throw Error("Unresolved publication");
+  state.journal=journalFor(state);
+  const dual = state.dual ?? emptyDual(state);
   if(!state.dual){
     for(const [id,prior] of Object.entries(state.history)){
       dual.shared[id]={key:prior.key,threshold:10};

@@ -5,6 +5,7 @@ import { readDraft } from "../max/max-editor.ts";
 import { type Autopost } from "./autopost-model.ts";
 import { LoadingTimeout, waitForChat } from "../max/max-ready.ts";
 import { attachmentDraft, textDraft } from "./draft-recovery.ts";
+import { assertAccount } from "../max/account.ts";
 
 // Only retire tabs created by the previous per-chat reader. A draft always takes priority.
 export async function compactAutopostTabs(
@@ -73,6 +74,7 @@ export async function targetPage(
   account: string,
   allowDraft = false,
 ) {
+  await assertAccount(context, account);
   const page = await openChat(context, config.target, account, true);
   try {
     await waitForChat(page, config.target.id);

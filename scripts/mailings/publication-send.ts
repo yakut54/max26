@@ -9,6 +9,7 @@ import { editorText } from "../max/max-editor.ts";
 import { destinations } from "../admin/admin-model.ts";
 import { bannerVersions, dailyBannerVersion } from "../admin/banners.ts";
 import { check } from "./publication-guard.ts";
+import { assertAccount } from "../max/account.ts";
 import { type Editor, href } from "./publication-editor.ts";
 
 export async function send(editor: Editor, chat: Chat, allowed:()=>boolean) {
@@ -18,6 +19,7 @@ export async function send(editor: Editor, chat: Chat, allowed:()=>boolean) {
   const attachment = main.getByRole("button",{name:"Delete attachment"});
   const sendButton = main.getByRole("button",{name:"Send message",exact:true});
   editor.stage="Загрузка баннера";
+  if (managed) await assertAccount(page.context(), editor.settings().account);
   assertWritableChat(chat.name, chat.id, new URL(page.url()).pathname);
   await box.focus();
   await box.evaluate((e,material)=>{

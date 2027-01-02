@@ -48,7 +48,7 @@ export function App() {
     setCsrfToken(data.csrfToken);
     setUser(data.user);
     navigate("/", true);
-    notify(data.user.maxLink ? "Здравствуйте! Ссылка MAX сохранена." : "Здравствуйте, " + data.user.login + "!", "success");
+    notify("Здравствуйте, " + data.user.login + "!", "success");
   }, [navigate, notify]);
 
   const onLogout = useCallback(async () => {

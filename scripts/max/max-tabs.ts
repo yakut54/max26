@@ -34,7 +34,7 @@ export async function servicePage(context: BrowserContext, name: string, account
   try {
     page.setDefaultTimeout(5000);
     await page.evaluate(value => { window.name = value; }, name);
-    if (account) {
+    if (account && !account.startsWith("https://max.ru/u/")) {
       await page.goto("https://web.max.ru/:settings/profile", {waitUntil:"domcontentloaded"});
       await page.getByText(account, {exact:true}).waitFor();
     }

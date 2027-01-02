@@ -60,7 +60,7 @@ export function AutopostCard({report,now,online,locked}:Props & {locked?:boolean
     control={<PublicationControl title="Автопостинг" action={active?"pause":draft?"start":"resume"}
       loading={admin.busy} disabled={!online||paused||(!active&&(stopped||!!progress.pending||!item.checkedAt))}
       onClick={changeStatus}/>}>
-    <small>Ежедневные посты · 08:02 и 14:02 по Новосибирску</small>
+    {item.greeting && item.banner && <small>Ежедневные посты · 08:02 и 14:02 по Новосибирску</small>}
     {progress.error && <Banner tone="warning">{progress.error}</Banner>}
     {progress.pending && !busy && active && <Banner tone="warning">
       Планировщик проверяет публикацию №{progress.pending.id} в MAX.
@@ -69,7 +69,7 @@ export function AutopostCard({report,now,online,locked}:Props & {locked?:boolean
     {!item.checkedAt && <small>Перед запуском проверьте канал в MAX.</small>}
     {confirm && <PublicationStartDialog title="Запустить автопостинг?" recipient={"Канал — "+item.target.name}
       schedule={scheduleLabel(item)} onConfirm={start} onCancel={()=>setConfirm(false)}>
-      <p>Приветствие в 08:02 и рекламный баннер в 14:02 выходят вне расписания цикла.</p>
+      {item.greeting && item.banner && <p>Приветствие в 08:02 и рекламный баннер в 14:02 выходят вне расписания цикла.</p>}
     </PublicationStartDialog>}
   </PublicationCard>;
 }

@@ -20,6 +20,7 @@ import { send } from "./publication-send.ts";
 import { reconcileMailing, takeReview } from "./reconcile.ts";
 import { browserInterrupted, isolatePending } from "../scheduler/recovery.ts";
 import { logEvent } from "../events/event-store.ts";
+import { assertAccount } from "../max/account.ts";
 
 export async function run(page: Page, input: Input, end:number, start:number, live:boolean) {
   const {rules} = input;
@@ -76,8 +77,11 @@ export async function run(page: Page, input: Input, end:number, start:number, li
       migrate(state,{...first,mime:""},{...second,mime:""});
     }
     const nav=page.getByRole("navigation");
-    await nav.getByRole("button",{name:"Settings",exact:true}).click();
-    await page.getByText(settings!.account,{exact:true}).waitFor();
+    if (config.account.startsWith("https://max.ru/u/")) await assertAccount(page.context(), config.account);
+    else {
+      await nav.getByRole("button",{name:"Settings",exact:true}).click();
+      await page.getByText(settings!.account,{exact:true}).waitFor();
+    }
     await nav.getByRole("button",{name:/^All/}).click();
     if (config.autopost) {
       await withAutopostLock(()=>compactAutopostTabs(page.context(),config.autopost!))

@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import type { WorkerFailure } from "./scheduler/worker-status.ts";
 import { formatTime, type State } from "./scheduler/scheduler.ts";
 import { catalog, seed, db } from "./db/catalog.ts";
-import { currentWorkspace, socketName } from "./db/workspace.ts";
+import { currentWorkspace, LEGACY_WORKSPACE, socketName } from "./db/workspace.ts";
 import { isStopped, readPublicationState, readWorkerStatus, saveWorkerStatus, setStopped } from "./db/state-store.ts";
 import { autoHistory } from "./autopost/autopost-store.ts";
 import { pauseRequested } from "./pause.ts";
@@ -45,8 +45,7 @@ async function recordFailure(config:Config, reason:WorkerFailure["reason"], retr
   }
   console.error(formatTime(at),"Сбой планировщика",reason,config.failures);
 }
-// True for the managed scheduler. Its campaigns carry their own schedules, so it works around the clock
-// instead of the daily window of the account.
+// Managed campaigns use their own schedules.
 function managedInput(payload:string){
   if(!process.env.DATABASE_URL) return false;
   const input=decode(payload);
@@ -55,7 +54,8 @@ function managedInput(payload:string){
 async function managedPayload(payload:string,current:State){
   const input=decode(payload);
   if(!process.env.DATABASE_URL||(!input.second&&!input.managed)) return payload;
-  if(input.rules.account!=="Y"||input.rules.messagesBetweenPublications.min!==25||
+  const account=currentWorkspace()===LEGACY_WORKSPACE?"Y":(await catalog())?.account;
+  if(!account||input.rules.account!==account||input.rules.messagesBetweenPublications.min!==25||
     input.rules.messagesBetweenPublications.max!==25) throw Error("Invalid rules");
   if(input.second) await seed(current,input);
   if(!(await catalog())) throw Error("Missing campaign catalog");
@@ -148,6 +148,7 @@ async function main(){
       throw Error("Stopped");
     }
     if(process.argv.includes("--enable")){
+      if(currentWorkspace()!==LEGACY_WORKSPACE) throw Error("Use account binding");
       const chunks:Buffer[]=[];
       for await(const chunk of process.stdin) chunks.push(chunk);
       const payload=Buffer.concat(chunks).toString("ascii").trim();

@@ -11,7 +11,7 @@ export const pageAcceptsReport: PageAcceptsReport = true;
 
 const { host, port } = listenOptions();
 const address = "http://" + host + ":" + port;
-const { app, feed, browser } = buildApp();
+const { app } = buildApp();
 
 try {
   await app.listen({ host, port });
@@ -22,7 +22,3 @@ try {
 
 process.once("SIGTERM", () => { void app.close(); });
 process.once("SIGINT", () => { void app.close(); });
-
-// Keep references for diagnostics and graceful shutdown of the feed.
-void feed;
-void browser;

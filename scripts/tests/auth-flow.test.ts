@@ -104,10 +104,17 @@ test("registration, login, reset, profile and session routes work together", {
       const profile = await app.inject({
         method: "POST", url: "/api/profile",
         headers: { ...origin, cookie: sessionCookiePair, "x-csrf-token": csrf },
-        payload: { timezone: "Europe/Moscow", maxLink: "https://max.ru/channel_test" },
+        payload: { timezone: "Europe/Moscow", maxLink: "https://max.ru/u/profile_test" },
       });
       assert.equal(profile.statusCode, 200);
       assert.equal(profile.json().user.timezone, "Europe/Moscow");
+      assert.equal(profile.json().user.maxLink, "https://max.ru/u/profile_test");
+      const channel = await app.inject({
+        method: "POST", url: "/api/profile",
+        headers: { ...origin, cookie: sessionCookiePair, "x-csrf-token": csrf },
+        payload: { maxLink: "https://max.ru/channel_test" },
+      });
+      assert.equal(channel.statusCode, 400);
       const badLink = await app.inject({
         method: "POST", url: "/api/profile",
         headers: { ...origin, cookie: sessionCookiePair, "x-csrf-token": csrf },

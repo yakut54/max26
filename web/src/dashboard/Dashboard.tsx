@@ -7,6 +7,7 @@ import styles from "./Dashboard.module.css";
 import { Mailings } from "./mailings/Mailings.tsx";
 import { ChatSettings } from "./chats/ChatSettings.tsx";
 import { AutopostPanel } from "./autopost/Autopost.tsx";
+import { ChannelSetup } from "./autopost/ChannelSetup.tsx";
 import { pageUrl, pages, useDashboardNavigation } from "./navigation.ts";
 import { active } from "./shared/campaigns.ts";
 import { Overview } from "./overview/Overview.tsx";
@@ -14,6 +15,7 @@ import { ChatMonitor } from "./chats/ChatMonitor.tsx";
 import { JournalPage } from "./journal/JournalPage.tsx";
 import { MailingReview } from "./mailings/MailingReview.tsx";
 import { ProfilePanel } from "../auth/ProfilePanel.tsx";
+import { useMaxConnection } from "../auth/MaxConnection.tsx";
 import type { AuthUser } from "../auth/api.ts";
 
 export type PageProps = ReturnType<typeof useDashboardNavigation> & {
@@ -29,12 +31,14 @@ export function Dashboard({ user, onUserChange, onLogout }: {
   onUserChange?: (user: AuthUser) => void;
   onLogout?: () => void;
 }) {
-  const feed = useReport();
+  const connection = useMaxConnection(user?.maxLink ?? null);
+  const feed = useReport(connection.connected);
   const now = useNow();
   const { report } = feed;
   const campaigns = active(report);
   const {route,navigate,filterJournal}=useDashboardNavigation();
-  const {page,manage,archive}=route;
+  const {manage,archive}=route;
+  const page = connection.connected ? route.page : "Профиль";
   const online = feed.online && !feed.lost;
   const globalControl = useControl(
     report && online
@@ -74,6 +78,7 @@ export function Dashboard({ user, onUserChange, onLogout }: {
         <nav aria-label="Разделы">
           {pages.map((name) => (
             <Button
+              disabled={!connection.connected && name !== "Профиль"}
               variant="plain"
               key={name}
               aria-current={page === name ? "page" : undefined}
@@ -91,7 +96,7 @@ export function Dashboard({ user, onUserChange, onLogout }: {
               ? "На связи"
               : feed.lost
                 ? "Переподключение"
-                : "Ожидание Docker"}
+                : connection.connected ? "Ожидание планировщика" : "Подключение MAX"}
           </StatusPill>
           {onLogout && <Button variant="ghost" size="sm" onClick={onLogout}>Выйти</Button>}
         </div>
@@ -100,7 +105,9 @@ export function Dashboard({ user, onUserChange, onLogout }: {
         <Heading level={1}>{page}</Heading>
         <small>Новосибирск · UTC+7</small>
       </div>
-      {!report ? (
+      {page === "Профиль" && user && onUserChange ? (
+        <ProfilePanel user={user} onUserChange={onUserChange} connection={connection} />
+      ) : !report ? (
         <p>Ожидаем данные планировщика…</p>
       ) : (
         <>
@@ -124,6 +131,8 @@ export function Dashboard({ user, onUserChange, onLogout }: {
           {page === "Автопостинг" &&
             (showAuto ? (
               <AutopostPanel report={report} online={online} now={now} />
+            ) : report.config?.account.startsWith("https://max.ru/u/") ? (
+              <ChannelSetup config={report.config} online={online} />
             ) : (
               <p>Автопостинг недоступен для этого аккаунта.</p>
             ))}
@@ -149,9 +158,6 @@ export function Dashboard({ user, onUserChange, onLogout }: {
           )}
           {page === "Чаты" && !manage && <ChatMonitor {...props} report={report}/>}
           {page === "Журнал" && <JournalPage {...props} report={report}/>}
-          {page === "Профиль" && user && onUserChange && (
-            <ProfilePanel user={user} onUserChange={onUserChange} />
-          )}
           {page === "Профиль" && !user && <p>Профиль доступен после входа.</p>}
         </>
       )}

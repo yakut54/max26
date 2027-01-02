@@ -41,18 +41,20 @@ for attempt in {1..100}; do
 done
 test -s /tmp/max26-display-ready
 
-x11vnc -display :99 -localhost -rfbport 5900 -forever -shared -nopw -quiet &
-vnc_pid=$!
-websockify --web=/usr/share/novnc 0.0.0.0:6080 127.0.0.1:5900 >/dev/null 2>&1 &
-web_pid=$!
+if [[ -z "${MAX26_WORKSPACE:-}" ]]; then
+  x11vnc -display :99 -localhost -rfbport 5900 -forever -shared -nopw -quiet &
+  vnc_pid=$!
+  websockify --web=/usr/share/novnc 0.0.0.0:6080 127.0.0.1:5900 >/dev/null 2>&1 &
+  web_pid=$!
+fi
 rm -f /profile/SingletonLock /profile/SingletonCookie /profile/SingletonSocket
 node /app/scripts/browser.ts &
 browser_pid=$!
 printf '%s\n' "$browser_pid" > /tmp/max26-browser.pid
 node /app/scripts/server/browser-service.ts &
 service_pid=$!
-if [[ -f /profile/max26-worker.json && ! -f /profile/max26-stop ]]; then
+if [[ -z "${MAX26_WORKSPACE:-}" && -f /profile/max26-worker.json && ! -f /profile/max26-stop ]]; then
   node /app/scripts/worker.ts &
   worker_pid=$!
 fi
-wait -n "$xvfb_pid" "$vnc_pid" "$web_pid" "$browser_pid" "$service_pid"
+wait -n "$xvfb_pid" "$browser_pid" "$service_pid" ${vnc_pid:+"$vnc_pid"} ${web_pid:+"$web_pid"}

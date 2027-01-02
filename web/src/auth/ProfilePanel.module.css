@@ -4,3 +4,4 @@
 .text{margin:0;font-size:13.5px;color:var(--color-text-muted)}
 .avatarRow{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .actions{display:flex;gap:10px;flex-wrap:wrap}
+.qr{display:block;max-width:100%;height:auto;justify-self:center;background:#fff;padding:12px;border-radius:12px}

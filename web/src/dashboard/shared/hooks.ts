@@ -13,7 +13,7 @@ export type Feed = {
 };
 
 // Live report stream: the server pushes the whole snapshot on every change.
-export function useReport(): Feed {
+export function useReport(enabled = true): Feed {
   const [feed, setFeed] = useState<Feed>({
     connected: false,
     lost: false,
@@ -22,6 +22,7 @@ export function useReport(): Feed {
     lastRead: 0,
   });
   useEffect(() => {
+    if (!enabled) return;
     const stream = new EventSource("/events");
     stream.onopen = () =>
       setFeed((prev) => ({ ...prev, connected: true, lost: false }));
@@ -37,7 +38,7 @@ export function useReport(): Feed {
       });
     };
     return () => stream.close();
-  }, []);
+  }, [enabled]);
   return feed;
 }
 

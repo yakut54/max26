@@ -2,7 +2,10 @@ import Fastify from "fastify";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { db } from "../db/catalog.ts";
-import { currentWorkspace } from "../db/workspace.ts";
+import { currentWorkspace, LEGACY_WORKSPACE } from "../db/workspace.ts";
+import { connectAccount, resumeAccount } from "./account-service.ts";
+import { accountBinding } from "../db/account-binding.ts";
+import { safeEqual } from "../auth/token.ts";
 import { logEvent } from "../events/event-store.ts";
 import { errorLabel } from "../events/event-model.ts";
 import { apply, type Operation } from "../admin.ts";
@@ -14,7 +17,8 @@ import { snapshot, workerSocketOnline } from "../history.ts";
 const port = Number(process.env.BROWSER_SERVICE_PORT ?? 8788);
 const token = process.env.BROWSER_TOKEN ?? "";
 const production = process.env.NODE_ENV === "production";
-if (production && token.length < 16) throw Error("BROWSER_TOKEN is required in production");
+const dedicated = currentWorkspace() !== LEGACY_WORKSPACE;
+if ((production || dedicated) && token.length < 16) throw Error("BROWSER_TOKEN is required");
 
 const refSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const versionSchema = z.string().regex(/^[a-f0-9]{64}$/);
@@ -25,7 +29,7 @@ const pauseSchema = z.object({
 
 function authorized(header: string | undefined) {
   if (!token && !production) return true;
-  return header === "Bearer " + token;
+  return safeEqual(header ?? "", "Bearer " + token);
 }
 
 export function buildBrowserService() {
@@ -42,6 +46,18 @@ export function buildBrowserService() {
     if (!authorized(request.headers.authorization)) {
       return reply.code(401).send({ error: "Unauthorized" });
     }
+    if (!dedicated) return;
+    if (request.headers["x-max26-workspace"] !== currentWorkspace()) return reply.code(403).send();
+    if (request.url === "/account" || request.url === "/health") return;
+    const account = await accountBinding();
+    if (!account?.bound || account.bound !== account.link) return reply.code(403).send();
+  });
+
+  app.post("/account", async (request, reply) => {
+    if (!dedicated) return reply.code(404).send();
+    const parsed = z.strictObject({ link: z.string().regex(/^https:\/\/max\.ru\/u\/[\w-]+$/) }).safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send();
+    return reply.header("Cache-Control", "no-store").send(await connectAccount(parsed.data.link));
   });
 
   app.get("/health", async () => {
@@ -121,4 +137,5 @@ if (import.meta.main) {
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
   await app.listen({ host: "0.0.0.0", port });
+  if (dedicated) await resumeAccount();
 }

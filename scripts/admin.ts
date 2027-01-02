@@ -36,6 +36,7 @@ export type Operation={
   review?:ReviewRequest;
 };
 const commands:Record<string,string>={
+  autopostTarget:"Канал автопостинга подключён",
   autopostSchedule:"Добавлены посты по расписанию",
   autopostRemoveSchedule:"Пост удалён из расписания",
   autopostSettings:"Настройки автопостинга сохранены",autopostStart:"Автопостинг включён",
@@ -68,7 +69,7 @@ export async function apply(op:Operation){
     chatId:typeof op.chat?.id==="string"&&/^\/-\d+$/.test(op.chat.id)?op.chat.id:undefined,
   };
   try{
-    const result=await (["autopostConfirm","autopostCancel","autopostSettings","autopostStart","autopostPreview","autopostCheck","autopostSchedule","autopostRemoveSchedule"].includes(op.action)
+    const result=await (["autopostTarget","autopostConfirm","autopostCancel","autopostSettings","autopostStart","autopostPreview","autopostCheck","autopostSchedule","autopostRemoveSchedule"].includes(op.action)
       ? withAutopostLock(()=>applyOperation(op)) : applyOperation(op));
     const detail=op.action==="autopostSettings" && op.cycle ? "Цикл · "+op.cycle.length+" · "+(op.periodHours??1)+" ч · "+
       op.cycle.map((kind,i)=>(i+1)+" "+kindLabels[kind]).join(" · ") +

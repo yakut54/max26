@@ -1,10 +1,13 @@
 import { z } from "zod";
+import { workspaceToken } from "./workspace-token.ts";
 
 export type Snapshot = { version: string; value: string };
 export type BrowserHealth = { database: boolean; worker: boolean };
 export type BrowserImage = { bytes: Buffer; type: string };
 
+export type MaxConnection = { status: "ready" | "mismatch" | "waiting" | "duplicate"; qr?: string };
 export interface BrowserApi {
+  connect?(link: string): Promise<MaxConnection>;
   health(): Promise<BrowserHealth>;
   snapshot(): Promise<Snapshot>;
   applyAdmin(body: unknown): Promise<{ status: number; body: string }>;
@@ -22,10 +25,11 @@ export function browserBaseUrl() {
   return (process.env.BROWSER_URL ?? "http://127.0.0.1:8788").replace(/\/+$/, "");
 }
 
-export function createBrowserClient(baseUrl = browserBaseUrl()): BrowserApi {
-  const token = process.env.BROWSER_TOKEN ?? "";
+export function createBrowserClient(baseUrl = browserBaseUrl(), workspace = process.env.MAX26_WORKSPACE): BrowserApi {
+  const token = workspace && !process.env.MAX26_WORKSPACE ? workspaceToken(workspace) : process.env.BROWSER_TOKEN ?? "";
   function headers(extra: Record<string, string> = {}) {
-    return token ? { ...extra, Authorization: "Bearer " + token } : extra;
+    return { ...extra, ...(token && { Authorization: "Bearer " + token }),
+      ...(workspace && { "x-max26-workspace": workspace }) };
   }
   async function request(path: string, init: RequestInit = {}, timeout = 65000) {
     return fetch(baseUrl + path, {
@@ -35,6 +39,16 @@ export function createBrowserClient(baseUrl = browserBaseUrl()): BrowserApi {
     });
   }
   return {
+    async connect(link) {
+      const response = await request("/account", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ link }),
+      }, 35000);
+      if (!response.ok) throw Error("MAX account unavailable");
+      return z.object({
+        status: z.enum(["ready", "mismatch", "waiting", "duplicate"]),
+        qr: z.string().optional(),
+      }).parse(await response.json());
+    },
     async health() {
       const response = await request("/health", {}, 3000);
       if (!response.ok) throw Error("Browser service unavailable");

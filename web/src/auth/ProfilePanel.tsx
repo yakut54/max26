@@ -4,9 +4,11 @@ import { apiFetch, errorMessage, type AuthUser } from "./api.ts";
 import { cropAvatarToDataUrl } from "./avatar-crop.ts";
 import { timezoneOptions } from "./timezone.ts";
 import styles from "./ProfilePanel.module.css";
+import { MaxConnection, type useMaxConnection } from "./MaxConnection.tsx";
 
-export function ProfilePanel({ user, onUserChange }: {
+export function ProfilePanel({ user, onUserChange, connection }: {
   user: AuthUser;
+  connection: ReturnType<typeof useMaxConnection>;
   onUserChange: (user: AuthUser) => void;
 }) {
   const options = useMemo(timezoneOptions, []);
@@ -33,6 +35,7 @@ export function ProfilePanel({ user, onUserChange }: {
       if (!response.ok) throw Error(await errorMessage(response, "Не удалось сохранить профиль."));
       const data = await response.json() as { user: AuthUser };
       onUserChange(data.user);
+      setMaxLink(data.user.maxLink ?? "");
       setMessage("Профиль сохранён.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Не удалось сохранить профиль.");
@@ -83,11 +86,13 @@ export function ProfilePanel({ user, onUserChange }: {
       <Input label="Почта" value={user.email} readOnly />
       <Input label="Логин" value={user.login} readOnly />
       <Select label="Часовой пояс" options={options} value={timezone} onChange={setTimezone} />
-      <Input label="Ссылка на профиль MAX" value={maxLink} onChange={setMaxLink}
-        placeholder="https://max.ru/..." inputMode="url" autoComplete="url" />
+      <Input label="Ссылка на аккаунт MAX" value={maxLink} onChange={setMaxLink}
+        readOnly={connection.status === "ready"} placeholder="https://max.ru/u/…" inputMode="url"
+        hint="В MAX откройте «Контакты», нажмите «+», затем «Пригласить по ссылке» и «Копировать ссылку»." />
       <FormMessage>{error}</FormMessage>
       <FormMessage tone="success">{message}</FormMessage>
       <Button type="submit" variant="primary" loading={busy}>Сохранить профиль</Button>
+      <MaxConnection connection={connection} />
     </form>
     <section className={styles.card}>
       <h2>Фото профиля</h2>
